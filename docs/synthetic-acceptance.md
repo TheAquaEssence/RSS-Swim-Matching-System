@@ -32,7 +32,7 @@ python start.py --data-dir $env:AQUA_APP_DATA_DIR
 ```
 
 1. In **Matching**, select `classes.csv`, `swimmers.csv` and `instructors.csv`
-   from the printed folder. Leave **Use database instructors** off.
+   from the printed folder. Leave **Use saved instructor profiles** off.
 2. Under **Data & settings → History for this run**, select
    `historical_pairings.csv` from the same folder. Repeat this step whenever
    you change the class file. Keep the supplied public reference tables.
@@ -73,14 +73,16 @@ checker command. Keep must reject 0204 on `unsafe.csv`.
   The test compares reduced history and explicitly supplies the CSV to generation.
   Database history selection and count-preserving import remain separate work.
 - The app consumes normalized swimmer fields. Under `raw/`, `students.csv`
-  distinguishes a descriptive Special Needs value from a confirmed empty cell.
+  contains descriptive Special Needs text and blank cells. The synthetic
+  fixture assumes successful capture for these rows. The version-1 CSV alone
+  cannot establish that a blank cell was captured successfully.
   `students_without_needs.csv` models absent capture for 0110.
   `enrollments.csv` records fixed membership. These are adapter examples only.
   Descriptions stay in `special_needs_details` and requests stay in `notes`.
 - The PDF prints names. The checker reads the current ReportLab text streams
   and compares unique labels such as `S0102 C001` and `Coach I0201` in the
-  assignment and unassigned tables. Capacity-only JSON rows can lack a class ID,
-  so their swimmer IDs are joined back to unique source bookings. The filled
+  assignment and unassigned tables. Every unassigned JSON row must carry its
+  class ID, and each unstaffed booking must list its original members. The filled
   CSV carries the slot and both member IDs. This checks synthetic identity and
   grouping without establishing native PDF ID fields or visual layout.
 - The checker rejects invalid age or level gaps and unsafe assignments

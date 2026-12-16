@@ -100,6 +100,15 @@ def test_fixed_bookings_survive_partial_generation(inputs):
 
     # Independently corrupt each artifact. Merely counting rows cannot detect swaps.
     payload = json.loads((job / "result.json").read_text(encoding="utf-8"))
+    assert {group["class_id"] for group in payload["unassigned_groups"]} == {"005", "006", "007", "008"}
+    groups = [group for group in payload["unassigned_groups"] if group["class_id"] != "008"]
+    with pytest.raises(ValueError, match="unassigned group"):
+        reconcile(inputs, job, payload={**payload, "unassigned_groups": groups})
+    capacity_row = next(row for row in payload["unassigned"] if row["swimmer_id"] == "0112")
+    assert capacity_row.pop("class_id") == "008"
+    with pytest.raises(ValueError, match="unassigned swimmer"):
+        reconcile(inputs, job, payload=payload)
+    capacity_row["class_id"] = "008"
     payload["unassigned"][0] = payload["unassigned"][1]
     with pytest.raises(ValueError):
         reconcile(inputs, job, payload=payload)

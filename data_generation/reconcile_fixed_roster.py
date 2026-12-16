@@ -161,7 +161,7 @@ def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
     history = _read(root / "historical_pairings.csv", "swimmer_id")
     filled = _read(job / "classes_filled.csv", "class_id")
     _check(matches.keys() <= bookings.keys() == filled.keys(), "Unexpected or missing class")
-    _check(groups.keys() <= bookings.keys() - matches.keys(), "Unexpected unassigned group")
+    _check(groups.keys() == bookings.keys() - matches.keys(), "Missing or unexpected unassigned group")
     _index(payload["matches"], "instructor_id")  # Each instructor has capacity for one booking.
     assigned, unassigned = [], []
     for cid, booking in bookings.items():
@@ -179,13 +179,11 @@ def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
                 not row["instructor_id"] and not row["instructor_name"] and not row["match_type"],
                 "CSV staffed waiting group",
             )
-            if cid in groups:
-                _check(tuple(groups[cid]["ids"]) == group, "Unassigned group changed")
+            _check(tuple(groups[cid]["ids"]) == group, "Unassigned group changed")
             for sid in group:
-                # Capacity-only JSON rows may omit class_id. Membership is unique.
                 _check(
                     sid in waiting
-                    and waiting[sid].get("class_id", cid) == cid
+                    and waiting[sid].get("class_id") == cid
                     and not waiting[sid].get("instructor_id")
                     and waiting[sid]["swimmer_name"] == _name(swimmers[sid])
                     and waiting[sid]["reason"],
