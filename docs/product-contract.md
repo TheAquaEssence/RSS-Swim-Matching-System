@@ -21,9 +21,8 @@ has not changed merely because this clarification is recorded.
   profiles from its existing database by stable instructor ID; Jackrabbit need
   not supply those profiles. Stored profiles do not establish availability.
 - Teaching history must offer explicit CSV, selected database history, and no-history
-  choices. The earlier file-only restriction is superseded as a target requirement.
-  Current generation still reads only its selected file; database selection needs
-  implementation. Do not mix sources silently or automatically save proposals as
+  choices. Generation uses just the chosen source. Do not mix sources silently
+  or automatically save proposals as
   teaching history. Preserve supplied counts when importing history into storage.
 - For Jackrabbit's descriptive Special Needs field, nonblank text means adapted
   teaching is required and a confirmed blank means no recorded special needs.
@@ -33,9 +32,8 @@ has not changed merely because this clarification is recorded.
   actual request notes, and stable booked-group membership belongs to the separate
   exporter project. The app validates supplied data and never invents groups or levels.
 
-The sections below retain current implementation details and prior decision
-history. In particular, file-only continuity and blank-needs handling describe
-the current candidate, not the revised target.
+The sections below retain implementation details and prior decision history.
+The confirmed input rules above govern current runs.
 
 Aqua Essence assigns available instructors to already booked private and
 semi-private swimmer groups for one 30-minute time slot. It does not decide
@@ -202,14 +200,11 @@ point, not a newly imposed operator CSV format.
 
 ## Scoring, confidence, and history
 
-**8 September history and recovery decision:** old stored teaching history and
-previous-run history selections must not silently influence a fresh run. The
-historical-pairings input supplied for the current run remains the basis for
-continuity; continuity itself is not being removed. Updating historical pairings
-from generated runs is a future feature, not current scope. Full enforcement of
-this fresh-run history boundary now uses only the selected historical-pairings
-file. Bundle imports select a new file from their archived links, including an
-empty file when no history is supplied. Database session selections are ignored.
+**History and recovery.** Each run takes a CSV, explicit database session IDs
+or no history. Empty database selections mean no history. New class selections
+clear the prior choice. A bundle offers only its own archived relationships.
+Database sessions require fresh selection after generating or reopening the app.
+Legacy requests without a source use only a selected file or empty history.
 
 Restoring the latest completed run's results after reopening the app is approved
 work, now implemented through an atomic pointer to the latest successful job.
@@ -226,13 +221,10 @@ cross-run swimmer-data retention requirement. It does not authorize deleting
 existing stored data or removing the instructor panel. Instructor-profile
 persistence is current behavior, not a general run-history feature.
 
-Jackrabbit teaching history is distinct from saved matching runs. Generated
-assignments must not automatically become teaching history. Generation now reads
-only the history file selected for this run, never database session selections.
-Changing the class source clears the previous history file selection; a new
-bundle selects only its own archived links. Generation no longer saves
-trial assignments to teaching history, and fixed-roster runs restrict saved
-instructor profiles to IDs in the selected pool.
+Teaching history remains separate from saved matching results. Generation and
+recovery never create teaching records. The run manifest records source,
+selected session IDs, origins, file hashes and effective configuration.
+Only instructors in the selected pool are available for fixed rosters.
 
 Preserve the shared ranking scorer, current primary/secondary trait weighting,
 DIA handling, pair harmonic mean, and note boosts unless a specific policy
@@ -266,7 +258,7 @@ the supplied `num_sessions`: counts across distinct selected sessions are summed
 and exact duplicate rows are counted once. They are not reset to one. Continuity
 still prioritizes larger counts; this does not establish chronological order or
 prove that the selected sessions were consecutive.
-Existing stored history is not deleted and does not feed new runs. Fresh-import
+Only explicitly selected stored history feeds a new run. Fresh-import
 history isolation is implemented; full chronological streak support remains
 outside the current count-based continuity behavior.
 
@@ -296,7 +288,7 @@ not deleted or reclassified by this change.
 | Inputs | Separate classes, swimmers, instructors, and optional history | Target two operator files; profile transport still needs resolution. Existing three-file support is transitional. |
 | Input trust | Pair validity and balanced counts assumed | Retain release validation and partial staffing results. Never silently repair group membership. |
 | Continuity | Highest matching priority after safety; private claims and consecutive-session tiebreaks | Preserve the policy. Correct stale release text about qualification overrides. |
-| History | One previous instructor per swimmer | Database supports multiple terms but solver input is inconsistent; integration fix required. |
+| History | One previous instructor per swimmer | One source per run with explicit session selection and unordered count reduction. |
 | Pair creation | Main sections say pairs predetermined; stretch-goal prose inconsistently calls pairing a byproduct | Owner confirms no pair creation/rearrangement. |
 | Scoring cutoff | Low-confidence output may be flagged/omitted | Owner confirmed legal compatibility scores below 50 are assigned and flagged for review. |
 | Confidence | Five heuristic signals proposed | Margin fields are missing from production matches; documentation must distinguish formula from implemented evidence. |

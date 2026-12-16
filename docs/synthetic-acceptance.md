@@ -33,7 +33,7 @@ python start.py --data-dir $env:AQUA_APP_DATA_DIR
 
 1. In **Matching**, select `classes.csv`, `swimmers.csv` and `instructors.csv`
    from the printed folder. Leave **Use saved instructor profiles** off.
-2. Under **Data & settings → History for this run**, select
+2. Under **Data & settings → Historical pairings**, select
    `historical_pairings.csv` from the same folder. Repeat this step whenever
    you change the class file. Keep the supplied public reference tables.
 3. Choose **Generate matching**. Expect eight Monday bookings from 09:00 to
@@ -71,7 +71,10 @@ checker command. Keep must reject 0204 on `unsafe.csv`.
   selects `available.csv` by instructor ID. Profile 0299 is saved but unavailable.
   The database represents the CSV counts with distinct synthetic sessions.
   The test compares reduced history and explicitly supplies the CSV to generation.
-  Database history selection and count-preserving import remain separate work.
+  Run `python -m pytest -q backend/tests/test_history_sources.py` for the
+  independent checks of database session selection, import and count retention.
+  These tests use their own disposable database and exercise CSV, selected
+  sessions and no history across generation and restart.
 - The app consumes normalized swimmer fields. Under `raw/`, `students.csv`
   contains descriptive Special Needs text and blank cells. The synthetic
   fixture assumes successful capture for these rows. The version-1 CSV alone

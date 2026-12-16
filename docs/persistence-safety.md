@@ -31,6 +31,31 @@ The application must not copy, replace, or restore the database while the
 backend is running. Upgrade and backup rules are documented in
 [Database Schema Migrations](database-schema-migrations.md).
 
+## Bundle imports
+
+The importer stages new files in a unique private directory and builds
+candidate settings separately. It records the prior settings in SQLite before
+writing profiles and history in one transaction. The settings file is replaced
+while that transaction is open. The transaction removes the recovery record
+when it commits. Only then does the application switch the active selection.
+
+If the process stops after file replacement but before commit, startup uses
+the recovery record to restore the previous selection when the target still
+matches. A failed ordinary import discards its staged files. A process crash
+can leave unselected staging files under the private imports directory.
+Retrying the same bundle preserves curated profiles and existing relationships.
+
+## Reproducing a run
+
+Each job keeps private source copies under `inputs/`. The manifest records the
+source, relative copy and SHA-256 for original and prepared inputs, the selected
+history and session origins, the instructor source, assignment choice and
+request hash. Saved instructor profiles are limited to the effective pool on
+disk. The worker, profile builder and explanation tools use job copies.
+Changes to reviewed inputs invalidate a pending assignment confirmation.
+These files follow the job retention policy. They can contain personal data
+and must stay out of public reports.
+
 ## Scope
 
 These guarantees cover application/process crashes and ordinary write errors.
