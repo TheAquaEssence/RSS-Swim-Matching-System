@@ -1,48 +1,19 @@
 """Read-only checks for the instructor file selected for this slot."""
 
-import csv
-import io
-from collections import Counter
 from pathlib import Path
 from typing import Callable
 
 from backend.instructor_source_schema import STYLE_COLOR_PROFILE_COLUMNS
 from backend.services.repository import SqliteRepository
-from backend.spreadsheet_import import read_tabular_file_text
+from backend.services.instructor_pool import (
+    DuplicateInstructorID, available_for_slot, is_demo_source, read_instructor_pool,
+)
 
 
 _QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
 
 
-def _read_pool(path: Path, *, using_db: bool) -> tuple[Counter[str], bool]:
-    if not path.is_file():
-        raise ValueError("Missing pool file")
-    rows = csv.reader(io.StringIO(read_tabular_file_text(path)), strict=True)
-    header = next(rows, [])
-    # The compatibility importer also accepts ActiveStaff exports. Database
-    # mode always requires the explicit pool's internal instructor_id column.
-    key = "instructor_id" if using_db or "instructor_id" in header else "Staff ID"
-    if header.count(key) != 1:
-        raise ValueError("Expected one instructor ID column")
-    index = header.index(key)
-    counts = Counter()
-    for row in rows:
-        if not row:
-            continue
-        if len(row) != len(header):
-            raise ValueError("Malformed pool row")
-        instructor_id = row[index].strip()
-        if not instructor_id or not instructor_id.isprintable():
-            raise ValueError("Missing or invalid instructor ID")
-        counts[instructor_id] += 1
-    if not counts:
-        raise ValueError("Empty pool")
-    profile_columns = {"first_name", "last_name", *STYLE_COLOR_PROFILE_COLUMNS, *_QUALIFICATIONS}
-    return counts, key == "Staff ID" or profile_columns.issubset(header)
-
-
 def _complete(profile: dict, references: dict) -> bool:
-    # The editor's profile_source flag alone covers only the four traits.
     return (
         profile.get("profile_source") == 0
         and profile.get("used_default_profile") == 0
@@ -78,18 +49,26 @@ def pool_readiness(
         return dict(result, status="no_pool")
     try:
         path = resolve(selected).resolve()
-        if any(path == resolve(demo).resolve() for demo in demo_paths if demo):
+        if is_demo_source(path) or any(path == resolve(demo).resolve() for demo in demo_paths if demo):
             return dict(result, status="demo_pool")
-        counts, has_profiles = _read_pool(path, using_db=using_db)
+        rows = read_instructor_pool(path, [])
+    except DuplicateInstructorID as exc:
+        if exc.instructor_id.isascii() and exc.instructor_id.isdigit():
+            return dict(result, status="duplicate_ids", duplicate_ids=[exc.instructor_id])
+        return dict(result, status="invalid_pool")
     except Exception:
         # File, CSV and workbook errors can include paths or row contents.
         return dict(result, status="invalid_pool")
 
-    result["selected_ids"] = list(counts)
-    duplicates = [key for key, count in counts.items() if count > 1]
-    if duplicates:
-        return dict(result, status="duplicate_ids", duplicate_ids=duplicates)
+    if not rows:
+        return dict(result, status="invalid_pool")
+    selected_ids = [iid for iid, row in rows.items() if available_for_slot(row)]
+    if not selected_ids:
+        return dict(result, status="no_pool")
+    result["selected_ids"] = selected_ids
     if not using_db:
+        required = {"first_name", "last_name", *STYLE_COLOR_PROFILE_COLUMNS, *_QUALIFICATIONS}
+        has_profiles = required.issubset(rows[selected_ids[0]])
         return dict(result, status="csv" if has_profiles else "csv_needs_profiles")
 
     try:
@@ -100,12 +79,12 @@ def pool_readiness(
     except Exception:
         return dict(result, status="database_unavailable")
     if not profiles:
-        return dict(result, status="empty_database", missing_ids=list(counts))
+        return dict(result, status="empty_database", missing_ids=selected_ids)
 
     references = load_references()
     if not references["color_names"] or not references["style_names"]:
         return dict(result, status="references_unavailable")
-    for instructor_id in counts:
+    for instructor_id in selected_ids:
         profile = profiles.get(instructor_id)
         if profile is None:
             result["missing_ids"].append(instructor_id)

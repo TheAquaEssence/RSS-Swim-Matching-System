@@ -127,7 +127,7 @@ def test_database_states(pool, monkeypatch):
 def test_csv_mode(pool, monkeypatch):
     client, repository, settings, source = pool
     settings["use_db_instructors"] = False
-    source.write_text(PROFILES, encoding="utf-8")
+    source.write_text(PROFILES.replace("unselected", "010"), encoding="utf-8")
     monkeypatch.setattr(repository, "list_instructors", lambda: pytest.fail("CSV mode queried profiles"))
     response = client.get(URL)
     assert response.status_code == 200
@@ -197,3 +197,32 @@ def test_pool_controls():
     for detail in ("slot.csv", "007", "008", "<x>", "missing", "incomplete", "Manage Instructors"):
         assert detail in view["selected"]
     assert "CSV" in view["csv"] and "007" not in view["csv"]
+
+
+@pytest.mark.parametrize("text", [
+    "instructor_id\nnot-a-number\n",
+    "instructor_id,name,name\n007,X,Y\n",
+    "instructor_id,Staff ID\n007,008\n",
+    "instructor_id, Instructor_ID\n007,008\n",
+])
+def test_reject_ambiguous_pool_before_display(pool, text):
+    client, _, _, source = pool
+    source.write_text(text, encoding="utf-8")
+    data = client.get(URL).json()
+    assert data["status"] == "invalid_pool"
+    assert data["selected_ids"] == []
+
+
+def test_staff_list_and_supplement_use_only_available_ids(pool):
+    client, repository, _, source = pool
+    repository.apply_instructors_import(PROFILES, ["007", "009"])
+    for text in (
+        "Staff ID,Name,Status,Position\n007,New Name,Active,Instructor\n009,Other,Inactive,Instructor\n",
+        "instructor_id,available_for_slot\n007,1\n009,0\n",
+    ):
+        source.write_text(text, encoding="utf-8")
+        data = client.get(URL).json()
+        assert data["status"] == "complete"
+        assert data["selected_ids"] == data["complete_ids"] == ["007"]
+    source.write_text("instructor_id,available_for_slot\n009,0\n", encoding="utf-8")
+    assert client.get(URL).json()["status"] == "no_pool"
