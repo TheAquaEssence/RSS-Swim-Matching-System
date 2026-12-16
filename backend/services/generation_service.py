@@ -24,6 +24,7 @@ from backend.spreadsheet_import import read_tabular_file_text
 from backend.services.instructor_pool import is_demo_source, prepare_instructor_pool
 from backend.services.result_files import expose_result_files
 from core.aqua_logging import diagnostic_exception_type, with_log_context
+from core.roster_scope import InputValidationError, validate_csv_shape, validate_single_slot
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,16 @@ class GenerationService:
     ) -> GenerationResult:
         job_id = self.deps.generate_job_id()
         with with_log_context(job_id=job_id, request_id=request_id):
-            return self._generate(settings_snapshot, selected_session_ids, request_id, job_id)
+            try:
+                return self._generate(settings_snapshot, selected_session_ids, request_id, job_id)
+            except InputValidationError as exc:
+                return self._failure(str(exc), 400, job_id=job_id)
+            except Exception as exc:
+                self.deps.logger.error(
+                    "Generation failed",
+                    extra={"event": "generate_failed", "exception_type": diagnostic_exception_type(exc)},
+                )
+                return self._failure("Generation failed", 500, job_id=job_id)
 
     def _generate(
         self,
@@ -102,7 +112,9 @@ class GenerationService:
 
         try:
             self._use_database_instructors(settings_snapshot, job_dir, warnings)
-        except (OSError, ValueError) as exc:
+        except OSError:
+            return self._failure("Check that the selected instructor pool is readable", 400, job_id=job_id)
+        except ValueError as exc:
             return self._failure(f"Could not prepare this run's instructor pool: {exc}", 400, job_id=job_id)
 
         failure = self._validate_inputs(settings_snapshot, job_id)
@@ -121,15 +133,20 @@ class GenerationService:
 
         try:
             if self._selected_path(settings_snapshot, 'classes'):
-                from core.roster_scope import validate_single_slot
                 from solvers.python_cpsat.engine.data_loader import DataLoader
+                from solvers.python_cpsat.engine.partial_roster import validate_membership
 
                 path = self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'classes'))
                 frame = DataLoader('')._read_csv(str(path), 'classes')
+                if 'class_id' in frame:
+                    frame['class_id'] = frame['class_id'].str.strip()
                 rows = frame.to_dict('records')
                 validate_single_slot(rows)
                 from backend.services.assignment_choice import existing_assignments, apply_choice
                 assignments = existing_assignments(rows)
+                if assignments:
+                    # Never ask staff to keep an instructor for an ambiguous group.
+                    validate_membership(frame)
                 fingerprint = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
                 choice = settings_snapshot.get('assignment_choice')
                 previous = settings_snapshot.get('assignment_fingerprint')
@@ -146,11 +163,15 @@ class GenerationService:
                         validate_kept(frame,
                             self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'swimmers')),
                             self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'instructors')))
-                    chosen_path = job_dir / 'classes_chosen.csv'
-                    frame.to_csv(chosen_path, index=False)
-                    settings_snapshot['last_selected_files']['classes'] = str(chosen_path)
-        except (OSError, ValueError) as exc:
+                # Freeze the rows seen during assignment review for this job.
+                chosen_path = job_dir / 'classes_chosen.csv'
+                frame.to_csv(chosen_path, index=False)
+                settings_snapshot['last_selected_files']['classes'] = str(chosen_path)
+        except InputValidationError as exc:
             return self._failure(f'Invalid fixed roster: {exc}', 400, job_id=job_id)
+        except FileNotFoundError:
+            return self._failure("A selected roster file is missing. Select it again.", 400,
+                                 error_kind="missing_input_file", job_id=job_id)
 
         failure = self._prepare_historical_pairings(
             settings_snapshot,
@@ -173,10 +194,11 @@ class GenerationService:
 
         request_path = job_dir / "request.json"
         result_path = job_dir / "result.json"
-        request_path.write_text(
-            self.deps.build_request_json(settings_snapshot, job_id),
-            encoding="utf-8",
-        )
+        # The isolated loader owns roster dispatch. Only direct internal solver
+        # callers may use legacy templates without explicit booking membership.
+        request = json.loads(self.deps.build_request_json(settings_snapshot, job_id))
+        request.setdefault("config", {})["require_fixed_roster"] = True
+        request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
 
         solver_path = self.deps.solvers_dir / "python_cpsat" / "solver_wrapper.py"
         if not solver_path.exists():
@@ -184,26 +206,29 @@ class GenerationService:
 
         try:
             self.deps.run_solver(solver_path, request_path, result_path)
-        except RuntimeError as exc:
-            kind = "solver_timeout" if str(exc) == "Solver timed out" else "solver_failed"
-            return self._failure(str(exc), 500, error_kind=kind, job_id=job_id)
-
-        try:
             result_text = self.deps.read_solver_result(result_path)
             result_payload = self.deps.parse_solver_result(result_text)
-        except RuntimeError as exc:
-            return self._failure(str(exc), 500, error_kind="solver_failed", job_id=job_id)
+        except Exception as exc:
+            message = str(exc) if isinstance(exc, RuntimeError) else "Solver execution failed"
+            if message == "Solver timed out":
+                return self._failure(message, 500, error_kind="solver_timeout", job_id=job_id)
+            logger.error("Solver failed", extra={
+                "event": "generate_solver_failed", "exception_type": diagnostic_exception_type(exc),
+            })
+            if message not in {
+                "Solver produced no result.json", "Solver produced empty result.json",
+                "Solver produced invalid result.json", "Failed to read result.json",
+            }:
+                message = "Solver execution failed"
+            return self._failure(message, 500, error_kind="solver_failed", job_id=job_id)
+
+        if not result_payload["ok"]:
+            if result_payload.get("error_kind") == "invalid_input":
+                return self._failure(result_payload["error"], 400, job_id=job_id)
+            return self._failure("Solver execution failed", 500, error_kind="solver_failed", job_id=job_id)
 
         self._annotate_result(result_payload, settings_snapshot)
         self._ensure_profiles(request_path, job_dir)
-
-        if not result_payload["ok"]:
-            return self._failure(
-                "Solver execution failed",
-                500,
-                error_kind="solver_failed",
-                job_id=job_id,
-            )
 
         self.deps.set_last_job_dir(str(job_dir))
         from backend.services.result_recovery import remember_result
@@ -349,6 +374,7 @@ class GenerationService:
                     raw_text = path.read_text(encoding="utf-8-sig", newline="")
                 else:
                     raw_text = read_tabular_file_text(path)
+                validate_csv_shape(io.StringIO(raw_text, newline=""), key)
                 if not detect(raw_text):
                     if key in {"swimmers", "instructors"}:
                         review_inputs[key] = raw_text
@@ -391,9 +417,9 @@ class GenerationService:
                 if isinstance(exc, (ValueError, csv.Error)):
                     return self._failure(f"Invalid {key} file: {exc}", 400, job_id=job_id)
                 if isinstance(exc, OSError):
-                    return self._failure(f"Could not read {key} file: {exc}", 400, job_id=job_id)
+                    return self._failure(f"Check that the selected {key} file is readable", 400, job_id=job_id)
                 return self._failure(
-                    f"Unexpected error processing {key} file: {exc}",
+                    f"Unexpected error processing {key} file",
                     500,
                     job_id=job_id,
                 )
@@ -420,6 +446,7 @@ class GenerationService:
             selected = self._selected_path(settings_snapshot, 'historical_pairings')
             csv_text = (read_tabular_file_text(self.deps.resolve_from_root(selected)) if selected
                         else 'swimmer_id,instructor_id,session,num_sessions\n')
+            validate_csv_shape(io.StringIO(csv_text, newline=""), "historical pairings")
             csv_text, reviews = reduce_database_history(csv_text)
             path = job_dir / 'historical_pairings_current.csv'
             path.write_text(csv_text, encoding='utf-8')
@@ -427,7 +454,10 @@ class GenerationService:
             warnings.extend(f'Swimmer {sid}: {reason}' for sid, reason in reviews.items())
             settings_snapshot['last_selected_files']['historical_pairings'] = str(path)
             return None
-        except (OSError, ValueError) as exc:
+        except FileNotFoundError:
+            return self._failure("The selected history file is missing. Select it again.", 400,
+                                 error_kind="missing_input_file", job_id=job_id)
+        except ValueError as exc:
             return self._failure(f'Could not read historical pairings for this run: {exc}', 400, job_id=job_id)
 
     def _normalize_inputs(
@@ -452,9 +482,9 @@ class GenerationService:
                             "Normalized swimmer_type_id values before solve",
                             extra={"event": "swimmer_types_normalized", "rows_changed": count},
                         )
-                except Exception as exc:
+                except (csv.Error, ValueError):
                     return self._failure(
-                        f"Could not normalize swimmers file: {exc}",
+                        "Check the swimmers CSV format and reference columns.",
                         400,
                         job_id=job_id,
                     )
@@ -485,9 +515,9 @@ class GenerationService:
                             "Normalized instructor profile defaults before solve",
                             extra={"event": "instructor_profiles_normalized", "rows_changed": count},
                         )
-                except Exception as exc:
+                except (csv.Error, ValueError):
                     return self._failure(
-                        f"Could not normalize instructors file: {exc}",
+                        "Check the instructors CSV format and reference columns.",
                         400,
                         job_id=job_id,
                     )
@@ -545,6 +575,6 @@ class GenerationService:
         job_id: str | None = None,
     ) -> GenerationResult:
         payload = {"ok": False, "error": error}
-        if error_kind:
-            payload["error_kind"] = error_kind
+        if error_kind or status_code == 400:
+            payload["error_kind"] = error_kind or "invalid_input"
         return GenerationResult(payload, status_code=status_code, job_id=job_id)

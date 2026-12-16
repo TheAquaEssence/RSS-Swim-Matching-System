@@ -34,7 +34,7 @@ def preassigned_pass_fixed_rosters(
             unmatched_individual_classes.append((class_obj, swimmer))
             continue
         instructor = instructor_lookup[instructor_id]
-        if not instructor_is_qualified(swimmer, instructor):
+        if not _individual_candidate_is_feasible(swimmer, instructor):
             unmatched_individual_classes.append((class_obj, swimmer))
             continue
         reserved_instructor_ids.add(instructor_id)
@@ -54,11 +54,7 @@ def preassigned_pass_fixed_rosters(
             unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
             continue
         instructor = instructor_lookup[instructor_id]
-        if (
-            not pair_satisfies_constraints(swimmer1, swimmer2)
-            or not instructor_is_qualified(swimmer1, instructor)
-            or not instructor_is_qualified(swimmer2, instructor)
-        ):
+        if not _pair_candidate_is_feasible(swimmer1, swimmer2, instructor):
             unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
             continue
         reserved_instructor_ids.add(instructor_id)
@@ -163,6 +159,9 @@ def continuity_pass_fixed_rosters(
         instructor_id = history1.instructor_id
         instructor = instructor_lookup.get(instructor_id)
         pair_flags: List[str] = []
+        if instructor and any(_notes_block_instructor(s, instructor) for s in (swimmer1, swimmer2)):
+            unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
+            continue
         if instructor:
             allowed1, flags1 = _continuity_hc_check(swimmer1, instructor)
             allowed2, flags2 = _continuity_hc_check(swimmer2, instructor)
@@ -428,8 +427,7 @@ def _build_fixed_class_model(
 def _individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
     if not instructor_is_qualified(swimmer, instructor):
         return False
-    blocked_names = _blocked_instructor_names(swimmer.notes)
-    return f"{instructor.first_name} {instructor.last_name}" not in blocked_names
+    return not _notes_block_instructor(swimmer, instructor)
 
 
 def _pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor: Instructor) -> bool:
@@ -442,7 +440,7 @@ def _pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor
 
 def _blocked_instructor_names(notes: str | None) -> set[str]:
     parsed = parse_notes(notes or "")
-    return set(parsed.get("avoid", [])) | set(parsed.get("never", []))
+    return {name.casefold() for name in parsed["avoid"] + parsed["never"]}
 
 
 def _continuity_hc_check(swimmer: Swimmer, instructor: Instructor) -> Tuple[bool, List[str]]:
@@ -459,4 +457,29 @@ def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
     if not swimmer.notes:
         return False
     blocked_names = _blocked_instructor_names(swimmer.notes)
-    return f"{instructor.first_name} {instructor.last_name}" in blocked_names
+    return instructor.name.casefold() in blocked_names
+
+
+def validate_fixed_matches(matches, loader):
+    """Check the combined proposal against bookings, even across solver phases."""
+    occupied = set()
+    assigned = {}
+    for match in matches:
+        booking = loader.classes.get(match.get("class_id"))
+        if booking is None:
+            raise RuntimeError("Fixed assignment missing its booking")
+        iid = match["instructor_id"]
+        if iid in occupied or booking.class_id in assigned:
+            raise RuntimeError("Duplicate fixed assignment in the slot")
+        occupied.add(iid)
+        assigned[booking.class_id] = iid
+        expected = [sid for sid in (booking.swimmer_1_id, booking.swimmer_2_id) if sid is not None]
+        actual = ([match["swimmer_id"]] if match["type"] == "individual"
+                  else [match["swimmer_1_id"], match["swimmer_2_id"]])
+        if actual != expected:
+            raise RuntimeError("Fixed assignment changed booked swimmers")
+        if any(_notes_block_instructor(loader.swimmers[sid], loader.instructors[iid]) for sid in expected):
+            raise RuntimeError("Fixed assignment violates a swimmer exclusion")
+    for booking in loader.classes.values():
+        if booking.instructor_id is not None and assigned.get(booking.class_id) != booking.instructor_id:
+            raise RuntimeError("Fixed assignment changed a kept instructor")

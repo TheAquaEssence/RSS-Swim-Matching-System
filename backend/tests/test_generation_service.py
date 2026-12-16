@@ -129,6 +129,8 @@ def test_generation_service_runs_solver_persists_job_and_returns_payload(tmp_pat
     assert last_jobs == [str(tmp_path / "jobs" / "job_service_test")]
     assert saved_sessions == []  # Trial results must not become teaching history.
     assert (tmp_path / "jobs" / "job_service_test" / "request.json").is_file()
+    request = json.loads((tmp_path / "jobs" / "job_service_test" / "request.json").read_text())
+    assert request["config"]["require_fixed_roster"] is True
 
 
 def test_demo_instructors_cannot_supply_a_fixed_roster(tmp_path):

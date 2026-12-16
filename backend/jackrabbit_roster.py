@@ -45,9 +45,10 @@ def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
             history_rows.append(row)
             continue
         if status != "active":
-            warnings.append(f"Enrollment row {number}: unknown status; not used as roster or history.")
-            continue
+            raise ValueError(f"Enrollment row {number}: specify active or archived status")
         class_id = row.get("class_id", "").strip()
+        if not class_id.isascii() or not class_id.isdigit():
+            raise ValueError(f"Enrollment row {number}: missing or invalid class_id")
         swimmer_id = row.get("swimmer_id", "").strip()
         if class_id not in classes:
             warnings.append(f"Enrollment row {number}: class is outside this import; not added to the roster.")

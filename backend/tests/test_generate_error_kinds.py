@@ -121,3 +121,27 @@ def test_generate_empty_input_file_returns_400(client, tmp_path):
     assert body["ok"] is False
     assert body["error_kind"] == "empty_input_file"
     assert "empty_classes.csv" in body["error"]
+
+
+@pytest.mark.parametrize("extra_header,extra_value", [
+    (",swimmer_1_id", ",003"),
+    ("", ",003"),
+])
+def test_malformed_roster_cannot_lose_a_member_before_assignment_review(
+    client, tmp_path, extra_header, extra_value,
+):
+    jobs_dir, solvers_dir, settings = _make_generate_env(tmp_path)
+    Path(settings["last_selected_files"]["classes"]).write_text(
+        f"class_id,day_of_week,start_time,end_time,instructor_id,swimmer_1_id{extra_header}\n"
+        f"001,Monday,09:00,09:30,010,002{extra_value}\n",
+        encoding="utf-8",
+    )
+    patches = _generate_patches(jobs_dir, solvers_dir, settings)
+    with patches[0], patches[1], patches[2], patches[3], patches[4], patch("backend.server.run_solver") as run:
+        response = client.post("/api/generate")
+
+    assert response.status_code == 400
+    assert response.json()["error_kind"] == "invalid_input"
+    assert "classes" in response.json()["error"]
+    assert str(tmp_path) not in response.text
+    run.assert_not_called()

@@ -72,7 +72,9 @@ def test_imported_pair_stays_together_through_generation_and_export(tmp_path):
     assert rows[0]['instructor_id'] in {'00301', '00302'}
 
 
-@pytest.mark.parametrize('problem', ['oversized', 'duplicate_membership', 'conflicting_class'])
+@pytest.mark.parametrize('problem', [
+    'oversized', 'duplicate_membership', 'conflicting_class', 'missing_class_id', 'unknown_status',
+])
 def test_ambiguous_groups_fail_before_selected_sources_change(tmp_path, problem):
     files = pair_files()
     classes = list(csv.reader(io.StringIO(files[CLASSES_FILE])))[1:]
@@ -84,6 +86,10 @@ def test_ambiguous_groups_fail_before_selected_sources_change(tmp_path, problem)
         extra[0] = '00202'
         classes.append(extra)
         links.append(['00101', '00202', '', '', '', 'active'])
+    elif problem == 'missing_class_id':
+        links[1][1] = ''
+    elif problem == 'unknown_status':
+        links[1][-1] = 'unknown'
     else:
         classes[1][6] = '05:30 PM'
     files[CLASSES_FILE] = _csv_text(CLASSES_FILE, classes)
