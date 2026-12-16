@@ -155,11 +155,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 )
 
             classes_csv, class_warnings = deps.import_classes(bundle.files[CLASSES_FILE])
-            swimmers_csv, swimmer_warnings = deps.import_students(
-                bundle.files[STUDENTS_FILE],
-                preserve_missing=True,
-                allow_class_level_inference=False,
-            )
+            swimmers_csv, swimmer_warnings = deps.import_students(bundle.files[STUDENTS_FILE])
             _require_converted_rows(CLASSES_FILE, classes_csv)
             _require_converted_rows(STUDENTS_FILE, swimmers_csv)
             roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE])

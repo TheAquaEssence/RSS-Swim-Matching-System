@@ -9,7 +9,7 @@ Recognized patterns:
   prefer <name>   — swimmer prefers this instructor
   avoid <name>    — swimmer prefers not to have this instructor
   no <name>       — synonym for avoid
-  always <name>   — swimmer must be assigned to this instructor
+  always <name>   — stronger preference, subject to eligibility and capacity
   never <name>    — swimmer must not be assigned to this instructor
 """
 
@@ -30,6 +30,27 @@ _PATTERN = re.compile(
     r'\b(prefer|avoid|no|always|never)\b\s+([^;]+)',
     re.IGNORECASE
 )
+
+
+def request_needs_review(notes: str) -> bool:
+    """Flag incomplete or conflicting clauses without changing solver exclusions."""
+    if not notes:
+        return False
+    directions = {}
+    for clause in notes.split(";"):
+        clause = clause.strip()
+        if not clause:
+            continue
+        match = _PATTERN.fullmatch(clause)
+        if not match:
+            return True
+        name = match[2].strip()
+        if len(name.split()) < 2 or _PATTERN.search(name):
+            return True
+        positive = _KEYWORD_MAP[match[1].lower()] in {"prefer", "always"}
+        if directions.setdefault(name, positive) != positive:
+            return True
+    return not directions
 
 
 def parse_notes(notes: str) -> Dict[str, List[str]]:

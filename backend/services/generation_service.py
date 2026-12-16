@@ -343,6 +343,10 @@ class GenerationService:
         warnings: list[str],
         job_id: str,
     ) -> GenerationResult | None:
+        from backend.student_conversion import request_warnings
+
+        review_inputs = {}
+        students_converted = False
         conversions = (
             ("classes", is_partner_classes_csv, import_classes, "classes_converted.csv"),
             ("swimmers", is_partner_students_csv, import_students, "swimmers_converted.csv"),
@@ -356,8 +360,14 @@ class GenerationService:
             if not path.exists():
                 continue
             try:
-                raw_text = read_tabular_file_text(path)
+                if key == "swimmers" and path.suffix.lower() == ".csv":
+                    # Preserve quoted line breaks in descriptions and requests.
+                    raw_text = path.read_text(encoding="utf-8-sig", newline="")
+                else:
+                    raw_text = read_tabular_file_text(path)
                 if not detect(raw_text):
+                    if key in {"swimmers", "instructors"}:
+                        review_inputs[key] = raw_text
                     continue
                 self.deps.logger.info("Detected partner format for '%s', converting…", key)
                 if key == "instructors":
@@ -379,8 +389,12 @@ class GenerationService:
                         },
                     )
                 destination = job_dir / output_name
-                destination.write_text(converted, encoding="utf-8")
+                destination.write_text(converted, encoding="utf-8", newline="" if key == "swimmers" else None)
                 settings_snapshot["last_selected_files"][key] = str(destination)
+                if key in {"swimmers", "instructors"}:
+                    review_inputs[key] = converted
+                if key == "swimmers":
+                    students_converted = True
             except Exception as exc:
                 self.deps.logger.error(
                     "Partner CSV import failed",
@@ -390,7 +404,7 @@ class GenerationService:
                         "exception_type": diagnostic_exception_type(exc),
                     },
                 )
-                if isinstance(exc, ValueError):
+                if isinstance(exc, (ValueError, csv.Error)):
                     return self._failure(f"Invalid {key} file: {exc}", 400, job_id=job_id)
                 if isinstance(exc, OSError):
                     return self._failure(f"Could not read {key} file: {exc}", 400, job_id=job_id)
@@ -399,6 +413,14 @@ class GenerationService:
                     500,
                     job_id=job_id,
                 )
+        if "swimmers" in review_inputs:
+            try:
+                warnings.extend(request_warnings(
+                    review_inputs["swimmers"], review_inputs.get("instructors", ""),
+                    already_reviewed=students_converted,
+                ))
+            except csv.Error:
+                return self._failure("Invalid CSV while reviewing instructor requests", 400, job_id=job_id)
         return None
 
     def _prepare_historical_pairings(
