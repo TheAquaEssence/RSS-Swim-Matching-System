@@ -1,4 +1,5 @@
 import csv
+import shutil
 from pathlib import Path
 
 import pytest
@@ -74,13 +75,17 @@ def test_demo_matching_in_source_app(tmp_path, monkeypatch, reduced):
     from backend import server
     from backend.tests.test_jackrabbit_bundle import _test_services
 
-    sources = {key: DEMO / f"{key}.csv" for key in INPUTS}
+    # Keep the whole reduced example together as a separate synthetic demo.
+    root = DEMO
+    if reduced:
+        root = tmp_path / "examples" / "demo" / "matching"
+        shutil.copytree(DEMO, root)
+    sources = {key: root / f"{key}.csv" for key in INPUTS}
     pool = _read(sources["instructors"])
     assert all(all(row.values()) for row in pool)
     if reduced:
         available = [row for row in pool if row["can_teach_adapted"] == "False"]
         assert len(available) == len(BOOKINGS) - 1
-        sources["instructors"] = tmp_path / "reduced.csv"
         with sources["instructors"].open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=pool[0].keys())
             writer.writeheader()

@@ -24,8 +24,8 @@ python start.py --data-dir $scratch
 ```
 
 1. In **Matching**, select `classes.csv` first, then `swimmers.csv` and
-   `instructors.csv` from `examples/demo/matching/`. Leave **Use database
-   instructors** unchecked. The instructor file contains the complete
+   `instructors.csv` from `examples/demo/matching/`. Leave **Use saved
+   instructor profiles** unchecked. The instructor file contains the complete
    available pool and teaching profiles for this slot.
 2. Under **Data & settings → History for this run**, select
    `historical_pairings.csv` from the same directory. Selecting a class file
@@ -40,9 +40,11 @@ python start.py --data-dir $scratch
 | `00203` | `00103`, `00104` | `00303` | The second swimmer needs adapted teaching. |
 | `00204` | `00105`, `00106` | `00304` | Both swimmers share this previous instructor. Unknown type for `00106` prompts review. |
 
-To see a partial result, make a temporary copy of `instructors.csv` outside
-the repository and remove only the row for `00303` in a text editor.
-Select that copy as the instructor file and generate again, allowing at
+To see a partial result, copy the entire `examples/demo/matching/` directory
+to a temporary folder outside the repository, keeping the same
+`examples/demo/matching/` subfolders. Remove only the row for `00303` from
+the copied `instructors.csv`. Select all four copies in the order above so
+the app recognizes the whole set as synthetic. Generate again, allowing at
 least five seconds between run starts. The other three bookings still match.
 The JSON response lists `00103` and `00104` separately under `unassigned`.
 Check the exported CSV for their intact booking. Row `00203` keeps both

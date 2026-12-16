@@ -62,6 +62,10 @@ def test_selected_profiles(pool):
 
     repository.update_instructor("008", {"secondary_color_id": 2})
     source.write_text("instructor_id\n008\n", encoding="utf-8")
+    assert client.get(URL).json()["incomplete_ids"] == ["008"]
+    repository.update_instructor("008", {
+        "can_teach_babies": 1, "can_teach_adults": 0, "can_teach_adapted": 0,
+    })
     refreshed = client.get(URL).json()
     assert refreshed["status"] == "complete"
     assert refreshed["complete_ids"] == ["008"]

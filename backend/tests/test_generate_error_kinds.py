@@ -33,7 +33,16 @@ def _make_generate_env(tmp_path):
     classes_path.write_text("class_id,day_of_week,start_time,end_time\n1,Monday,09:00,09:30\n", encoding="utf-8")
 
     test_settings = server.make_default_settings()
-    test_settings["last_selected_files"]["classes"] = str(classes_path)
+    # Select independent synthetic inputs so demo isolation cannot mask the
+    # validation, timeout or worker failure being tested.
+    files = test_settings["last_selected_files"]
+    files["classes"] = str(classes_path)
+    files["historical_pairings"] = ""
+    for key in ("instructors", "swimmers"):
+        source = server.APP_ROOT / "examples" / "demo" / "matching" / f"{key}.csv"
+        target = tmp_path / source.name
+        target.write_bytes(source.read_bytes())
+        files[key] = str(target)
 
     return jobs_dir, solvers_dir, test_settings
 

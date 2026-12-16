@@ -52,7 +52,7 @@ def _app(inputs, *, saved=False, classes="classes.csv"):
         historical_pairings=str(inputs / "historical_pairings.csv"),
     )
     settings = server.make_default_settings()
-    settings.update(default_files=files.copy(), last_selected_files=files, use_db_instructors=saved)
+    settings.update(last_selected_files=files, use_db_instructors=saved)
     services = server.create_application_services(
         paths=paths, initial_settings=settings, persist_settings=False
     )
