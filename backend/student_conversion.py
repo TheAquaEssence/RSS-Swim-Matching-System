@@ -19,10 +19,6 @@ def normalize_needs(
     if not value:
         return (False if captured is True else ""), ""
 
-    # Older student feeds also supplied numeric indicators in this column.
-    # Confirmed descriptive capture always takes precedence over those tokens.
-    if captured is None and value in {"0", "1"}:
-        return value == "1", ""
     if column.strip().lower().replace("_", " ") in {"has special needs", "adapted"}:
         flag = value.casefold()
         if flag in {"true", "yes", "y", "1"}:
@@ -58,6 +54,9 @@ def request_warnings(swimmers_csv: str, instructors_csv: str, *, already_reviewe
         for row in instructors
         if row.get("first_name") and row.get("last_name")
     )
+    exclusion_names = Counter()
+    for name, count in names.items():
+        exclusion_names[name.casefold()] += count
     warnings = []
     for row in csv.DictReader(io.StringIO(swimmers_csv, newline="")):
         notes = (row.get("notes") or "").strip()
@@ -66,13 +65,15 @@ def request_warnings(swimmers_csv: str, instructors_csv: str, *, already_reviewe
         label = f"Swimmer {row.get('swimmer_id') or '?'}"
         if not already_reviewed and request_needs_review(notes):
             warnings.append(f"{label}: {_REQUEST_REVIEW}")
-        targets = {name for group in parse_notes(notes).values() for name in group}
-        if any(names[name] > 1 for name in targets):
+        parsed = parse_notes(notes)
+        counts = [names[name] for name in parsed["prefer"] + parsed["always"]]
+        counts.extend(exclusion_names[name.casefold()] for name in parsed["avoid"] + parsed["never"])
+        if any(count > 1 for count in counts):
             warnings.append(
                 f"{label}: review ambiguous instructor request. Multiple instructors share "
                 "the requested name. Name-based rules can affect all of them."
             )
-        if any(names[name] == 0 for name in targets):
+        if 0 in counts:
             warnings.append(
                 f"{label}: review instructor request. A name has no exact match in the selected pool."
             )

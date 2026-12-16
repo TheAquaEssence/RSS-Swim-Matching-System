@@ -112,3 +112,10 @@ def test_ambiguous_history_matches_pair_with_review_flag(tmp_path):
     assert any('continuity skipped' in warning for warning in result.json()['warnings'])
     manifest = json.loads((Path(services.state.last_job_dir) / 'reference_inputs' / 'manifest.json').read_text())
     assert manifest['swimmer_type_color_rankings']['source'] == str(custom_rankings)
+
+
+def test_explanations_honor_case_insensitive_exclusions():
+    engine = WhatIfEngine(SimpleNamespace(matches=[]))
+    swimmer = dict(age=7, skill_level=3, has_special_needs=False, swimmer_type_id=1, notes="never test coach")
+    coach = dict(name="Test Coach", can_teach_babies=True, can_teach_adults=True, can_teach_adapted=True)
+    assert engine.check_constraints(swimmer, coach) == ["excluded by swimmer notes"]

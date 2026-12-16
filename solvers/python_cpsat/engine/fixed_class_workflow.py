@@ -9,7 +9,7 @@ from core.scoring import CompatibilityScorer
 from .config import AGE_THRESHOLDS, CPSAT, NOTES_BOOSTS
 from .data_loader import Class, DataLoader, Instructor, Swimmer
 from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
-from .notes_parser import parse_notes
+from .notes_parser import notes_exclude_instructor, parse_notes
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
 
@@ -438,11 +438,6 @@ def _pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor
     )
 
 
-def _blocked_instructor_names(notes: str | None) -> set[str]:
-    parsed = parse_notes(notes or "")
-    return {name.casefold() for name in parsed["avoid"] + parsed["never"]}
-
-
 def _continuity_hc_check(swimmer: Swimmer, instructor: Instructor) -> Tuple[bool, List[str]]:
     if swimmer.age < AGE_THRESHOLDS["baby_max"] and not instructor.can_teach_babies:
         return False, ["continuity_blocked_by_baby_capability"]
@@ -456,8 +451,7 @@ def _continuity_hc_check(swimmer: Swimmer, instructor: Instructor) -> Tuple[bool
 def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
     if not swimmer.notes:
         return False
-    blocked_names = _blocked_instructor_names(swimmer.notes)
-    return instructor.name.casefold() in blocked_names
+    return notes_exclude_instructor(swimmer.notes, instructor.name)
 
 
 def validate_fixed_matches(matches, loader):

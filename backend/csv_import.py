@@ -233,97 +233,93 @@ def import_classes(partner_csv_text: str) -> tuple[str, list[str]]:
         raise ValueError(f"Partner Classes CSV is missing required columns: {sorted(missing)}")
 
     out_rows: list[dict] = []
-    seen_assignments: set[tuple[str, ...]] = set()
+    seen_assignments: dict[tuple[str, ...], dict] = {}
 
     for row_num, row in enumerate(reader, start=2):  # row 1 is header
-        try:
-            status = row.get("Status", "").strip()
-            class_name = _get_first_present_value(row, "Class", "Current Classes", "Description")
-            if status.lower() != "active":
-                warnings.append(f"Row {row_num}: skipped (Status={status!r})")
+        if None in row or None in row.values():
+            raise ValueError(f"Class row {row_num}: check CSV fields against the header")
+        status = row.get("Status", "").strip()
+        class_name = _get_first_present_value(row, "Class", "Current Classes", "Description")
+        if status.lower() != "active":
+            warnings.append(f"Row {row_num}: skipped (Status={status!r})")
+            continue
+
+        class_id_raw = row.get("Class ID", "").strip()
+        if not class_id_raw.isascii() or not class_id_raw.isdigit():
+            raise ValueError(f"Row {row_num}: a numeric Class ID is required for every active class")
+        class_id = class_id_raw
+
+        raw_instructors = row.get("Instructors", "").strip()
+        instructor_names = _split_instructors(raw_instructors)
+
+        if not instructor_names:
+            instructor_names = [""]
+
+        # instructor_id column: Jackrabbit staff xID(s), comma-separated for splits.
+        # When present the DataLoader uses it directly; instructor_name is kept for
+        # human readability only.
+        raw_instructor_ids = [
+            iid.strip()
+            for iid in row.get("instructor_id", "").split(",")
+            if iid.strip()
+        ]
+
+        # A missing display name must never hide a supplied instructor ID.
+        if len(raw_instructor_ids) > len(instructor_names):
+            instructor_names.extend([""] * (len(raw_instructor_ids) - len(instructor_names)))
+
+        # One output row per instructor (multi-instructor classes get split).
+        if len(instructor_names) > 1:
+            warnings.append(
+                f"Row {row_num}: '{class_name}' has {len(instructor_names)} "
+                f"instructors — split into {len(instructor_names)} rows"
+            )
+
+        start_time = row.get("Start Time", "").strip()
+        end_time = row.get("End Time", "").strip()
+        if not start_time or not end_time:
+            raise ValueError(f"Class {class_id}: supply both Start Time and End Time")
+
+        for i, instructor in enumerate(instructor_names):
+            # Prefer per-split xID; fall back to the single xID for all splits
+            instr_id = (
+                raw_instructor_ids[i] if i < len(raw_instructor_ids)
+                else (raw_instructor_ids[0] if raw_instructor_ids else "")
+            )
+            # instructor_name is kept only for human readability alongside the xID.
+            # If no xID is available, blank the name too — name-only rows are not
+            # supported; the DataLoader requires instructor_id for matching.
+            instr_name = instructor if instr_id else ""
+            assignment_key = (
+                (class_id, instr_id)
+                if instr_id
+                else (class_id, "", instructor.casefold(), str(i))
+            )
+            converted = {
+                "class_id":        class_id,
+                "start_time":      start_time,
+                "end_time":        end_time,
+                "day_of_week":     row.get("Days", "").strip(),
+                "location":        row.get("Location", "").strip(),
+                "class_name":      class_name,
+                "session":         row.get("Session", "").strip(),
+                "instructor_id":   instr_id,
+                "instructor_name": instr_name,
+                "open":            row.get("Open", "0").strip(),
+                "size":            row.get("Size", "0").strip(),
+                "status":          status,
+                "cat_1":           row.get("Cat 1", "").strip(),
+                "cat_2":           "",
+                "start_date":      _parse_partner_date(row.get("Start Date", "")),
+                "end_date":        _parse_partner_date(row.get("End Date", "")),
+            }
+            if assignment_key in seen_assignments:
+                if converted != seen_assignments[assignment_key]:
+                    raise ValueError(f"Class {class_id} has conflicting class metadata")
+                warnings.append(f"Row {row_num}: duplicate assignment for class {class_id} skipped")
                 continue
-
-            class_id_raw = row.get("Class ID", "").strip()
-            if not class_id_raw:
-                warnings.append(f"Row {row_num}: '{class_name}' skipped — missing Class ID (Jackrabbit xID required)")
-                continue
-            if not class_id_raw.isascii() or not class_id_raw.isdigit():
-                warnings.append(f"Row {row_num}: '{class_name}' skipped — Class ID {class_id_raw!r} is not a valid integer")
-                continue
-            class_id = class_id_raw
-
-            raw_instructors = row.get("Instructors", "").strip()
-            instructor_names = _split_instructors(raw_instructors)
-
-            if not instructor_names:
-                instructor_names = [""]
-
-            # instructor_id column: Jackrabbit staff xID(s), comma-separated for splits.
-            # When present the DataLoader uses it directly; instructor_name is kept for
-            # human readability only.
-            raw_instructor_ids = [
-                iid.strip()
-                for iid in row.get("instructor_id", "").split(",")
-                if iid.strip()
-            ]
-
-            # One output row per instructor (multi-instructor classes get split).
-            if len(instructor_names) > 1:
-                warnings.append(
-                    f"Row {row_num}: '{class_name}' has {len(instructor_names)} "
-                    f"instructors — split into {len(instructor_names)} rows"
-                )
-
-            start_time = row.get("Start Time", "").strip()
-            end_time   = row.get("End Time", "").strip()
-            if not start_time or not end_time:
-                warnings.append(
-                    f"Row {row_num}: '{class_name}' is missing Start Time or End Time — skipped"
-                )
-                continue
-
-            for i, instructor in enumerate(instructor_names):
-                # Prefer per-split xID; fall back to the single xID for all splits
-                instr_id = (
-                    raw_instructor_ids[i] if i < len(raw_instructor_ids)
-                    else (raw_instructor_ids[0] if raw_instructor_ids else "")
-                )
-                # instructor_name is kept only for human readability alongside the xID.
-                # If no xID is available, blank the name too — name-only rows are not
-                # supported; the DataLoader requires instructor_id for matching.
-                instr_name = instructor if instr_id else ""
-                assignment_key = (
-                    (class_id, instr_id)
-                    if instr_id
-                    else (class_id, "", instructor.casefold(), str(i))
-                )
-                if assignment_key in seen_assignments:
-                    warnings.append(
-                        f"Row {row_num}: duplicate Class ID/instructor_id assignment "
-                        f"{class_id}/{instr_id or '(blank)'} skipped"
-                    )
-                    continue
-                seen_assignments.add(assignment_key)
-                out_rows.append({
-                    "class_id":        class_id,
-                    "start_time":      start_time,
-                    "end_time":        end_time,
-                    "day_of_week":     row.get("Days", "").strip(),
-                    "location":        row.get("Location", "").strip(),
-                    "class_name":      class_name,
-                    "session":         row.get("Session", "").strip(),
-                    "instructor_id":   instr_id,
-                    "instructor_name": instr_name,
-                    "open":            row.get("Open", "0").strip(),
-                    "size":            row.get("Size", "0").strip(),
-                    "status":          status,
-                    "cat_1":           row.get("Cat 1", "").strip(),
-                    "cat_2":           "",
-                    "start_date":      _parse_partner_date(row.get("Start Date", "")),
-                    "end_date":        _parse_partner_date(row.get("End Date", "")),
-                })
-        except Exception as e:
-            warnings.append(f"Row {row_num}: unexpected error — {e} — skipped")
+            seen_assignments[assignment_key] = converted
+            out_rows.append(converted)
 
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=CLASSES_INTERNAL_HEADERS, lineterminator="\n")
@@ -420,9 +416,8 @@ def import_students(
 
         first_name = (row.get("Student First Name") or "").strip()
         last_name = (row.get("Student Last Name") or "").strip()
-        if not first_name and not last_name:
-            warnings.append(f"Row {row_num}: skipped — no name found")
-            continue
+        if not first_name or not last_name:
+            warnings.append(f"Row {row_num}: complete the name for swimmer {swimmer_id}.")
 
         label = f"Row {row_num}: {first_name} {last_name} ({swimmer_id})"
         needs, details = normalize_needs(row, special_needs_col, capture.get(swimmer_id))

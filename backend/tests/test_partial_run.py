@@ -12,12 +12,12 @@ from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_
 from backend.tests.test_jackrabbit_roster import pair_files
 
 
-def complete_profile(client, iid):
+def complete_profile(client, iid, *, adapted=1):
     response = client.patch(f'/api/instructors/{iid}', json={
         'primary_color_id': 1, 'secondary_color_id': 2,
         'primary_style_id': 1, 'secondary_style_id': 2,
         'can_teach_babies': 0, 'can_teach_adults': 0,
-        'can_teach_adapted': 0, 'is_team_captain': 0,
+        'can_teach_adapted': adapted, 'is_team_captain': 0,
     })
     assert response.status_code == 200, response.text
 
@@ -27,7 +27,7 @@ def mixed_files(missing):
     reader = csv.DictReader(io.StringIO(files[STUDENTS_FILE]))
     rows = list(reader)
     for row in rows:
-        row['Special Needs'] = '0'
+        row['Special Needs'] = 'Use visual cues'
     if missing == 'age':
         rows[0]['Age'] = rows[0]['DOB'] = ''
     elif missing == 'level':
@@ -122,3 +122,37 @@ def test_empty_instructor_pool_preserves_groups_for_review(tmp_path):
     groups = response.json()["unassigned_groups"]
     assert {g["class_id"]: g["ids"] for g in groups} == {"00201": ["00101", "00102"], "00202": ["00103"]}
     assert all("available_instructors" in g["missing_information"]["class"] for g in groups)
+
+
+@pytest.mark.parametrize("problem", ["missing-time", "duplicate-slot", "missing-id"])
+def test_invalid_active_class_cannot_disappear_on_import(tmp_path, problem):
+    files = mixed_files(None)
+    rows = list(csv.reader(io.StringIO(files[CLASSES_FILE])))[1:]
+    if problem == "missing-time":
+        rows[-1][5] = ""
+    elif problem == "missing-id":
+        rows[-1][0] = ""
+    else:
+        duplicate = rows[0].copy()
+        duplicate[5:7] = ["05:00 PM", "05:30 PM"]
+        rows.append(duplicate)
+    files[CLASSES_FILE] = _csv_text(CLASSES_FILE, rows)
+    services = _test_services(tmp_path)
+    response = _post_bundle(TestClient(server.create_app(services)), make_bundle(files=files))
+    assert response.status_code == 400
+    assert not services.state.settings["last_selected_files"]["classes"]
+    assert not (tmp_path / "data" / "imports").exists()
+
+
+def test_nameless_student_retains_pair_constraints(tmp_path):
+    files = mixed_files(None)
+    rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE])))[1:]
+    rows[1][1:3] = ["", ""]
+    rows[1][6] = "16"
+    files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, rows)
+    client = TestClient(server.create_app(_test_services(tmp_path)))
+    assert _post_bundle(client, make_bundle(files=files)).is_success
+    report = client.get("/api/settings").json()["source_readiness"]
+    assert not report["can_generate"] and "age" in report["error"]
+    response = client.post("/api/generate", json={"assignment_choice": "reassign"})
+    assert response.status_code == 400 and "age" in response.json()["error"]

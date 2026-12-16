@@ -2,6 +2,7 @@
 
 import csv
 import io
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -80,6 +81,21 @@ def read_history(path):
         raise InputValidationError(str(exc)) from exc
 
 
+@contextmanager
+def readiness_directory(app_data_root: Path):
+    root = app_data_root.resolve()
+    imports = (root / "data" / "imports").resolve()
+    if not imports.is_relative_to(root):
+        raise InputValidationError("Check the application data directory before previewing files.")
+    imports.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=imports, prefix="readiness-") as scratch:
+        yield Path(scratch)
+
+
+def preview_swimmers(path, directory):
+    return _preview_csv(path, "swimmers", directory, is_partner_students_csv, import_students)
+
+
 def _preview_csv(path, key, directory, detect, convert):
     try:
         text = read_source_text(path, key)
@@ -132,7 +148,7 @@ def _check_slot(paths, settings, resolve, repository, directory):
     assignments = existing_assignments(bookings)
     validate_sources(paths, settings, resolve)
     using_db = settings.get("use_db_instructors", False)
-    swimmers = _preview_csv(paths["swimmers"], "swimmers", directory, is_partner_students_csv, import_students)
+    swimmers = preview_swimmers(paths["swimmers"], directory)
     pool = _preview_pool(paths["instructors"], using_db, repository, directory)
     partial = prepare_partial_roster(
         classes, swimmers, pool, None, directory,
@@ -183,13 +199,8 @@ def source_readiness(settings, resolve, repository, app_data_root: Path):
             raise InputValidationError("Select a fixed class roster for this slot.")
         # The shared converters and partial roster writer need paths. Keep
         # their scratch files private and discard them on every exit.
-        root = app_data_root.resolve()
-        imports = (root / "data" / "imports").resolve()
-        if not imports.is_relative_to(root):
-            raise InputValidationError("Check the application data directory before previewing files.")
-        imports.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=imports, prefix="readiness-") as scratch:
-            summary = _check_slot(paths, settings, resolve, repository, Path(scratch))
+        with readiness_directory(app_data_root) as scratch:
+            summary = _check_slot(paths, settings, resolve, repository, scratch)
         read_history(paths.get("historical_pairings"))
         return {"sources": report["sources"], **summary}
     except InputValidationError as exc:

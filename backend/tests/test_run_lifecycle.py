@@ -24,7 +24,7 @@ def ready_run(tmp_path, monkeypatch):
     files[CLASSES_FILE] = _csv_text(CLASSES_FILE, [list(r.values()) for r in rows])
     students = list(csv.DictReader(io.StringIO(files[STUDENTS_FILE])))
     for row in students:
-        row['Special Needs'] = '0'
+        row['Special Needs'] = 'Use visual cues'
     files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, [list(r.values()) for r in students])
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
@@ -59,6 +59,9 @@ def test_keep_cannot_override_second_member_qualification(tmp_path, monkeypatch)
     path = Path(services.state.settings['last_selected_files']['swimmers'])
     reader = csv.DictReader(io.StringIO(path.read_text()))
     rows = list(reader)
+    complete_profile(client, '00301', adapted=0)
+    rows[0]['has_special_needs'] = '0'
+    rows[0]['special_needs_details'] = ''
     rows[1]['has_special_needs'] = '1'
     with path.open('w', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=reader.fieldnames)

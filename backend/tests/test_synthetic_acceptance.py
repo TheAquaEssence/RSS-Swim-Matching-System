@@ -122,6 +122,7 @@ def test_fixed_bookings_survive_partial_generation(inputs):
         ("instructors.csv", "instructor_id", "0201", "can_teach_adapted", "0", "qualification"),
         ("instructors.csv", "instructor_id", "0202", "can_teach_adults", "0", "qualification"),
         ("swimmers.csv", "swimmer_id", "0104", "notes", "never Coach I0202", "Excluded"),
+        ("swimmers.csv", "swimmer_id", "0104", "notes", "avoid coach i0202", "Excluded"),
     ):
         rows = _rows(inputs / filename)
         next(row for row in rows if row[key] == identity)[field] = value

@@ -114,8 +114,9 @@ other complete groups can match. Unknown survey type permits matching.
 Descriptive Special Needs text requires adapted teaching. The converter
 preserves it in `special_needs_details` and sets `has_special_needs` to
 `True`. It never uses the description as an instructor request. Internal
-files retain their boolean flags. Legacy numeric indicators `0` and `1`
-in student feeds remain flags unless the field is confirmed descriptive.
+files and explicit boolean columns such as `Has Special Needs` retain their
+flags. The Jackrabbit `Special Needs` column is descriptive even when the
+only text in the cell is `0` or `1`.
 
 Version 1 cannot distinguish a failed capture from an empty field. Its blank
 cells require review. The converter can accept separate capture evidence
@@ -128,8 +129,9 @@ Notes counts supply no request text. For text requests, separate clauses
 with semicolons and use an exact instructor name after `prefer`, `always`,
 `avoid`, `no` or `never`. The first two express preferences. The last three
 exclude matching names. Review unsupported wording, conflicting requests
-and names with zero or multiple matches in the selected pool. The matcher
-uses names literally, so a shared name can affect multiple instructors.
+and names with zero or multiple matches in the selected pool. Exclusions ignore
+letter case. Preferences use the exact spelling and case. A shared name can
+affect multiple instructors.
 These checks cannot establish that every request was captured or understood.
 
 ## First implementation priority

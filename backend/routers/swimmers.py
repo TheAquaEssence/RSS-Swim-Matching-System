@@ -8,6 +8,7 @@ import secrets
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.services.source_readiness import preview_swimmers, readiness_directory
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool
 
 
@@ -30,9 +31,11 @@ def create_swimmers_router(services, save_settings, require_json):
 
     def load():
         path = path_for('swimmers')
-        frame = DataLoader('')._read_csv(str(path), 'swimmers')
+        with readiness_directory(services.paths.app_data_root) as directory:
+            source = preview_swimmers(path, directory)
+            frame = DataLoader('')._read_csv(str(source), 'swimmers')
         if not REQUIRED_FIELDS.issubset(frame.columns):
-            raise ValueError('Import a Jackrabbit bundle or select an internal swimmer CSV before editing')
+            raise ValueError('Select a Jackrabbit student export or an internal swimmer CSV before editing')
         for field in OPTIONAL_FIELDS:
             if field not in frame:
                 frame[field] = ''

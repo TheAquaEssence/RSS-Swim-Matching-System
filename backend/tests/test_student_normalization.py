@@ -132,12 +132,16 @@ def test_bundle_matches_standalone(tmp_path):
 def test_second_member_needs_block_unqualified_pair(tmp_path):
     files = pair_files()
     files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, [
-        _student(needs="0"), _student("00102", needs="visual cues"),
+        _student(), _student("00102", needs="visual cues"),
     ])
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
     assert _post_bundle(client, make_bundle(files=files)).status_code == 200
-    complete_profile(client, "00301")
+    complete_profile(client, "00301", adapted=0)
+    editor = client.get("/api/swimmers/current").json()
+    assert client.post("/api/swimmers/current", json={
+        "version": editor["version"], "swimmer_id": "00101", "changes": {"has_special_needs": "0"},
+    }).is_success
     response = client.post("/api/generate", json={"assignment_choice": "reassign"})
     assert response.status_code == 200
     result = response.json()
@@ -170,3 +174,42 @@ def test_incomplete_pair_keeps_ids_and_other_booking(tmp_path):
     pair = next(row for row in _rows(output.read_text(encoding="utf-8")) if row["class_id"] == "00201")
     assert (pair["swimmer_1_id"], pair["swimmer_2_id"], pair["instructor_id"]) == ("00101", "00102", "")
     assert source.read_bytes() == original.encode()
+
+
+def test_numeric_descriptions_are_retained_in_jackrabbit_text():
+    source = _csv_text(STUDENTS_FILE, [_student(needs="0"), _student("00102", needs="1")])
+    rows = _rows(import_students(source)[0])
+    assert [r["special_needs_details"] for r in rows] == ["0", "1"]
+    assert all(r["has_special_needs"] == "True" for r in rows)
+
+
+def test_edit_standalone_student_without_mutating_original(tmp_path):
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    original = _csv_text(STUDENTS_FILE, [_student(needs="Cues\r\nwith breaks", notes="prefer Test Coach")])
+    source = tmp_path / "students.csv"
+    source.write_text(original, encoding="utf-8", newline="")
+    services.state.settings["last_selected_files"]["swimmers"] = str(source)
+    editor = client.get("/api/swimmers/current")
+    assert editor.is_success
+    data = editor.json()
+    assert data["swimmers"][0]["special_needs_details"] == "Cues\r\nwith breaks"
+    saved = client.post("/api/swimmers/current", json={
+        "version": data["version"], "swimmer_id": "00101", "changes": {"age": "8"},
+    })
+    assert saved.is_success
+    row, = saved.json()["swimmers"]
+    assert row["age"] == "8" and row["notes"] == "prefer Test Coach"
+    assert row["special_needs_details"] == "Cues\r\nwith breaks"
+    assert source.read_bytes() == original.encode()
+    assert Path(services.state.settings["last_selected_files"]["swimmers"]) != source
+
+
+def test_case_insensitive_exclusion_reports_ambiguous_names():
+    from backend.student_conversion import request_warnings
+
+    warnings = request_warnings(
+        "swimmer_id,notes\n007,avoid Pat Example\n",
+        "instructor_id,first_name,last_name\n01,Pat,Example\n02,PAT,Example\n", already_reviewed=False,
+    )
+    assert any("ambiguous" in message for message in warnings)

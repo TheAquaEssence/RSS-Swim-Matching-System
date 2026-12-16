@@ -287,7 +287,11 @@ def test_import_students_uses_special_needs_column_when_present():
     converted, _ = import_students(csv_text)
     rows = list(csv.DictReader(io.StringIO(converted)))
     assert _is_truthy_csv(rows[0]["has_special_needs"])
-    assert not _is_truthy_csv(rows[1]["has_special_needs"])
+    assert _is_truthy_csv(rows[1]["has_special_needs"])
+    flags, _ = import_students(csv_text.replace("Special Needs", "Has Special Needs"))
+    yes, no = csv.DictReader(io.StringIO(flags))
+    assert _is_truthy_csv(yes["has_special_needs"])
+    assert not _is_truthy_csv(no["has_special_needs"])
 
 
 def test_import_students_warns_when_notes_count_nonzero_and_no_special_needs_column():

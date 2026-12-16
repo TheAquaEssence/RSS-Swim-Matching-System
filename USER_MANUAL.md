@@ -195,7 +195,9 @@ larger than two are rejected. Only archived links enter teaching history.
 After import, review every warning:
 
 - A missing age, `Skill Level` or `Special Needs` value stays blank; Aqua Essence
-  does not infer it from another field.
+  does not infer it from another field. Any nonblank Jackrabbit `Special Needs`
+  text, including a single `0`, requires adapted teaching. Internal boolean
+  fields keep their yes/no meaning.
 - Imported swimmers use `Non-Response / Unknown` until intake or survey data is
   supplied.
 - Staff data supplies identity only. Existing desktop-curated instructor
@@ -213,7 +215,8 @@ After import, review every warning:
   in **Adapted teaching details**. Editing this text leaves the requirement
   unchanged. Use **Instructor requests** for preferences and exclusions.
   Review the results to confirm how requests were handled.
-- Save each swimmer, then run matching again. Saving selects a new source copy
+- **Edit swimmers** also accepts a standalone Jackrabbit student export.
+  Save each swimmer, then run matching again. Saving selects a new source copy
   without overwriting the imported file. Select a swimmer’s name in the results
   to review the profile saved for that run. Existing results do not change
   until matching is rerun. A new import does not reuse these edits.

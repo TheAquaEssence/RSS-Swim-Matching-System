@@ -95,7 +95,8 @@ def _check_assignment(swimmer, coach):
     ):
         _check(not needed or coach[field] == "1", f"Missing qualification {field}")
     requests = parse_notes(swimmer["notes"])
-    _check(_name(coach) not in requests["avoid"] + requests["never"], "Excluded instructor")
+    excluded = {name.casefold() for name in requests["avoid"] + requests["never"]}
+    _check(_name(coach).casefold() not in excluded, "Excluded instructor")
 
 
 def _pdf_cells(path):

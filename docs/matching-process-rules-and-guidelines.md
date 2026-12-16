@@ -248,7 +248,8 @@ Examples:
 
 `no` is treated as a synonym for `avoid`.
 
-The parser expects full instructor names, not short Jackrabbit names.
+Use full instructor names. Fixed-roster exclusions ignore letter case.
+Preferences require the exact spelling and case.
 
 ### Notes in Phase 1
 

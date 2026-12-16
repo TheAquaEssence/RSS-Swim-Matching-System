@@ -48,7 +48,7 @@ def request_needs_review(notes: str) -> bool:
         if len(name.split()) < 2 or _PATTERN.search(name):
             return True
         positive = _KEYWORD_MAP[match[1].lower()] in {"prefer", "always"}
-        if directions.setdefault(name, positive) != positive:
+        if directions.setdefault(name.casefold(), positive) != positive:
             return True
     return not directions
 
@@ -80,3 +80,10 @@ def parse_notes(notes: str) -> Dict[str, List[str]]:
             result[category].append(name)
 
     return result
+
+
+def notes_exclude_instructor(notes: str, instructor_name: str) -> bool:
+    """Match full names consistently in fixed assignments and explanations."""
+    parsed = parse_notes(notes)
+    target = instructor_name.strip().casefold()
+    return any(name.casefold() == target for name in parsed["avoid"] + parsed["never"])
