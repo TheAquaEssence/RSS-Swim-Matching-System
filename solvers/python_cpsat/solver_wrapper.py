@@ -11,7 +11,6 @@ import json
 import os
 import sys
 import time
-import traceback
 from pathlib import Path
 
 # Add workspace root to sys.path so core/ and solvers/ are importable.
@@ -69,7 +68,12 @@ from core.flags import (
     get_highest_severity,
     get_primary_review_action,
 )
-from core.aqua_logging import configure_component_logger, install_uncaught_exception_logging, with_log_context
+from core.aqua_logging import (
+    configure_component_logger,
+    diagnostic_exception_type,
+    install_uncaught_exception_logging,
+    with_log_context,
+)
 from solvers.python_cpsat.engine.data_loader import DataLoader
 from solvers.python_cpsat.engine.phase1_continuity import continuity_pass
 from solvers.python_cpsat.engine.phase2_cpsat import compatibility_pass, diagnose_unassigned_swimmers
@@ -202,10 +206,25 @@ def main(argv=None):
                     break
             if not source_dir:
                 source_dir = os.path.join(workspace_root, 'data', 'source')
+            if ref:
+                from core.reference_snapshot import snapshot_references
+                source_dir = snapshot_references(
+                    ref, app_root, os.path.join(workspace_root, 'data', 'source'), job_dir,
+                )
+                ref = {key: os.path.join(source_dir, f'{key}.csv') for key in ref}
 
             logger.info("Resolved solver input paths", extra={"event": "wrapper_inputs_resolved"})
 
-            # Load data via from_files factory
+            from dataclasses import replace
+            from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
+            partial = prepare_partial_roster(
+                classes_path, swimmers_path, instructors_path, historical_path, job_dir,
+            )
+            classes_path = partial.paths['classes']
+            swimmers_path = partial.paths['swimmers']
+            instructors_path = partial.paths['instructors']
+            historical_path = partial.paths['history']
+            # Load only eligible entities through the unchanged strict validator.
             loader = DataLoader.from_files(
                 classes_path=classes_path,
                 swimmers_path=swimmers_path,
@@ -313,6 +332,44 @@ def main(argv=None):
                     loader,
                     config=config,
                 )
+            truly_unassigned.extend(partial.swimmers)
+            unassigned_diagnostics.update(partial.diagnostics)
+            if partial.excluded_instructors:
+                for swimmer in truly_unassigned:
+                    if swimmer.swimmer_id in unassigned_diagnostics:
+                        continue
+                    diagnostic = {
+                        'flag_codes': ['missing_required_information'],
+                        'reason': 'No eligible assignment; some supplied instructors have incomplete profiles',
+                        'missing_information': {
+                            item['instructor_id']: item['missing_fields']
+                            for item in partial.excluded_instructors
+                        },
+                    }
+                    unassigned_diagnostics[swimmer.swimmer_id] = diagnostic
+                    for cls in loader.classes.values():
+                        if swimmer.swimmer_id in (cls.swimmer_1_id, cls.swimmer_2_id):
+                            partial.groups.setdefault(cls.class_id, {
+                                **diagnostic, 'class_id': cls.class_id,
+                                'ids': [sid for sid in (cls.swimmer_1_id, cls.swimmer_2_id) if sid is not None],
+                            })
+            for key, cls in list(loader.classes.items()):
+                group = partial.groups.get(cls.class_id)
+                if group:
+                    ids = group['ids']
+                    loader.classes[key] = replace(
+                        cls, swimmer_1_id=ids[0] if ids else None,
+                        swimmer_2_id=ids[1] if len(ids) > 1 else None,
+                    )
+
+            history_review_path = os.path.join(job_dir, 'history_review.json')
+            if os.path.isfile(history_review_path):
+                with open(history_review_path, encoding='utf-8') as handle:
+                    history_reviews = json.load(handle)
+                for sid in history_reviews:
+                    swimmer_blocked_flags.setdefault(sid, []).append('ambiguous_teaching_history')
+                    diagnostic = unassigned_diagnostics.setdefault(sid, {})
+                    diagnostic.setdefault('flag_codes', []).append('ambiguous_teaching_history')
 
             explain_started = time.perf_counter()
             annotated_matches = generate_explanations(
@@ -326,6 +383,7 @@ def main(argv=None):
             generate_output_csv(
                 annotated_matches, loader.classes, output_csv_path,
                 disputed_ids=disputed_ids,
+                class_diagnostics=partial.groups,
             )
 
             report = generate_summary_report(
@@ -335,6 +393,16 @@ def main(argv=None):
                 preassigned_count=sum(1 for m in continuity_matches if m.get('match_type') == 'pre-assigned'),
             )
             report_path = os.path.join(job_dir, 'report.txt')
+            if partial.diagnostics or partial.excluded_instructors:
+                report += '\n\nMissing information review\n'
+                report += '\n'.join(
+                    f"Swimmer {sid}: {item['reason']}"
+                    for sid, item in partial.diagnostics.items()
+                )
+                report += '\n' + '\n'.join(
+                    f"Instructor {item['instructor_id']}: missing {', '.join(item['missing_fields'])}"
+                    for item in partial.excluded_instructors
+                )
             with open(report_path, 'w') as f:
                 f.write(report)
 
@@ -357,6 +425,18 @@ def main(argv=None):
                 styles_path=resolve(ref.get('instructor_styles', '')),
                 types_path=resolve(ref.get('swimmer_types', '')),
             )
+            if partial.swimmers:
+                with open(profiles_path, encoding='utf-8') as handle:
+                    profiles = json.load(handle)
+                for swimmer in partial.swimmers:
+                    profiles['swimmers'][swimmer.swimmer_id] = {
+                        'swimmer_id': swimmer.swimmer_id, 'name': swimmer.name,
+                        'age': swimmer.age, 'skill_level': swimmer.skill_level,
+                        'has_special_needs': swimmer.has_special_needs,
+                        **partial.diagnostics[swimmer.swimmer_id],
+                    }
+                with open(profiles_path, 'w', encoding='utf-8') as handle:
+                    json.dump(profiles, handle)
 
             total_assigned = sum(
                 2 if m['type'] == 'pair' else 1
@@ -415,11 +495,12 @@ def main(argv=None):
             for s in truly_unassigned:
                 diagnostic = unassigned_diagnostics.get(s.swimmer_id, {})
                 flag_codes = diagnostic.get('flag_codes', [])
-                reason = (
+                reason = diagnostic.get('reason') or (
                     "No legal match met the minimum auto-assign compatibility threshold"
-                    if flag_codes
+                    if 'below_min_auto_assign_score' in flag_codes
                     else _get_unassigned_reason(s, instructors)
                 )
+                reason = diagnostic.get('reason', reason)
                 entry = {
                     'swimmer_id': s.swimmer_id,
                     'swimmer_name': s.name,
@@ -449,6 +530,13 @@ def main(argv=None):
                 "summary": summary,
                 "matches": serialized_matches,
                 "unassigned": serialized_unassigned,
+                "excluded_instructors": partial.excluded_instructors,
+                "unassigned_groups": list(partial.groups.values()),
+                "warnings": [group['reason'] for group in partial.groups.values()] + [
+                    f"Instructor {item['instructor_id']} excluded: missing "
+                    + ', '.join(item['missing_fields'])
+                    for item in partial.excluded_instructors
+                ],
             }
             logger.info(
                 f"Solver phases completed continuity_ms={continuity_ms} optimization_ms={optimization_ms} explain_ms={explain_ms}",
@@ -463,9 +551,7 @@ def main(argv=None):
                 "Solver wrapper failed",
                 extra={
                     "event": "wrapper_failed",
-                    "exception_type": type(e).__name__,
-                    "exception": str(e),
-                    "stacktrace": "".join(traceback.format_exception(type(e), e, e.__traceback__)),
+                    "exception_type": diagnostic_exception_type(e),
                     "duration_ms": round((time.perf_counter() - started) * 1000, 2),
                 },
             )

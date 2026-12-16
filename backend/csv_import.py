@@ -487,8 +487,9 @@ def import_students(
 
             age_str = row.get("Age", "").strip()
             if not age_str:
-                warnings.append(f"Row {row_num}: {first_name} {last_name} has no Age — defaulting to 0")
-            age = _parse_age(age_str) if age_str else 0.0
+                action = "left blank for review" if preserve_missing else "defaulting to 0"
+                warnings.append(f"Row {row_num}: {first_name} {last_name} has no Age — {action}")
+            age = _parse_age(age_str) if age_str else ("" if preserve_missing else 0.0)
 
             skill_level, skill_problem = _parse_exported_skill_level(
                 row,

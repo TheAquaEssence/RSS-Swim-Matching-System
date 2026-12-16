@@ -2,6 +2,8 @@
 
 ## Current documentation
 
+- [Product contract and archive/release reconciliation](product-contract.md)
+
 - [Run the application](RUN_APP.md)
 - [Developer guide](development.md)
 - [Architecture](architecture.md)
@@ -19,16 +21,18 @@
 - [Versioning policy](versioning.md)
 - [Jackrabbit integration boundary](jackrabbit-exporter.md)
 
-## Active planning
+## Task tracking and retained references
 
+- [GitHub task tracker](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues)
+- [Jackrabbit data sources and manager input](jackrabbit-data-map.md)
 - [Electron migration and release checklist](plans/2026-07-17-electron-migration-checklist.md)
 
 ## Historical records
 
-Dated audits, implementation logs, and completed plans remain in place as
-historical evidence because other documents and commits link to them. Their
-front-matter identifies them as snapshots; they are not current architecture
-or issue trackers. New decisions belong in current documentation or the active
-checklist, not in historical files.
-
-- [Historical improvement backlog](plans/2026-06-10-improvement-backlog.md)
+Superseded March–June audits and plans have been removed from the working tree;
+their committed versions remain available in Git history. Unfinished work from
+the August/September reviews and the known-issue list has been transferred into
+individual GitHub issues, and those three duplicate task documents were removed.
+Current requirements and technical reference files remain here pending a decision
+on their destination. The migration checklist is retained pending clarification
+of its private release follow-up. Do not add new implementation plans here.

@@ -254,16 +254,8 @@ function renderDataSourcesSummary() {
     parts.push(filePart("instructors"));
   }
 
-  const sessions = typeof window._getSessionSummary === "function"
-    ? window._getSessionSummary()
-    : null;
-  if (sessions && sessions.total > 0) {
-    parts.push(sessions.selected === sessions.total
-      ? `history (${sessions.total} session${sessions.total === 1 ? "" : "s"})`
-      : `history (${sessions.selected} of ${sessions.total} sessions)`);
-  } else {
-    parts.push("history (none)");
-  }
+  const historyPath = settings?.last_selected_files?.historical_pairings;
+  parts.push(historyPath ? `history (${esc(window.AquaSettingsFiles.getFileNameFromPath(historyPath))})` : 'history (none)');
 
   el.innerHTML = `Will match using: ${parts.join('<span class="sep">·</span>')}`;
   el.classList.remove("hidden");
@@ -411,7 +403,7 @@ function renderResults(result) {
           `<td class="name-cell swimmer-cell"><button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${u.swimmer_id}">${esc(u.swimmer_name ?? u.swimmer_id ?? "?")}</button></td>` +
           `<td>${u.skill_level ?? "?"}</td>` +
           `<td>${window.AquaProfileDrawer.formatAge(u.age)}</td>` +
-          `<td>${u.has_special_needs ? "Yes" : "No"}</td>` +
+          `<td>${u.has_special_needs == null ? "Unknown" : u.has_special_needs ? "Yes" : "No"}</td>` +
           `<td>${esc(u.reason ?? "")}</td>` +
           `<td class="review-text-cell">${window.AquaProfileDrawer.renderReviewText(u)}</td>` +
           `<td>${esc(bestMatch)}</td>`;
@@ -515,13 +507,20 @@ function wireGenerateFlow() {
         : null;
       // Not postJson: error responses carry a JSON body (error, error_kind,
       // import_diagnostics) that the curated error rendering needs.
-      const resp = await fetch("/api/generate", {
+      const sendGeneration = (choice, fingerprint) => fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selected_session_ids: selectedSessionIds }),
+        body: JSON.stringify({ selected_session_ids: selectedSessionIds, assignment_choice: choice, assignment_fingerprint: fingerprint }),
         cache: "no-store",
       });
-      const result = await resp.json().catch(() => ({}));
+      let resp = await sendGeneration();
+      let result = await resp.json().catch(() => ({}));
+      if (result.error_kind === 'assignment_choice_required') {
+        const choice = await chooseExistingAssignments(result.existing_assignments || []);
+        if (!choice) { output.textContent = 'Matching cancelled. Existing assignments were not changed.'; return; }
+        resp = await sendGeneration(choice, result.assignment_fingerprint);
+        result = await resp.json().catch(() => ({}));
+      }
       if (!resp.ok || !result?.ok) {
         output.innerHTML = renderGenerateErrorHtml(result);
         return;

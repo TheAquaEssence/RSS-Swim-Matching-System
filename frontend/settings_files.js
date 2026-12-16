@@ -84,7 +84,7 @@
     if (usingDb) {
       meta.classList.remove("missing");
       meta.classList.add("valid");
-      meta.textContent = "Source: app database — the selected file is ignored while this is on.";
+      meta.textContent = "Saved instructor profiles enabled. Fixed-roster runs use only IDs from the selected instructor pool.";
     }
     document.getElementById("instructorsStylesColorsEditButton")?.classList.toggle("hidden", usingDb || !selectedPath);
     document.getElementById("instructorsDbEditorHint")?.classList.toggle("hidden", !usingDb);
@@ -111,6 +111,7 @@
     const settings = existingSettings ?? await getSettingsFromHost();
     renderOneFile(settings, "classes", "classesFileMeta", "classesBrowseButton");
     renderOneFile(settings, "swimmers", "swimmersFileMeta", "swimmersBrowseButton");
+    renderOneFile(settings, 'historical_pairings', 'historyFileMeta', 'historyBrowseButton');
     renderOneFile(settings, "instructors", "instructorsFileMeta", "instructorsBrowseButton");
     renderOneFile(settings, "swimmer_type_color_rankings", "swimmerTypeColorRankingsFileMeta", "swimmerTypeColorRankingsBrowseButton");
     renderOneFile(settings, "swimmer_type_style_rankings", "swimmerTypeStyleRankingsFileMeta", "swimmerTypeStyleRankingsBrowseButton");
@@ -147,6 +148,8 @@
 
   function wireFileControls() {
     wireBrowse("classes", "classesBrowseButton");
+    wireBrowse('historical_pairings', 'historyBrowseButton');
+    wireAction('/api/clear_file', 'historical_pairings', 'historyClearButton');
     wireAction("/api/clear_file", "classes", "classesClearButton");
     wireBrowse("swimmers", "swimmersBrowseButton");
     wireAction("/api/clear_file", "swimmers", "swimmersResetButton");

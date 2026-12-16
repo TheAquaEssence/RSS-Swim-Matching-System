@@ -1240,6 +1240,7 @@ function buildAlternativesList(current, alternatives) {
         <span class="${deltaClass}">${deltaStr}</span>
       </div>
       <div class="alt-reason">${escapeHtml(alt.why_not || '')}</div>
+      ${alt.aggregation === 'harmonic_mean' ? '<div class="alt-reason">Pair compatibility: harmonic mean of both swimmers.</div>' : ''}
     `;
     container.appendChild(div);
   });

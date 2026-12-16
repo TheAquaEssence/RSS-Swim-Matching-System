@@ -575,3 +575,23 @@ html[data-theme="light"] .cap-captain { background: #fef3c7; color: #7c4f00; }
     width: calc(100vw - 16px);
   }
 }
+/* Current-run swimmer completion panel. */
+.swimmer-editor {
+  width: min(640px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  border: 1px solid #8d9ba4;
+  border-radius: 12px;
+  padding: 24px;
+  background: var(--card);
+  color: var(--text);
+}
+.swimmer-editor::backdrop { background: #0008; }
+.swimmer-editor-fields { display: grid; gap: 12px; margin: 16px 0; }
+.swimmer-editor label { display: grid; gap: 5px; }
+.swimmer-editor input, .swimmer-editor select, .swimmer-editor textarea {
+  width: 100%; box-sizing: border-box; padding: 8px; font: inherit;
+  background: var(--card-2); color: var(--text); border: 1px solid var(--muted);
+}
+.swimmer-editor textarea { min-height: 90px; }
+.swimmer-editor button { margin-right: 8px; }

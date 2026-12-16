@@ -22,6 +22,7 @@ const INPUT_FILE_PURPOSES = Object.freeze({
   personality_colors: Object.freeze({ title: "Select personality colors", extensions: CSV_EXTENSIONS }),
   instructor_styles: Object.freeze({ title: "Select instructor styles", extensions: CSV_EXTENSIONS }),
   swimmer_types: Object.freeze({ title: "Select swimmer types", extensions: CSV_EXTENSIONS }),
+  historical_pairings: Object.freeze({ title: "Select history for this run", extensions: CSV_EXTENSIONS }),
 });
 
 module.exports = Object.freeze({

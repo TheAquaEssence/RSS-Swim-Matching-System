@@ -190,7 +190,7 @@
         ["Swimmer", item.swimmer_name || item.swimmer_id || "?"],
         ["Skill Level", item.skill_level || "?"],
         ["Age", formatAge(item.age)],
-        ["Special Needs", item.has_special_needs ? "Yes" : "No"],
+        ["Special Needs", item.has_special_needs == null ? "Unknown" : item.has_special_needs ? "Yes" : "No"],
         ["Reason", item.reason || ""],
         ["Best Legal Match", bestMatch],
         ["Auto-Assign Threshold", formatPercent(item.min_auto_assign_score)],
@@ -229,7 +229,7 @@
     fragment.append(createProfileField("Age", formatAge(profile.age)));
     fragment.append(createProfileField("Type", profile.swimmer_type_name || "Type " + profile.swimmer_type_id));
     fragment.append(createProfileField("Skill Level", profile.skill_level));
-    fragment.append(createProfileField("Special Needs", profile.has_special_needs ? "Yes" : "No"));
+    fragment.append(createProfileField("Special Needs", profile.has_special_needs == null ? "Unknown" : profile.has_special_needs ? "Yes" : "No"));
     fragment.append(createProfileField("Pair ID", profile.pair_id != null ? "#" + profile.pair_id : "None"));
     fragment.append(createSectionTitle("Notes"));
     fragment.append(createDiv("profile-notes", profile.notes ? String(profile.notes) : "No notes"));

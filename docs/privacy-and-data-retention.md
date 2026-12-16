@@ -20,10 +20,15 @@ move data outside this boundary themselves—for example, by syncing the app-dat
 directory, uploading a report, or selecting an input from a cloud-synced folder.
 
 Use a dedicated, access-controlled app-data directory on an encrypted device.
-For source runs, set it explicitly:
+[Source runs](../core/app_paths.py) default to the repository root unless you
+set `AQUA_APP_DATA_DIR` or pass `--data-dir` to [the launcher](../start.py).
+The command-line option takes precedence. For development, use only
+[synthetic demo inputs](../examples/demo/) and start with a fresh directory
+outside the checkout. Run these commands from the repository root in PowerShell.
 
 ```powershell
-python start.py --data-dir "C:\path\to\AquaEssenceData"
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
+python start.py --data-dir $scratch
 ```
 
 Future desktop packages must map this same boundary to the platform's private
@@ -35,16 +40,18 @@ per-user application-data directory.
 | --- | --- | --- |
 | `data/aqua_essence.db` | Instructor profiles, imported session history, pairings, and import/undo history | Retained until records are removed in the app or the database file is securely deleted. Deleting one session removes that session and its pairings, not the rest of the database. |
 | `settings/user_settings.json` | Preferences and paths to files selected by the user | Retained until the settings file or app-data directory is deleted. Paths can reveal usernames or folder names. |
+| `data/imports/jackrabbit_<32 hex>/` | The [bundle importer](../backend/routers/jackrabbit_import.py) writes converted swimmer, class, instructor and historical pairing CSVs for the run. The original bundle stays in its own location. | Each import selects a fresh set of files. Earlier imports remain on disk until manually removed. A failed import can also leave files here. |
+| `data/run_edits/swimmers_<32 hex>.csv` | Each [swimmer editor](../backend/routers/swimmers.py) save writes a complete swimmer CSV and selects it for the next match. The source file and existing results stay unchanged. | Earlier copies remain until manually removed. A new import starts fresh without reusing edits. If saving the selection fails, the editor attempts to remove the new copy. |
 | `jobs/job_*/` | Per-run request, normalized/imported CSVs, solver results, reports, and `profiles.json` | Application-created jobs older than 30 days are removed at backend startup. These files can repeat the most sensitive swimmer data. |
 | `logs/<component>/*.jsonl` | Diagnostic events, request/job identifiers, errors, and limited subprocess output | Log files older than 14 days are removed when logging starts and during long-running sessions. Logs are not guaranteed to be free of personal data, so access must still be restricted. |
 | `resources/` | Writable copies of bundled demo/reference resources | Retained until deleted. Bundled demos are synthetic; do not replace them with operational exports. |
 | User-selected files outside app data | Original Jackrabbit/CSV/XLSX inputs and any exported reports | Never deleted by the application. Their retention follows the policy of the folder or system where the user saved them. |
 
 The repository's `.gitignore` excludes known operational locations, including
-the database, jobs, logs, settings, generated data, local workbooks, and staged
-Jackrabbit exports. Ignore rules reduce accidental commits; they are not
-encryption, access control, secure deletion, or a substitute for reviewing a
-commit before publishing it.
+the database, jobs, logs, settings, generated data, local workbooks, staged
+Jackrabbit exports, `data/imports/` and `data/run_edits/`. Ignore rules reduce
+accidental commits. They do not encrypt files, restrict access, erase data or
+replace a review of each commit before publication.
 
 ## Deleting operational data
 
@@ -57,9 +64,13 @@ commit before publishing it.
    directories at startup. Delete newer obsolete jobs manually if they should
    not remain until the next retention cutoff. Removing a job does not remove
    its saved session from the database.
-5. Delete obsolete source exports and reports from their original folders.
+5. Check which files the current run still needs before manually removing
+   obsolete copies from `data/imports/` and `data/run_edits/`. Manage original
+   inputs and exported reports separately in their own folders.
 6. To remove all local application state, delete the dedicated app-data
-   directory, including its database, settings, jobs, logs, and resources.
+   directory, including its database, settings, imports, edits, jobs, logs,
+   and resources. If you used the source default, remove only application
+   data. Never delete the checkout or its public reference tables.
 7. Also remove copies from backups, recycle bins, synchronization services, and
    shared folders according to organizational policy.
 
@@ -82,9 +93,11 @@ app-data `jobs/` directory, only on direct child directories using the current
 cryptographically random `job_<32 lowercase hex>` naming format, and never
 follows symlinks or a path outside app data. Unknown/legacy names, loose files,
 original imports, exported reports, and any user-selected files elsewhere are
-preserved. Log cleanup applies only inside the configured application log
-directory. Cleanup is ordinary filesystem deletion, not guaranteed secure
-erasure.
+preserved. [Log cleanup](../core/aqua_logging.py) applies only inside the
+configured application log directory. Neither [job cleanup](../core/retention.py)
+nor log cleanup covers `data/imports/` or `data/run_edits/`, even when both
+retention periods are zero. Cleanup is ordinary filesystem deletion, not
+guaranteed secure erasure.
 
 ## Minimum operating rules
 

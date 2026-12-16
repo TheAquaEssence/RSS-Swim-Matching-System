@@ -64,7 +64,10 @@ def _complete_files() -> dict[str, str]:
         ),
         PAIRINGS_FILE: _csv_text(
             PAIRINGS_FILE,
-            [["00101", "00199", "00301", "RSS 3 Monday", "Spring 2026", "archived"]],
+            [
+                ["00101", "00199", "00301", "RSS 3 Monday", "Spring 2026", "archived"],
+                ["00101", "00201", "", "RSS 4 Monday", "", "active"],
+            ],
         ),
     }
 
@@ -243,9 +246,9 @@ def test_desktop_import_preserves_leading_zero_ids_quoted_newlines_and_multi_ins
 
     classes = _selected_csv(services, "classes")
     assert [(row["class_id"], row["instructor_id"]) for row in classes] == [
-        ("00201", "00301"),
-        ("00201", "00302"),
+        ("00201", ""),
     ]
+    assert classes[0]["swimmer_1_id"] == "00101"
     assert services.repository.get_instructor("00301")["instructor_id"] == "00301"
 
     history = list(csv.DictReader(io.StringIO(services.repository.load_historical_pairings_csv())))
@@ -282,10 +285,12 @@ def test_header_only_staff_is_supplemented_from_class_identity_without_invented_
 
     generation = TestClient(server.create_app(services)).post(
         "/api/generate",
-        json={"selected_session_ids": []},
+        json={"selected_session_ids": [], "assignment_choice": "reassign"},
     )
-    assert generation.status_code == 400
-    assert "Instructor profiles are incomplete" in generation.json()["error"]
+    assert generation.status_code == 200, generation.text
+    assert generation.json()['matches'] == []
+    assert generation.json()['excluded_instructors'][0]['instructor_id'] == '00009'
+    assert generation.json()['unassigned_groups'][0]['flag_codes'] == ['missing_required_information']
 
 
 def test_skipped_historical_pairings_are_reported_as_warnings(tmp_path):
@@ -342,6 +347,43 @@ def test_bundle_reimport_preserves_existing_curated_instructor_profile(tmp_path)
     assert instructor["can_teach_adapted"] == 1
 
 
+@pytest.mark.parametrize('capabilities', [
+    (babies, adults, adapted)
+    for babies in (0, 1) for adults in (0, 1) for adapted in (0, 1)
+])
+def test_panel_capabilities_survive_bundle_reimport_and_database_reopen(tmp_path, capabilities):
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    assert _post_bundle(client, make_bundle()).status_code == 200
+    fields = dict(zip(
+        ('can_teach_babies', 'can_teach_adults', 'can_teach_adapted'), capabilities,
+    ))
+    profile = {
+        'primary_color_id': 4, 'secondary_color_id': 3,
+        'primary_style_id': 2, 'secondary_style_id': 1,
+        'is_team_captain': 0, **fields,
+    }
+    # Exercise the same PATCH endpoint used by the instructor edit form.
+    # First save the opposite values to verify that unchecked fields clear too.
+    for values in ({key: 1 - value for key, value in fields.items()}, fields):
+        response = client.patch('/api/instructors/00301', json={**profile, **values})
+        assert response.status_code == 200, response.text
+        saved = client.get('/api/instructors/00301').json()['instructor']
+        assert all(saved[key] == value for key, value in values.items())
+
+    response = _post_bundle(client, make_bundle())
+    assert response.status_code == 200, response.text
+    assert services.state.settings['use_db_instructors'] is True
+
+    # Fresh application services reopen the same isolated on-disk database.
+    reopened = _test_services(tmp_path)
+    restored = TestClient(server.create_app(reopened)).get('/api/instructors/00301')
+    assert restored.status_code == 200
+    instructor = restored.json()['instructor']
+    assert instructor['instructor_id'] == '00301'
+    assert all(instructor[key] == value for key, value in profile.items())
+
+
 def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_path):
     files = _complete_files()
     student_rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE], newline="")))
@@ -368,7 +410,7 @@ def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_p
             },
         )
 
-    generated = client.post("/api/generate", json={"selected_session_ids": []})
+    generated = client.post("/api/generate", json={"selected_session_ids": [], "assignment_choice": "reassign"})
 
     assert generated.status_code == 200, generated.text
     assert generated.json()["ok"] is True
@@ -377,11 +419,10 @@ def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_p
     job_dir = Path(services.state.last_job_dir)
     with (job_dir / "classes_filled.csv").open(encoding="utf-8", newline="") as handle:
         output_rows = list(csv.DictReader(handle))
-    assert {(row["class_id"], row["instructor_id"]) for row in output_rows} == {
-        ("00201", "00301"),
-        ("00201", "00302"),
-    }
-    assert {row["swimmer_1_id"] for row in output_rows} == {"", "00101"}
+    assert len(output_rows) == 1
+    assert output_rows[0]["class_id"] == "00201"
+    assert output_rows[0]["instructor_id"] in {"00301", "00302"}
+    assert output_rows[0]["swimmer_1_id"] == "00101"
 
     profiles = json.loads((job_dir / "profiles.json").read_text(encoding="utf-8"))
     assert profiles["swimmers"]["00101"]["swimmer_id"] == "00101"

@@ -31,6 +31,8 @@ def _read_records(log_root: Path, component: str):
 
 
 def _request_payload(job_id: str, tmp_path: Path):
+    classes = tmp_path / "classes.csv"
+    classes.write_text("class_id\n", encoding="utf-8")
     swimmers = tmp_path / "swimmers.csv"
     instructors = tmp_path / "instructors.csv"
     swimmers.write_text("swimmer_id,first_name,last_name\n1,Alice,Smith\n", encoding="utf-8")
@@ -39,7 +41,7 @@ def _request_payload(job_id: str, tmp_path: Path):
         "job_id": job_id,
         "app_root": str(tmp_path),
         "data": {
-            "classes": "",
+            "classes": str(classes),
             "swimmers": str(swimmers),
             "instructors": str(instructors),
             "historical_pairings": "",
@@ -135,7 +137,12 @@ def test_python_cpsat_wrapper_logs_success_and_failure(tmp_path, monkeypatch):
     failure_log_root = tmp_path / "logs_failure"
     monkeypatch.setenv("AQUA_LOG_DIR", str(failure_log_root))
     request_path.write_text(json.dumps(_request_payload("job_python_fail", tmp_path)), encoding="utf-8")
-    monkeypatch.setattr(module, "compatibility_pass", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("boom")))
+    detail = "SyntheticNameMarker: SyntheticNotesMarker, SyntheticNeedsMarker"
+
+    def fail_matching(*args, **kwargs):
+        raise RuntimeError(detail)
+
+    monkeypatch.setattr(module, "compatibility_pass", fail_matching)
     monkeypatch.setattr(module.sys, "argv", ["solver_wrapper", str(request_path), str(result_path)])
 
     module.main()
@@ -144,4 +151,8 @@ def test_python_cpsat_wrapper_logs_success_and_failure(tmp_path, monkeypatch):
     failed = next(record for record in failure_records if record["event"] == "wrapper_failed")
     assert failed["job_id"] == "job_python_fail"
     assert failed["exception_type"] == "RuntimeError"
-    assert json.loads(result_path.read_text(encoding="utf-8"))["ok"] is False
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    assert result["ok"] is False
+    assert result["error"] == detail
+    assert not any(marker in json.dumps(failure_records) for marker in ("SyntheticNameMarker", "SyntheticNotesMarker", "SyntheticNeedsMarker"))
+    assert "stacktrace" not in failed

@@ -17,7 +17,7 @@ def _make_env(tmp_path: Path):
     (solver_dir / "solver_wrapper.py").write_text("# fake solver\n", encoding="utf-8")
 
     classes_path = tmp_path / "classes.csv"
-    classes_path.write_text("class_id\n1\n", encoding="utf-8")
+    classes_path.write_text("class_id,day_of_week,start_time,end_time\n1,Monday,09:00,09:30\n", encoding="utf-8")
 
     swimmers_path = tmp_path / "swimmers.csv"
     swimmers_path.write_text(

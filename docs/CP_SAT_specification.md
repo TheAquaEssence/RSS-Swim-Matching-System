@@ -7,6 +7,9 @@
 > code fragments in older examples are not an implementation map. Use
 > [architecture.md](architecture.md) and the current
 > `solvers/python_cpsat/engine/` source for active component boundaries.
+> The [product contract](product-contract.md) defines the release scope and
+> supersedes older instructor-first templates and future weekly-scheduling
+> examples. Fixed swimmer groups and one time slot are the current boundary.
 
 **Document Version**: 2.0
 **Date**: February 2026  

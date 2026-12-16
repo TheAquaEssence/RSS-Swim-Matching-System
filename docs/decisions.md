@@ -3,7 +3,80 @@
 This file records current decisions transferred from dated audits and plans.
 Change a decision here only with an explicit reviewed rationale.
 
+## Owner clarification — 8 September 2026
+
+### Subsequent integration clarification
+
+The owner has since confirmed an imported available-instructor list enriched by
+saved app profiles, an explicit CSV/database/none teaching-history choice, and
+source-specific Jackrabbit Special Needs text semantics. The planned behavior
+supersedes the earlier file-only history target; generation has not yet been
+changed. Descriptive needs must remain separate from instructor-request Notes.
+Unknown swimmer types remain valid. Implementation scope, acceptance criteria,
+dependencies, and verification limits live in individual GitHub issues:
+[student conversion #15](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/15),
+[instructor profiles #16](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/16),
+[history selection #17](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/17),
+and [roster readiness #18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
+
+These decisions supersede earlier blank-assignment and immediate profile-model
+assumptions below:
+
+- Existing assignments require a keep/reassign choice before matching, subject
+  to qualifications and capacity. The choice UI is implemented before generation.
+- Multiple slots must be identified in an alert and block all matching.
+- A class-discovered instructor identity may lack a usable profile; require
+  profile completion for eligibility, without inventing traits or qualifications.
+- Fresh runs use their supplied historical pairings for continuity; old stored
+  history or previous selections must not silently carry forward. Updating
+  historical pairings from run results is deferred.
+- Swimmer profiles remain in the imported CSV; permanent swimmer storage is
+  deferred. Unknown swimmer types permit matching and receive a review flag.
+- Non-RSS baby levels await company clarification and are set aside for now.
+- Recovering the latest completed result after reopening is implemented using
+  an atomic last-successful-job pointer, distinct from continuity history.
+- Complete outstanding workflow work before release acceptance testing.
+
+## Matching scope — clarified 7 September 2026
+
+The product owner confirmed one time slot per run, fixed booked individuals
+and pairs, blank instructor assignments, and an upstream-selected available
+instructor pool. The app fills instructor assignments, preserving the roster.
+This supersedes the archive's instructor-first class template and any proposal
+to require weekly scheduling for this release. See the [product contract](product-contract.md)
+for the rationale, remaining format/policy decisions, and implementation status.
+
+The owner also confirmed that legal matches below 50/100 compatibility should
+remain assignable and be flagged for review. The default assignment floor is
+zero, and `compatibility_below_50` marks assigned scores strictly below 50.
+This does not relax qualifications or change the separate confidence heuristic.
+
 ## Product and licensing
+
+Each Jackrabbit export starts a fresh run; newer exports do not update or merge
+into prior runs. Saving/reusing past-run information is deferred. Generated
+assignments must not automatically become teaching history. This does not
+authorize deleting existing stored data.
+
+For missing required information, the owner confirmed partial matching:
+unaffected bookings proceed; affected bookings remain unassigned and are flagged
+with the missing information. Manager review/correction is optional. Fixed pairs
+remain intact, including when only one member has missing information. This
+target workflow still needs implementation; hard constraints remain mandatory.
+
+Swimmer-type information is collected by survey and managed by the RSS program
+manager. The final app must support entering and updating swimmer types and
+associate them with the current run. Cross-run reuse is deferred. Survey delivery and automatic response
+integration are not currently required app features.
+
+The owner confirmed that captains have baby, adult and adapted teaching
+capabilities. Enabling Captain intentionally enables all three in the instructor
+panel; this is expected behavior, not a defect.
+
+Input-source clarification: matching uses the swimmer's currently learned RSS
+level. Instructors enter baby/adult/adapted capabilities through the existing
+instructor panel; Jackrabbit certificates are not mapped to those permissions
+for this release. No additional manager approval stage was requested.
 
 - Version 1 supports Windows desktop packaging.
 - The project is licensed under MIT and is intended for a sanitized public
@@ -45,3 +118,27 @@ Change a decision here only with an explicit reviewed rationale.
   review, matching tag/application versions, and published SHA-256 checksums.
 - Automatic updates and code signing are not blockers for internal validation,
   but their status must be explicit in public release notes.
+## Current-run swimmer completion
+
+The manager can edit swimmer names, age, current RSS level, survey type,
+adapted-needs status and notes for the selected run. IDs and booked groups remain
+fixed. Saves select a new source copy; new imports start fresh and do not reuse
+these edits. Existing generated results remain unchanged until matching runs
+again. Non-RSS levels and missing enrollment/identity repair remain unresolved.
+
+Fixed-roster inputs must establish one common day and a 30-minute time interval.
+Mixed or incomplete schedule metadata is rejected before generation, since it
+cannot establish the supported single-slot scope.
+## Unordered teaching history and effective references
+
+The owner confirmed that conflicting instructors in unordered history should
+disable continuity only for the affected swimmer and produce a review flag.
+Compatibility matching continues. Same-instructor records retain their supplied
+session counts, summed across distinct selected sessions with exact duplicates
+counted once. The previous forced count of one was an unintended priority change
+and has been removed. Chronological history support remains deferred; these
+counts do not by themselves prove consecutive teaching.
+
+Each job snapshots the selected reference files for both matching and XAI.
+Alternative comparisons check both swimmers and existing instructor capacity;
+they do not apply reassignments or rerun global optimization.

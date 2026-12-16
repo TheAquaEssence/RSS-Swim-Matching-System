@@ -1,5 +1,17 @@
 {
   "flag_codes": {
+    "ambiguous_teaching_history": {
+      "title": "Ambiguous teaching history",
+      "description": "History names different instructors without reliable session order; continuity was skipped and compatibility matching continued",
+      "severity": "review",
+      "default_review_action": "review_teaching_history"
+    },
+    "missing_required_information": {
+      "title": "Missing information",
+      "description": "Required information is missing; this fixed group was not assigned",
+      "severity": "review",
+      "default_review_action": "complete_missing_information"
+    },
     "low_confidence_under_50": {
       "title": "Low confidence",
       "description": "Match confidence is below 50 — assignment quality is poor",
@@ -134,6 +146,8 @@
     }
   },
   "review_actions": {
+    "review_teaching_history": "Optionally select an unambiguous teaching session and run matching again",
+    "complete_missing_information": "Review and complete the missing information if you want this group included in a later run",
     "verify_instructor_qualification_record": "Verify that the instructor's qualification record is current and accurate",
     "confirm_policy_override": "Confirm this policy override is intentional and appropriate",
     "review_continuity_tiebreak": "Review why continuity was not preserved and confirm the tiebreak decision",

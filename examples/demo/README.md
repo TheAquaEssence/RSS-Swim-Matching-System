@@ -7,8 +7,13 @@ application-data directory.
 
 ## `matching/`
 
-Solver-ready first-run inputs: `classes.csv`, `swimmers.csv`,
-`instructors.csv`, and `historical_pairings.csv`. Regenerate all four
+Legacy solver demonstration inputs: `classes.csv`, `swimmers.csv`,
+`instructors.csv`, and `historical_pairings.csv`. These class rows contain
+instructor names rather than fixed swimmer membership and do not demonstrate
+the current fixed-booking contract. Their replacement is tracked in
+[issue #11](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/11).
+Current fixed-roster regression fixtures live in the backend tests.
+Regenerate all four
 deterministically with:
 
 ```powershell

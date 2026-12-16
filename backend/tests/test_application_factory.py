@@ -1,4 +1,5 @@
 from copy import deepcopy
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -22,6 +23,42 @@ def test_factory_attaches_explicit_services_and_state():
     assert isinstance(services, ApplicationServices)
     assert isinstance(services.state, ApplicationState)
     assert TestClient(application).get("/api/health").status_code == 200
+
+
+def test_fixed_roster_routes_and_renderer_are_available():
+    app = server.create_app(_services())
+    operations = {
+        (method, route.path)
+        for route in app.routes
+        for method in getattr(route, "methods", ())
+    }
+    assert {
+        ("GET", "/api/swimmers/current"),
+        ("POST", "/api/swimmers/current"),
+        ("GET", "/api/latest_generation_result"),
+    } <= operations
+
+    client = TestClient(app)
+    index = client.get("/")
+    assert index.status_code == 200
+    for script in ("assignment_choice.js", "swimmer_editor.js"):
+        assert script in index.text
+        response = client.get(f"/{script}")
+        assert response.status_code == 200
+        assert "javascript" in response.headers["content-type"]
+
+
+def test_fixed_roster_regression_suites_are_present():
+    # Ordinary discovery silently skips a test module omitted from a checkout.
+    required = {
+        "test_jackrabbit_roster.py",
+        "test_partial_run.py",
+        "test_run_lifecycle.py",
+        "test_swimmer_editor.py",
+        "test_matching_trust.py",
+    }
+    found = {path.name for path in Path(__file__).parent.glob("test_*.py") if path.is_file()}
+    assert not (required - found), f"Missing fixed-roster suites: {sorted(required - found)}"
 
 
 def test_factory_instances_do_not_share_mutable_state(tmp_path):
