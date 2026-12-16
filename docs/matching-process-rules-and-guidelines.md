@@ -4,6 +4,12 @@ This document describes how the current matching process works in the Python
 CP-SAT production pipeline. The discontinued C++ and experimental legacy
 solvers are not part of the active application.
 
+**Scope update — 7 September 2026:** the [product contract](product-contract.md)
+defines the release workflow: fixed swimmer/pair roster rows, blank instructor
+assignments, and a supplied available-instructor pool for one time slot. Some
+implementation details below describe the transitional candidate; they do not
+authorize regrouping swimmers or restoring the archive's instructor-first input.
+
 ## 1. Purpose
 
 The system assigns swimmers to instructor-led class slots for the Ready, Set, Swim! program.
@@ -33,19 +39,15 @@ The solver expects a request containing paths to these CSV files:
 
 ## 3. Class Data Rules
 
-Each class row represents one instructor capacity slot.
+Each release roster row represents one fixed individual or pair needing an
+instructor. Preserve its class ID and swimmer IDs; instructor assignments start
+blank. The current internal schema uses `swimmer_1_id` and `swimmer_2_id` to
+identify the booked group and a separate swimmers file for profile fields.
 
-The Python loaders accept either of these class formats:
-
-- Generated/internal format with `instructor_id`.
-- Partner/Jackrabbit-style internal format with `instructor_name`.
-
-When `instructor_id` is present and non-empty, it is used directly.
-
-When `instructor_name` is present, the loader resolves names like `Synthetic A.` by matching:
-
-- first name exactly, and
-- last initial against the start of the instructor last name.
+The candidate also contains older instructor-filled and converted partner paths.
+They are transitional compatibility paths, not the release product contract.
+Do not resolve missing instructor IDs by guessing from names. Operational IDs
+are preserved as strings, including leading zeroes.
 
 Day abbreviations are normalized:
 
@@ -118,9 +120,10 @@ Each swimmer row contains:
 - One swimmer with a `pair_id` is treated as an individual.
 - More than two swimmers with the same `pair_id` raises an error.
 
-`swimmer_type_id = 0` is the non-response sentinel — assigned when no survey data exists
-(e.g., Jackrabbit import with no linked survey). Neutral compatibility rankings are used
-so the swimmer can still be matched. Every match for a type-0 swimmer is flagged with
+The canonical Non-Response / Unknown type is ID 8 (see `core/swimmer_types.py`).
+Missing/unrecognized types are normalized through the configured non-response
+lookup; `0` is not the canonical stored ID. Matching remains possible using
+the non-response rankings, and affected matches carry
 `non_response_swimmer_type` for staff review.
 
 ## 6. Instructor Data Rules
@@ -141,6 +144,10 @@ Each instructor row contains:
 - `can_teach_adapted`
 
 The solver uses capability flags for hard constraints and color/style IDs for compatibility scoring.
+
+Captains have baby, adult and adapted teaching capabilities, as confirmed by
+the owner. Enabling Captain in the instructor panel intentionally enables all
+three capability fields; this is expected behavior.
 
 ## 7. Reference Data Validation
 
@@ -191,15 +198,12 @@ Swimmers may remain unassigned if no legal capacity exists.
 
 ### HC-2: Adapted Routing
 
-In Phase 2, swimmers with `has_special_needs = True` can only be assigned to instructors where `can_teach_adapted = True`.
+In every assignment phase, swimmers with `has_special_needs = True` can only be assigned to instructors where `can_teach_adapted = True`.
 
 For pairs, if either swimmer has special needs, the instructor must be adapted-capable.
 
-Continuity exception:
-
-- Phase 1 can allow a continuity match that violates adapted capability.
-- That match is flagged for review with adapted override flags.
-- This is a client-policy exception, not a Phase 2 rule.
+Continuity does not override adapted qualification. A blocked continuity
+relationship falls through to eligible alternatives or remains unassigned.
 
 ### HC-3: Age Routing
 
@@ -225,9 +229,9 @@ The configured pair limits are:
 - max RSS level difference: 1
 - max age difference: 2 years
 
-Current-code note:
-
-The thresholds exist in `config.py`, but the current Python CP-SAT phase does not visibly add constraints that reject invalid pre-paired swimmers by age or level difference. Treat this as a known implementation gap unless a separate pre-validation step is added.
+The loader rejects invalid pairs; every assignment phase and the final validator
+also enforce these limits. Upstream pairing validity is expected but still
+validated. The app does not repair an invalid pair by splitting or regrouping it.
 
 ## 10. Notes Rules
 
@@ -317,7 +321,7 @@ If both swimmers share the same previous instructor, the pair is assigned if:
 
 1. notes do not block the instructor,
 2. age routing allows both swimmers,
-3. adapted routing is either satisfied or allowed as a flagged override,
+3. adapted routing is satisfied for both swimmers,
 4. the instructor still has capacity.
 
 The pair's continuity session count is the minimum of both swimmers' historical session counts.
@@ -357,37 +361,24 @@ The objective is:
 
 This is implemented by giving assignment count a weight larger than any possible compatibility improvement.
 
-That means one extra assigned swimmer outweighs a better compatibility arrangement among fewer swimmers, but only among assignments that meet the minimum auto-assignment quality floor.
+That means one extra assigned swimmer outweighs a better compatibility arrangement among fewer swimmers, subject to all hard constraints.
 
 Pairs count as two assigned swimmers.
 
-### Phase 2 Quality Floor
+### Low compatibility review
 
-Phase 2 does not auto-assign matches below `min_auto_assign_score`.
+The default `min_auto_assign_score` is 0.0. Legal individual and fixed-pair
+matches below 50/100 remain eligible for assignment. Phase 3 adds the
+`compatibility_below_50` flag with review severity and a reassignment review
+action. Exactly 50 does not trigger this flag. Qualifications remain mandatory.
 
-The default is 50.0.
+The flag uses the reported compatibility score, including existing note boosts;
+for a pair this is the reported pair score. Confidence remains a separate signal.
 
-Any legal individual or pair candidate with compatibility below this threshold is made infeasible in the CP-SAT model.
-
-This prevents the solver from forcing poor matches just to maximize the number of assigned swimmers.
-
-Operational interpretation:
-
-- 50+ can be auto-assigned if legal and optimal.
-- Below 50 is left unassigned for manual review or override.
-- The threshold can be overridden in solver config with `min_auto_assign_score`.
-
-Notes boosts are applied before this threshold is checked, so a `prefer` or `always` request can lift a candidate above the auto-assignment floor.
-
-When a swimmer is unassigned because every legal candidate is below the quality floor, the unassigned result includes:
-
-- `flag_codes: ["below_min_auto_assign_score"]`
-- `best_available_score`
-- `best_available_instructor_id`
-- `best_available_instructor_name`
-- `min_auto_assign_score`
-
-This distinguishes quality-floor unassignment from capacity failure or hard-constraint failure.
+Internal callers can still explicitly override `min_auto_assign_score`. Such an
+override filters lower-scoring candidates and can produce the existing
+`below_min_auto_assign_score` unassignment diagnostic. It is not the default
+release policy.
 
 ### Phase 2 Time Limit
 
@@ -710,9 +701,8 @@ application factory are defined in `backend/server.py` and
 
 Use the Python CP-SAT solver for production behavior.
 
-Use graph-based and greedy-based solvers for comparison or fallback behavior.
-
-Use the C++ exact solver carefully when class files use `instructor_name`; the C++ binary expects `instructor_id`.
+Discontinued graph, greedy, and C++ implementations are not production fallback
+solvers. Keep the existing CP-SAT worker boundary.
 
 Keep scoring weights in `core/scoring/config.py`.
 
@@ -759,3 +749,28 @@ The full session cycle for Jackrabbit-sourced data:
 | Historical pairings | Bundled when staff history has been captured; otherwise the pairing CSV is header-only. |
 | `swimmer_type_id` | Not exported. Defaults to 0 (non-response) until survey data is linked. |
 | `skill_level` (RSS level) | Uses exported `Skill Level` only. Missing values remain blank and must be supplied before solving. |
+### Current-run corrections and slot checks
+
+Fixed-roster generation and bundle import validate one common day and a
+30-minute interval. Mixed slots and invalid or missing schedule fields require
+correction before matching. The worker repeats this scope validation.
+
+The manager can use **Edit swimmers** to complete current-run profile fields,
+including survey type and explicit adapted needs. Saving does not change IDs,
+pairs, original source files or existing results. Rerun matching to apply the
+edited source; a new import does not reuse the edits. Unknown values remain
+unknown and affected groups retain their review flags until corrected.
+### Unordered history and alternative comparisons
+
+When the current run's supplied history gives a swimmer different instructors without
+reliable chronological order, omit that swimmer's continuity claim and flag
+`ambiguous_teaching_history`. Continue compatibility matching for the fixed
+group. Same-instructor records establish one relationship retaining supplied
+session counts: sum distinct selected sessions, counting exact duplicate rows
+once. Larger counts retain their existing continuity priority. Do not interpret
+this aggregation as proof of chronological or consecutive teaching.
+
+New runs copy the selected reference files into the job and record a manifest.
+XAI uses those copies. Alternative comparisons check both swimmers, qualification
+and note exclusions, and whether the instructor already has another group.
+Pair scores use the harmonic mean; comparisons do not apply assignments.
