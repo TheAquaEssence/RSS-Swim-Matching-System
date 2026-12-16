@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from backend.solver_worker import SOLVER_WORKER_ARGUMENT
-from core.aqua_logging import tail_for_log
+from core.aqua_logging import diagnostic_exception_type
 
 SOLVER_TIMEOUT_SECONDS = 300
 TERMINATION_GRACE_SECONDS = 2.0
@@ -64,19 +64,19 @@ class SolverProcessRegistry:
 ACTIVE_SOLVER_PROCESSES = SolverProcessRegistry()
 
 
-def _stop_process(process: subprocess.Popen, logger) -> tuple[bytes, bytes]:
-    """Stop one child and collect its output without leaving a zombie process."""
+def _stop_process(process: subprocess.Popen, logger) -> None:
+    """Stop and reap one child."""
 
     process.terminate()
     try:
-        return process.communicate(timeout=TERMINATION_GRACE_SECONDS)
+        process.communicate(timeout=TERMINATION_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
         logger.warning(
             "Solver ignored graceful termination; forcing exit",
             extra={"event": "solver_subprocess_forced_termination"},
         )
         process.kill()
-        return process.communicate()
+        process.communicate()
 
 
 def build_solver_command(
@@ -114,20 +114,16 @@ def run_solver(executable: Path, request_path: Path, result_path: Path, logger) 
     started = time.perf_counter()
     logger.info("Launching solver subprocess", extra={"event": "solver_subprocess_started"})
 
-    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # The worker returns result.json. Either stream can echo private input.
+    process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ACTIVE_SOLVER_PROCESSES.add(process)
     try:
-        stdout, stderr = process.communicate(timeout=SOLVER_TIMEOUT_SECONDS)
+        process.communicate(timeout=SOLVER_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as exc:
-        stdout, stderr = _stop_process(process, logger)
-        combined = "\n".join(filter(None, [
-            stdout.decode(errors="replace").strip() if stdout else "",
-            stderr.decode(errors="replace").strip() if stderr else "",
-        ]))
+        _stop_process(process, logger)
         logger.error("Solver subprocess timed out", extra={
             "event": "solver_subprocess_timeout",
             "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-            "subprocess_output_tail": tail_for_log(combined),
         })
         raise RuntimeError("Solver timed out") from exc
     finally:
@@ -135,12 +131,9 @@ def run_solver(executable: Path, request_path: Path, result_path: Path, logger) 
 
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
     if process.returncode != 0:
-        stderr = stderr.decode(errors="replace").strip()
-        stdout = stdout.decode(errors="replace").strip()
         logger.error("Solver subprocess failed", extra={
             "event": "solver_subprocess_failed",
             "duration_ms": duration_ms,
-            "subprocess_output_tail": tail_for_log("\n".join(filter(None, [stderr, stdout]))),
         })
         raise RuntimeError("Solver execution failed")
 
@@ -159,7 +152,7 @@ def read_solver_result(result_path: Path, logger) -> str:
     except (OSError, UnicodeError) as exc:
         logger.error("Failed to read result.json", extra={
             "event": "solver_result_read_failed",
-            "exception": str(exc),
+            "exception_type": diagnostic_exception_type(exc),
         })
         raise RuntimeError("Failed to read result.json") from exc
 
@@ -173,7 +166,7 @@ def parse_and_validate_solver_result(result_text: str, logger) -> dict:
     try:
         result = json.loads(result_text)
     except json.JSONDecodeError as exc:
-        logger.error("Invalid JSON in result.json", extra={"event": "solver_result_invalid_json", "exception": str(exc)})
+        logger.error("Invalid JSON in result.json", extra={"event": "solver_result_invalid_json"})
         raise RuntimeError("Solver produced invalid result.json") from exc
 
     if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):

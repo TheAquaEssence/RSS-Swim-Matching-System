@@ -16,10 +16,6 @@ env/
 .vscode/
 .idea/
 
-# Claude Code
-.claude/
-.claudeignore
-
 # OS files
 .DS_Store
 Thumbs.db
@@ -36,8 +32,9 @@ data/app_samples/
 # Generated/synthetic CSVs (randomly generated, not committed).
 data/generated/
 data/scaling/
-# Versioned Jackrabbit desktop imports may contain swimmer/staff PII.
+# Jackrabbit imports and full swimmer copies saved by the current-run editor.
 data/imports/
+data/run_edits/
 # Legacy pre-ranking reference data and coordinator workbooks — kept locally
 # only; combined.xlsx and partner exports may contain real names.
 # See docs/reference-data-provenance.md.
@@ -110,11 +107,3 @@ _debug*/
 # Jackrabbit exports staged locally for testing — contains real student PII
 # (names, DOBs, special-needs notes); never commit.
 files/
-
-# Playwright MCP debug artifacts (console logs, page snapshots)
-.playwright-mcp/
-
-# Local agent configuration. Tracked guidance lives in docs/development.md;
-# AGENTS.md and .agents may be supplied by a developer environment.
-AGENTS.md
-.agents/

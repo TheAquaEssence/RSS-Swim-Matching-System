@@ -139,6 +139,7 @@
           <div class="file-meta" id="swimmersFileMeta">Selected file: (loading...)</div>
         </div>
         <div class="file-row-right">
+          <button class="button button-secondary" id="swimmersEditButton" type="button">Edit swimmers</button>
           <button class="button button-secondary" id="swimmersBrowseButton" type="button">Select file</button>
           <button class="button button-ghost" id="swimmersResetButton" type="button">Clear</button>
         </div>
@@ -281,11 +282,21 @@
           <section class="card settings-panel" id="settings-history">
             <div class="settings-panel-heading">
               <div><span class="section-eyebrow">Continuity</span><h2>Historical pairings</h2></div>
-              <p>Select prior sessions that should influence continuity in the next run.</p>
+              <p>Continuity uses only the historical pairings file supplied for this run. Stored sessions and previous results do not carry over.</p>
             </div>
 
           <!-- Historical pairings — DB-first with session selector -->
-          <div class="file-row" id="historicalDbRow">
+          <div class="file-row">
+            <div class="file-row-left">
+              <label class="file-label" for="historyBrowseButton">History for this run</label>
+              <div class="file-meta" id="historyFileMeta"></div>
+            </div>
+            <div class="file-row-right">
+              <button class="button button-secondary" id="historyBrowseButton" type="button">Select file</button>
+              <button class="button button-ghost" id="historyClearButton" type="button">Use no history</button>
+            </div>
+          </div>
+           <div class="file-row hidden" id="historicalDbRow">
             <div class="file-row-left">
               <label class="file-label">Historical Pairings</label>
               <div class="file-meta" id="historicalDbMeta">Loading sessions from database…</div>
@@ -308,7 +319,7 @@
             <div id="historicalSessionsList" class="session-selector-list"></div>
           </div>
 
-          <div class="file-row">
+          <div class="file-row hidden">
             <div class="file-row-left">
               <label class="file-label">Import from Jackrabbit</label>
               <div class="file-meta" id="jackrabbitImportMeta">Upload the CSV exported from the Jackrabbit extension to store pairings in the database.</div>
@@ -761,9 +772,11 @@
   <script src="./reference_editors.js"></script>
   <script src="./instructor_defaults.js"></script>
   <script src="./instructor_editor.js"></script>
+  <script src="./swimmer_editor.js"></script>
   <script src="./session_selector.js"></script>
   <script src="./jackrabbit_import.js"></script>
   <script src="./generate_flow.js"></script>
+  <script src="./assignment_choice.js"></script>
   <script src="./app.js"></script>
 </body>
 

@@ -314,7 +314,93 @@ class TestOutputCSVDisputeColumn:
         assert df.iloc[0]['swimmer_2_name'] == 'Bob Baker'
 
 
+@pytest.mark.parametrize("include_class_id", [True, False])
+def test_export_does_not_reuse_instructor_match_across_class_rows(tmp_path, include_class_id):
+    from solvers.python_cpsat.engine.data_loader import Class
+    from solvers.python_cpsat.engine.phase3_explainability import generate_output_csv
+
+    classes = {
+        class_id: Class(class_id, "Monday", "09:00", "09:30", 10)
+        for class_id in (100, 200)
+    }
+    assignment = {
+        "type": "individual", "swimmer_id": 1, "swimmer": _make_swimmer(1),
+        "instructor_id": 10, "instructor_name": "Synthetic Instructor",
+        "match_type": "continuity", "confidence": 90, "reason_summary": "Continuity",
+    }
+    if include_class_id:
+        assignment["class_id"] = 100
+
+    result = generate_output_csv([assignment], classes, str(tmp_path / "result.csv"))
+
+    rows = result.set_index("class_id")
+    assert rows.loc[200, "swimmer_1_id"] == ""
+    assert rows.loc[100, "swimmer_1_id"] == (1 if include_class_id else "")
+
+
+def test_export_does_not_redirect_explicit_class_to_same_instructor(tmp_path):
+    from solvers.python_cpsat.engine.data_loader import Class
+    from solvers.python_cpsat.engine.phase3_explainability import generate_output_csv
+
+    assignment = {
+        "class_id": 100, "type": "individual", "swimmer_id": 1,
+        "swimmer": _make_swimmer(1), "instructor_id": 10,
+        "instructor_name": "Synthetic Instructor", "match_type": "continuity",
+        "confidence": 90, "reason_summary": "Continuity",
+    }
+    result = generate_output_csv(
+        [assignment], {200: Class(200, "Monday", "09:00", "09:30", 10)},
+        str(tmp_path / "result.csv"),
+    )
+    assert result.iloc[0]["swimmer_1_id"] == ""
+
+
 class TestGenerateExplanations:
+
+    @pytest.mark.parametrize('score', [0.0, 20.0, 49.99, 50.0])
+    @pytest.mark.parametrize('paired', [False, True])
+    def test_fixed_roster_low_scores_are_assigned_and_exported_for_review(
+        self, scorer, monkeypatch, tmp_path, score, paired,
+    ):
+        from solvers.python_cpsat.engine import fixed_class_workflow
+        from solvers.python_cpsat.engine.data_loader import Class
+        from solvers.python_cpsat.engine.phase3_explainability import generate_output_csv
+
+        swimmer1, swimmer2 = _make_swimmer(1), _make_swimmer(2)
+        instructor = _make_instructor(100)
+        class_obj = Class('001', 'Monday', '09:00', '09:30', None, 1, 2 if paired else None)
+        key = ('pair' if paired else 'individual', '001', 100)
+        monkeypatch.setattr(
+            fixed_class_workflow, '_compute_class_scores',
+            lambda *args: ({key: score}, {('001', 100): (score, score, score)}),
+        )
+        matches = fixed_class_workflow.compatibility_pass_fixed_rosters(
+            [] if paired else [(class_obj, swimmer1)],
+            [(class_obj, swimmer1, swimmer2)] if paired else [],
+            [instructor], scorer, MockDataLoader(),
+        )
+        assert len(matches) == 1
+        assert matches[0]['compatibility_score'] == score
+        annotated = generate_explanations(
+            matches, [instructor], [swimmer1, swimmer2], scorer, MockDataLoader(),
+        )
+        assert ('compatibility_below_50' in annotated[0]['flag_codes']) == (score < 50)
+        df = generate_output_csv(annotated, {'001': class_obj}, str(tmp_path / 'out.csv'))
+        assert df.iloc[0]['class_id'] == '001'
+        if score < 50:
+            assert 'compatibility_below_50' in df.iloc[0]['flag_codes']
+            assert df.iloc[0]['review_severity'] == 'review'
+            assert df.iloc[0]['review_action'] == 'consider_reassignment'
+
+        # The review policy must not permit an unqualified instructor, including
+        # when only the second member of a fixed pair requires adapted teaching.
+        (swimmer2 if paired else swimmer1).has_special_needs = True
+        instructor.can_teach_adapted = False
+        assert fixed_class_workflow.compatibility_pass_fixed_rosters(
+            [] if paired else [(class_obj, swimmer1)],
+            [(class_obj, swimmer1, swimmer2)] if paired else [],
+            [instructor], scorer, MockDataLoader(),
+        ) == []
 
     def test_continuity_explanation(self, scorer):
         swimmer = _make_swimmer(1)

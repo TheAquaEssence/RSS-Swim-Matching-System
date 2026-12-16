@@ -1,6 +1,8 @@
 """What-If Engine for instant swap/relax/tune queries using CompatibilityScorer."""
 
 import os
+import math
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
@@ -15,6 +17,11 @@ class WhatIfEngine:
 
     def __init__(self, data_manager, source_dir: str = "data/source"):
         self.dm = data_manager
+        job_dir = getattr(data_manager, 'job_dir', None)
+        if isinstance(job_dir, (str, Path)):
+            snapshot = Path(job_dir) / 'reference_inputs'
+            if snapshot.is_dir():
+                source_dir = str(snapshot)
         loader = RankingLoader(source_dir)
         color_rankings, style_rankings = loader.load_all()
         self._default_scorer = CompatibilityScorer(color_rankings, style_rankings)
@@ -38,6 +45,34 @@ class WhatIfEngine:
         if style_name and "Do-It-All" in style_name:
             return "DIA"
         return ""
+
+    def group_profiles(self, swimmer_id):
+        for match in self.dm.matches:
+            ids = [match.get('swimmer_id')] if match.get('type') != 'pair' else [match.get('swimmer_1_id'), match.get('swimmer_2_id')]
+            if str(swimmer_id) in {str(sid) for sid in ids if sid is not None}:
+                return [self.dm.get_swimmer(sid) for sid in ids]
+        return [self.dm.get_swimmer(swimmer_id)]
+
+    def score_group(self, profiles, instructor):
+        if any(not profile or profile.get('swimmer_type_id') is None for profile in profiles):
+            return {'score': 0, 'detail': {}, 'profile_missing': True}
+        scores = [self.score_swimmer_instructor(profile, instructor) for profile in profiles]
+        if len(scores) == 1:
+            return scores[0]
+        a, b = [item['score'] for item in scores]
+        return {'score': round(2 * a * b / (a + b), 2) if a + b else 0,
+                'detail': {}, 'member_scores': scores, 'aggregation': 'harmonic_mean'}
+
+    def replacement_blocks(self, profiles, instructor):
+        blocked = []
+        for profile in profiles:
+            if not profile:
+                blocked.append('missing swimmer profile')
+            else:
+                blocked.extend(self.check_constraints(profile, instructor))
+        if any(str(m.get('instructor_id')) == str(instructor['instructor_id']) for m in self.dm.matches):
+            blocked.append('instructor already assigned to another group')
+        return list(dict.fromkeys(blocked))
 
     def score_swimmer_instructor(self, swimmer_profile: Dict, instructor_profile: Dict,
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
@@ -110,18 +145,23 @@ class WhatIfEngine:
             return {"error": "Swimmer not found"}
 
         current_instr = self.dm.get_instructor(current_instructor_id)
-        current_scores = self.score_swimmer_instructor(swimmer, current_instr) if current_instr else {}
+        profiles = self.group_profiles(swimmer_id)
+        current_scores = self.score_group(profiles, current_instr) if current_instr else {}
         current_scores["instructor_id"] = current_instructor_id
         current_scores["instructor_name"] = current_instr.get("name", "") if current_instr else ""
 
         alternatives = []
         for instr in self.dm.all_instructors():
-            if instr["instructor_id"] == current_instructor_id:
+            if str(instr["instructor_id"]) == str(current_instructor_id):
                 continue
-            scores = self.score_swimmer_instructor(swimmer, instr)
+            scores = self.score_group(profiles, instr)
             scores["instructor_id"] = instr["instructor_id"]
             scores["instructor_name"] = instr.get("name", "")
             scores["delta"] = round(scores["score"] - current_scores.get("score", 0), 2)
+            scores['blocked_by'] = self.replacement_blocks(profiles, instr)
+            scores['eligible'] = not scores['blocked_by']
+            scores['why_not'] = ('Not eligible: ' + ', '.join(scores['blocked_by'])
+                                 if scores['blocked_by'] else 'Available qualified replacement (compatibility comparison)')
             alternatives.append(scores)
 
         alternatives.sort(key=lambda x: x["score"], reverse=True)
@@ -197,11 +237,21 @@ class WhatIfEngine:
     def check_constraints(self, swimmer: Dict, instructor: Dict) -> List[str]:
         """Check which hard constraints block this swimmer-instructor pair."""
         blocked = []
+        if any(swimmer.get(key) is None for key in ('has_special_needs', 'skill_level', 'swimmer_type_id')):
+            blocked.append('missing swimmer information')
+        if any(instructor.get(key) is None for key in ('can_teach_babies', 'can_teach_adults', 'can_teach_adapted')):
+            blocked.append('missing instructor qualifications')
+        from solvers.python_cpsat.engine.notes_parser import parse_notes
+        notes = parse_notes(swimmer.get('notes') or '')
+        if instructor.get('name', '').strip() in notes['avoid'] + notes['never']:
+            blocked.append('excluded by swimmer notes')
         # HC-2: Adapted
         if swimmer.get("has_special_needs") and not instructor.get("can_teach_adapted"):
             blocked.append("adapted")
         # HC-3: Age routing
-        age = swimmer.get("age", 10)
+        age = swimmer.get("age")
+        if not isinstance(age, (int, float)) or not math.isfinite(age):
+            return list(dict.fromkeys([*blocked, 'missing swimmer age']))
         if age < 2.5 and not instructor.get("can_teach_babies"):
             blocked.append("babies")
         if age >= 18 and not instructor.get("can_teach_adults"):

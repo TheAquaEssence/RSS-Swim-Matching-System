@@ -16,7 +16,6 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -63,16 +62,25 @@ from backend.services.storage import StorageService, read_csv_file, write_csv_fi
 from backend.application import ApplicationServices, ApplicationState, BackendPaths
 from core.aqua_logging import (
     configure_component_logger,
+    diagnostic_exception_type,
     generate_request_id,
     install_uncaught_exception_logging,
-    tail_for_log,
-    with_log_context,
 )
 from core.retention import RetentionPolicy, cleanup_expired_jobs
 from core.app_paths import build_app_data_paths
 from core.resource_paths import resolve_resource_root
 
 COMPONENT = "backend.server"
+_IMPORT_AND_GENERATION_ROUTES = {
+    "/api/generate",
+    "/api/jackrabbit/import",
+    "/api/import_jackrabbit_pairings",
+    "/api/instructors/import",
+    "/api/instructors/import/preview",
+    "/api/instructors/import/apply",
+    "/api/instructors/import/last",
+    "/api/instructors/import/undo",
+}
 _logger_lock = threading.Lock()
 _logger = None
 
@@ -246,7 +254,7 @@ def validate_and_fixup(settings: dict) -> None:
         current = settings["last_selected_files"][k]
         if current and file_exists_from_root(current):
             continue
-        if k == "classes":
+        if k in {"classes", "historical_pairings"}:
             settings["last_selected_files"][k] = ""
         else:
             default = settings["default_files"][k]
@@ -993,7 +1001,7 @@ api_router = APIRouter()
 
 @api_router.get("/api/health")
 def health():
-    return JSONResponse({"ok": True, "version": "0.1.0"}, headers=NO_CACHE)
+    return JSONResponse({"ok": True, "version": "0.2.0"}, headers=NO_CACHE)
 
 
 @api_router.get("/api/ready")
@@ -1595,6 +1603,11 @@ from backend.routers.jackrabbit_import import (  # noqa: E402
 )
 
 def _include_dependency_routers(application: FastAPI, services: ApplicationServices) -> None:
+    from backend.routers.swimmers import create_swimmers_router
+
+    application.include_router(create_swimmers_router(
+        services, lambda value: save_settings(value, services.paths.settings_path), _require_json,
+    ))
     state = services.state
     application.include_router(
         create_jackrabbit_import_router(
@@ -1624,6 +1637,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 save_settings=lambda value: save_settings(value, services.paths.settings_path),
                 try_begin=lambda: state.try_begin_generation(GENERATE_RATE_LIMIT_SECONDS),
                 finish=state.finish_generation,
+                clear_rate_limit=lambda: setattr(state, 'last_generate_started_at', 0),
                 create_service=lambda: create_generation_service(services),
             )
         )
@@ -1765,9 +1779,10 @@ def create_application_services(
     if persist_settings:
         save_settings(current_settings, paths.settings_path)
     configured_token = launch_token if launch_token is not None else launch_token_from_environment()
+    from backend.services.result_recovery import recover_result
     return ApplicationServices(
         paths=paths,
-        state=ApplicationState(settings=current_settings),
+        state=ApplicationState(settings=current_settings, last_job_dir=recover_result(paths.jobs_dir)),
         logger=get_logger(),
         repository=SqliteRepository(paths.database_path),
         launch_auth=LaunchTokenAuth.configured(configured_token),
@@ -1876,15 +1891,24 @@ def create_app(services: ApplicationServices | None = None) -> FastAPI:
         try:
             response = await call_next(request)
         except Exception as exc:
+            sensitive = path in _IMPORT_AND_GENERATION_ROUTES
+            details = (
+                {"exception_type": diagnostic_exception_type(exc)}
+                if sensitive else {"exception": str(exc)}
+            )
             services.logger.error(
                 "Request failed",
                 extra={
                     "event": "request_failed",
                     "request_id": request_id,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-                    "exception": str(exc),
+                    **details,
                 },
             )
+            if sensitive:
+                # Preserve the default 500 response without forwarding a
+                # potentially sensitive traceback to the ASGI server's logs.
+                return Response("Internal Server Error", status_code=500, media_type="text/plain")
             raise
         completed_extra = {
             "event": "request_completed",

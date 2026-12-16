@@ -17,7 +17,7 @@ from core.flags import (
 )
 from core.swimmer_types import is_non_response_swimmer_type
 
-from .config import CONFIDENCE, REVIEW_THRESHOLDS
+from .config import COMPATIBILITY_REVIEW_THRESHOLD, CONFIDENCE, REVIEW_THRESHOLDS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
 
 
@@ -65,13 +65,19 @@ def generate_explanations(
         reason_summary = _generate_reason_summary(match, instructor)
 
         # Merge per-swimmer blocked-continuity flags from Phase 1 into match flag_codes
-        swimmer_id = match.get('swimmer_id') or match.get('swimmer_1_id')
-        extra_flags = swimmer_flags.get(swimmer_id, [])
+        ids = [match.get(key) for key in ('swimmer_id', 'swimmer_1_id', 'swimmer_2_id')]
+        extra_flags = list(dict.fromkeys(flag for sid in ids if sid is not None
+                                        for flag in swimmer_flags.get(sid, [])))
         if extra_flags:
             existing = list(match.get('flag_codes', []))
             merged = existing + [f for f in extra_flags if f not in existing]
         else:
             merged = list(match.get('flag_codes', []))
+
+        compatibility_score = match.get('compatibility_score')
+        if compatibility_score is not None and compatibility_score < COMPATIBILITY_REVIEW_THRESHOLD:
+            if 'compatibility_below_50' not in merged:
+                merged.append('compatibility_below_50')
 
         # Signal 5: Forced assignment — add flag when only 1 eligible instructor
         if match['match_type'] == 'compatibility' and instructors:
@@ -606,14 +612,18 @@ def generate_output_csv(
     classes: Dict,
     output_path: str,
     disputed_ids: set = None,
+    class_diagnostics: dict = None,
 ) -> pd.DataFrame:
     """Generate completed classes.csv with swimmer assignments and annotations."""
     if disputed_ids is None:
         disputed_ids = set()
 
     class_id_counts: Dict[object, int] = {}
+    instructor_class_counts: Dict[object, int] = {}
     for class_obj in classes.values():
         class_id_counts[class_obj.class_id] = class_id_counts.get(class_obj.class_id, 0) + 1
+        instructor_id = class_obj.instructor_id
+        instructor_class_counts[instructor_id] = instructor_class_counts.get(instructor_id, 0) + 1
     assignment_lookup_by_class_id = {
         a['class_id']: a for a in assignments
         if (
@@ -625,8 +635,21 @@ def generate_output_csv(
         (a['class_id'], a['instructor_id']): a for a in assignments
         if a.get('class_id') is not None and a.get('instructor_id') is not None
     }
+    instructor_assignment_counts: Dict[object, int] = {}
+    for assignment in assignments:
+        instructor_id = assignment.get('instructor_id')
+        instructor_assignment_counts[instructor_id] = instructor_assignment_counts.get(instructor_id, 0) + 1
+    # Legacy matches without class IDs can be mapped only when both sides
+    # identify exactly one row. An explicit class ID must never be redirected
+    # to another class just because it lists the same instructor.
     assignment_lookup_by_instructor_id = {
         a['instructor_id']: a for a in assignments
+        if (
+            a.get('class_id') is None
+            and a.get('instructor_id') is not None
+            and instructor_class_counts.get(a['instructor_id'], 0) == 1
+            and instructor_assignment_counts.get(a['instructor_id'], 0) == 1
+        )
     }
 
     output_rows = []
@@ -704,6 +727,8 @@ def generate_output_csv(
                 'review_severity': flag_severity,
             })
         else:
+            diagnostic = (class_diagnostics or {}).get(class_obj.class_id, {})
+            codes = diagnostic.get('flag_codes', [])
             output_rows.append({
                 'class_id': class_obj.class_id,
                 'day_of_week': class_obj.day_of_week,
@@ -713,18 +738,18 @@ def generate_output_csv(
                 'instructor_id': class_obj.instructor_id or '',
                 'class_level': '',
                 'swimmer_1_name': '',
-                'swimmer_1_id': '',
+                'swimmer_1_id': class_obj.swimmer_1_id or '',
                 'swimmer_2_name': '',
-                'swimmer_2_id': '',
+                'swimmer_2_id': class_obj.swimmer_2_id or '',
                 'match_type': '',
                 'compatibility_score': '',
                 'match_confidence': '',
-                'match_reason': '',
+                'match_reason': diagnostic.get('reason', ''),
                 'continuity_dispute': False,
-                'flag_codes': '',
-                'flag_summary': '',
-                'review_action': '',
-                'review_severity': 'none',
+                'flag_codes': ','.join(codes),
+                'flag_summary': diagnostic.get('reason', ''),
+                'review_action': _get_primary_review_action(codes) if codes else '',
+                'review_severity': _get_highest_severity(codes),
             })
 
     output_rows.sort(

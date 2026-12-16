@@ -23,6 +23,7 @@ class GenerationRouterDependencies:
     try_begin: Callable[[], tuple[bool, int]]
     finish: Callable[[], None]
     create_service: Callable[[], GenerationService]
+    clear_rate_limit: Callable[[], None] = lambda: None
 
 
 def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
@@ -39,6 +40,9 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
         selected_session_ids: list[int] | None = None
         try:
             body = await request.json()
+            if isinstance(body, dict):
+                snapshot['assignment_choice'] = body.get('assignment_choice')
+                snapshot['assignment_fingerprint'] = body.get('assignment_fingerprint')
             if isinstance(body, dict) and "selected_session_ids" in body:
                 raw_ids = body["selected_session_ids"]
                 if isinstance(raw_ids, list):
@@ -73,6 +77,8 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
             )
             if result.job_id:
                 request.state.job_id = result.job_id
+            if result.status_code == 409:
+                deps.clear_rate_limit()
             return JSONResponse(
                 result.payload,
                 status_code=result.status_code,

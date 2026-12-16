@@ -2,6 +2,11 @@
 
 ## Product boundary
 
+The matching boundary is one supplied time slot with fixed swimmer groups and
+an available instructor pool. The app assigns instructors; it does not create
+groups or shifts. See the [product contract](product-contract.md) for confirmed
+requirements and the distinction between target behavior and current gaps.
+
 Aqua Essence is a local-first Windows desktop application. Electron packages
 the existing web interface and manages a bundled FastAPI/CP-SAT backend; it
 does not reimplement matching logic in Node.js.

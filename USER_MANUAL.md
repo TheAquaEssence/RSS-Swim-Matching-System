@@ -1,13 +1,21 @@
-# Aqua Essence User Manual
+# Aqua Essence 0.2.0 User Manual
 
-This manual explains how to prepare input files, run the application, review the results, and maintain the reference data used by the matching system.
+This manual explains how to prepare input files, run the application, review
+the results, and maintain the reference data used by the matching system. It
+covers Aqua Essence 0.2.0, which supports Jackrabbit Exporter 1.1.0 through
+bundle contract version 1.
 
 ## 1. What The App Does
 
-Aqua Essence matches swimmers to instructors for RSS classes. The app uses:
+Aqua Essence assigns instructors to fixed booked swimmer groups for one
+30-minute time slot. Instructor assignments start blank, and the available
+instructor pool is supplied by staff. The app does not change swimmer groups
+or schedule shifts. See the [product contract](docs/product-contract.md).
 
-- `classes.csv` to define the class rows and assigned instructors for a time slot
-- `swimmers.csv` to define which swimmers need to be placed
+The current candidate's internal file workflow uses:
+
+- `classes.csv` to identify fixed roster rows and their swimmer IDs, with blank instructor assignments
+- `swimmers.csv` to provide the profiles referenced by those roster rows
 - `instructors.csv` to define which instructors are available and what profiles they have
 
 The app can also read Jackrabbit partner exports directly from `.csv`, `.xlsx`, and `.xlsm` files. If you pick a partner export, Aqua Essence converts it to the internal format automatically when you generate a solution.
@@ -27,12 +35,15 @@ are separate from the normal operator workflow.
 
 ## 3. Core Files You Need
 
-For a real matching run, start with these three files:
+The current candidate exposes these three internal input files. The intended
+two-file roster/instructor workflow is being specified; it must still supply
+the swimmer profiles required for scoring. Do not assume a generic Jackrabbit
+class export already supplies a fixed roster in this format.
 
 | File | Required | Purpose | Typical Source |
 | --- | --- | --- | --- |
-| `classes.csv` | Yes | Defines the classes that need swimmers and which instructor is tied to each row | Jackrabbit classes export |
-| `swimmers.csv` | Yes | Defines the swimmers to place into classes | Jackrabbit students export |
+| `classes.csv` | Yes | Fixed swimmer/pair roster rows for one slot, with blank instructor assignments | Prepared internal roster |
+| `swimmers.csv` | Yes, currently | Profiles for the swimmers already booked in the roster | Enriched student data |
 | `instructors.csv` | Yes | Defines the active teaching staff available for matching | Jackrabbit ActiveStaff export |
 
 You can also supply these optional files in **Data & settings**:
@@ -62,18 +73,23 @@ In the **Matching** workspace:
 3. Select `instructors.csv`
 
 The **Generate matching** button becomes available only when all required
-sources are ready. You can also choose **Use database instructors** instead of
-selecting an instructor file.
+sources are ready. **Use database instructors** supplies saved profiles for the
+instructor IDs in the selected fixed-roster pool; it does not add older staff.
 
 ### Step 3: Add optional files if you have them
 
-Open **Data & settings** from the left navigation. Review historical sessions,
-reference data, rankings, and instructor defaults, then return to **Matching**.
+Open **Data & settings** from the left navigation. Under **History for this run**,
+select the historical-pairings CSV to use, or choose **Use no history**. Bundle
+imports select their own archived links automatically. Changing the class file
+clears previous history selection. Stored database sessions do not influence a
+fresh run. Review reference data and instructor profiles, then return to Matching.
 
 Notes:
 
 - If you do not select `historical_pairings.csv`, the app can proceed with an empty history file.
 - The app remembers your last selected files and restores them on the next launch.
+- The last completed result is also restored if its files remain available and
+  valid. Recovery does not add those assignments to teaching history.
 
 ### Step 4: Click `Generate matching`
 
@@ -105,32 +121,54 @@ narrow a large run.
 
 Use **Import export** for the supported Jackrabbit Exporter workflow. Select the
 file named `aqua_essence_jackrabbit_export.json` produced by Jackrabbit Exporter
-1.1.0. Aqua Essence accepts bundle format `aqua-essence-jackrabbit-export`,
-format version 1 only.
+1.1.0. Aqua Essence 0.2.0 accepts bundle format
+`aqua-essence-jackrabbit-export`, bundle contract version 1 only
+(`format_version: 1`).
 
 The bundle must contain exactly these four embedded CSV files:
 
 - `jackrabbit_students.csv` — required and must contain usable student rows
 - `jackrabbit_classes.csv` — required and must contain usable class rows
 - `jackrabbit_staff.csv` — optional data; a header-only file is valid
-- `jackrabbit_pairings.csv` — optional history; a header-only file is valid
+- `jackrabbit_pairings.csv` — active enrollment links and archived teaching history;
+  a header-only file is valid but provides no fixed swimmer groups
 
 The app validates the locked version-1 headers before changing the selected run
 sources. It preserves quoted commas, doubled quotes, embedded line breaks, and
-leading zeroes in every external ID. For classes with multiple instructors,
-each `Class ID`/`instructor_id` assignment remains a separate row with the
-original Class ID.
+leading zeroes in every external ID. Active enrollment links form fixed
+individuals or pairs. Repeated class rows with identical metadata are collapsed,
+and existing instructors are retained for review. Before matching, choose
+**Keep existing instructors**, **Reassign instructors**, or **Cancel**. Keeping
+requires complete profiles and valid qualifications/capacity. Source files stay
+unchanged. Multiple instructors on one group require correction or Reassign.
+Conflicting metadata or groups
+larger than two are rejected. Only archived links enter teaching history.
 
 After import, review every warning:
 
-- A missing `Skill Level` or `Special Needs` value stays blank; Aqua Essence
+- A missing age, `Skill Level` or `Special Needs` value stays blank; Aqua Essence
   does not infer it from another field.
 - Imported swimmers use `Non-Response / Unknown` until intake or survey data is
   supplied.
 - Staff data supplies identity only. Existing desktop-curated instructor
   profiles are preserved. New or partial instructor identities must have their
   colors, styles, and teaching qualifications completed in **Data & settings**
-  before matching can run.
+  to become eligible for matching. Incomplete profiles are excluded with warnings;
+  other eligible instructors can still be assigned.
+- A fixed group with missing required information stays together and unassigned
+  while complete groups are matched. Review the reason in the results or export.
+  The manager can optionally use **Edit swimmers** beside the swimmer file to
+  correct names, age, current RSS level, survey type, adapted needs and notes.
+  Leave unknown age/level blank and choose Unknown for unresolved adapted needs.
+  Save each swimmer, then run matching again. Saving selects a new source copy
+  without overwriting the imported file. Existing results do not change until
+  matching is rerun. A new import does not reuse these edits.
+- The editor preserves IDs and pair membership. Missing swimmer records or
+  enrollment links still require a corrected import. Non-RSS baby-program
+  levels are not yet supported; do not invent an RSS level for them.
+- All fixed roster rows must describe the same day and 30-minute slot.
+  Correct mixed slots, invalid times or missing schedule metadata before import
+  or generation; the app cannot establish availability from an ambiguous slot.
 - Invalid or duplicate optional historical-pairing rows are skipped and counted
   in the import warnings.
 
@@ -141,13 +179,13 @@ Exporter 1.1.0 bundle contract.
 ## 6. Recommended Jackrabbit Export Checklist
 
 For the normal desktop workflow, capture students and classes in the browser
-extension, optionally capture staff and pairing history, then choose **Download
+extension, capture the available staff and active enrollment links, then choose **Download
 Aqua Essence bundle**. In Aqua Essence, choose **Import export** and select
 `aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
 the run sources, adds missing instructors without replacing edited profiles,
-and imports any historical pairings. The bundle always contains all four
-version-1 CSV names; staff and historical pairings may contain only their
-header row.
+and imports archived teaching history separately. The bundle always contains all
+four version-1 CSV names. A header-only staff or pairing file is accepted, but
+does not establish the available instructors or registered swimmer groups.
 
 Before running a real session, verify:
 
@@ -274,22 +312,21 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | `low_confidence_under_50` | Low confidence | `review` | Match confidence is below 50, so the assignment quality is weak | Consider reassignment |
 | `continuity_dispute` | Continuity dispute | `review` | More than one swimmer claimed the same continuity instructor, and this swimmer lost the tiebreak | Review the continuity tiebreak |
 | `match_confidence_below_70` | Confidence below review target | `info` | Match confidence is below 70, so staff should check it | Quick review of the assignment |
-| `compatibility_below_50` | Low compatibility | `review` | Compatibility score is below 50, so the instructor may not be a good fit | Consider reassignment |
+| `compatibility_below_50` | Low compatibility | `review` | Legal assignments below 50/100 are included and flagged; exactly 50 does not trigger this flag | Consider reassignment |
+| `missing_required_information` | Missing information | `review` | A fixed group remains unassigned because required information is missing, or available instructor profiles are incomplete; see the specific reason | Optionally complete the information and run matching again |
+| `ambiguous_teaching_history` | Ambiguous teaching history | `review` | Different historical instructors have no reliable session order; continuity is skipped for the swimmer and compatibility matching continues | Optionally select an unambiguous teaching session and rerun |
 | `forced_assignment` | Only one legal option | `info` | Only one legal instructor remained after constraints were applied | Confirm there was no better legal option |
 | `uneven_pair_fit` | Uneven pair fit | `info` | One swimmer in a pair fits the instructor much better than the other | Review pair balance |
 | `note_requested_assignment` | Note-requested assignment | `info` | A prefer or always note influenced this assignment | Verify the note request is still current |
-| `continuity_overrides_adapted_capability` | Adapted capability override | `urgent` | Continuity was preserved even though the prior instructor is not marked adapted-capable | Verify the instructor qualification record |
-| `manual_policy_review_required` | Manual policy review required | `urgent` | The solver found a continuity versus qualification tradeoff that needs human confirmation | Confirm the policy override |
 | `continuity_capacity_conflict` | Continuity capacity conflict | `review` | Several swimmers claimed the same continuity instructor, but only one class slot was available | Review the continuity tiebreak |
 | `continuity_blocked_by_adult_capability` | Adult capability blocked continuity | `review` | An adult swimmer had continuity, but that instructor is not adult-capable | Verify the instructor qualification record |
 | `continuity_blocked_by_baby_capability` | Baby capability blocked continuity | `review` | A baby swimmer had continuity, but that instructor is not baby-capable | Verify the instructor qualification record |
 | `continuity_pairing_conflict` | Pairing continuity conflict | `review` | A pair lost continuity because the prior instructor was assigned to a private continuity swimmer | Review the pairing decision |
 | `non_response_swimmer_type` | Default swimmer type used | `review` | The swimmer used the `Non-Response / Unknown` type because survey data was not provided | Update the swimmer type |
 | `default_instructor_profile` | Default instructor profile used | `review` | The instructor was missing profile data, so fallback values were used | Update the instructor profile |
-| `pre_assigned_instructor` | Pre-assigned instructor | `info` | The class already had an instructor filled in and that assignment was preserved | Quick review of the assignment |
+| `pre_assigned_instructor` | Pre-assigned instructor | `info` | Older compatibility input preserved an existing assignment; outside the blank-instructor release workflow | Verify that the correct input workflow was used |
 | `registered_class_not_found` | Registered class not found | `review` | The swimmer's registered class name was not found in the selected classes file | Verify class registration |
 | `registered_class_full` | Registered class full | `review` | The swimmer's class exists, but the fixed-roster import could not place them into that class row | Verify class registration |
-| `pre_assigned_instructor_name_ambiguous` | Pre-assigned instructor name ambiguous | `review` | A pre-assigned instructor name matched multiple instructors and one was chosen automatically | Verify the instructor qualification record |
 | `adapted_swimmer_single_legal_instructor` | Single adapted-capable option | `review` | The adapted swimmer had only one legal adapted-capable instructor available | Confirm there was no better legal option |
 | `below_min_auto_assign_score` | Below auto-assignment threshold | `review` | The best legal match was below the minimum auto-assign threshold | Review whether a manual override is appropriate |
 
@@ -300,6 +337,8 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 - If a run fails because instructors do not match, compare the instructor names in the classes file with the names in the selected instructor file.
 - If a run fails because registered classes do not match, refresh both the classes and students exports from the same Jackrabbit snapshot.
 - Review all `review` and `urgent` flags before finalizing the schedule.
+- Finalizing here means staff approval of the proposal; an in-app Finalize
+  action and saved reassignment workflow are not implemented release features.
 - Treat `Non-Response / Unknown` swimmers and defaulted instructor profiles as items that still need staff cleanup.
 
 ## 10. Output Files

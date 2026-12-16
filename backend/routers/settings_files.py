@@ -160,6 +160,9 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             return JSONResponse({"ok": False, "cancelled": True}, headers=deps.NO_CACHE)
         with deps._settings_lock:
             deps.settings["last_selected_files"][purpose] = picked
+            if purpose == 'classes':
+                deps.settings['last_selected_files']['historical_pairings'] = ''
+                deps.settings['deselected_session_ids'] = [s['id'] for s in deps.repository.list_sessions_with_counts()]
             deps.validate_and_fixup(deps.settings)
             deps.save_settings(deps.settings)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
@@ -172,6 +175,8 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             if not purpose or purpose not in deps.settings["last_selected_files"]:
                 return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=deps.NO_CACHE)
             deps.settings["last_selected_files"][purpose] = deps.settings["default_files"][purpose]
+            if purpose == 'classes':
+                deps.settings['last_selected_files']['historical_pairings'] = ''
             deps.validate_and_fixup(deps.settings)
             deps.save_settings(deps.settings)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
@@ -184,6 +189,8 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             if not purpose or purpose not in deps.settings["last_selected_files"]:
                 return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=deps.NO_CACHE)
             deps.settings["last_selected_files"][purpose] = ""
+            if purpose == 'classes':
+                deps.settings['last_selected_files']['historical_pairings'] = ''
             deps.validate_and_fixup(deps.settings)
             deps.save_settings(deps.settings)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
