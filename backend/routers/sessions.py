@@ -1,15 +1,30 @@
 
 """Session and historical-pairing routes with explicit dependencies."""
-import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend.request_validation import NonBlank, read_body
+
 if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
+
+
+class HistoricalPairings(TypedDict):
+    session: NonBlank
+
+
+class RenameSession(TypedDict):
+    label: NonBlank
+
+
+class PairingsImport(TypedDict):
+    csv: NonBlank
+    label: NotRequired[str]
+    operator: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -33,10 +48,8 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
 
     @router.post("/api/generate_historical_pairings")
     async def api_generate_historical_pairings(request: Request):
-        body = await request.json()
-        session_name = body.get("session", "").strip()
-        if not session_name:
-            return JSONResponse({"error": "session field is required"}, status_code=400, headers=deps.NO_CACHE)
+        body = await read_body(request, HistoricalPairings)
+        session_name = body["session"].strip()
 
         if deps._last_job_dir is None:
             return JSONResponse(
@@ -83,13 +96,8 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
     @router.patch("/api/sessions/{session_id}")
     async def api_rename_session(session_id: int, request: Request):
         """Rename a session. Body: {"label": "New name"}."""
-        try:
-            body = await request.json()
-        except Exception:
-            return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400, headers=deps.NO_CACHE)
-        label = str(body.get("label", "")).strip() if isinstance(body, dict) else ""
-        if not label:
-            return JSONResponse({"ok": False, "error": "Missing label"}, status_code=400, headers=deps.NO_CACHE)
+        body = await read_body(request, RenameSession)
+        label = body["label"].strip()
         try:
             updated = deps.repository.rename_session(session_id, label)
         except ValueError as e:
@@ -116,17 +124,11 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
             if uploaded is None:
                 return JSONResponse({"ok": False, "error": "No file field in form"}, status_code=400, headers=deps.NO_CACHE)
             csv_text = (await uploaded.read()).decode("utf-8", errors="replace")
-            label = str(form.get("label", "jackrabbit_import")).strip() or "jackrabbit_import"
             operator = deps._operator_name(form.get("operator"))
         else:
-            body = await request.body()
-            try:
-                data = json.loads(body)
-                csv_text = data.get("csv", "")
-                label = str(data.get("label", "jackrabbit_import")).strip() or "jackrabbit_import"
-                operator = deps._operator_name(data.get("operator"))
-            except Exception:
-                return JSONResponse({"ok": False, "error": "Expected multipart/form-data or JSON with 'csv' field"}, status_code=400, headers=deps.NO_CACHE)
+            data = await read_body(request, PairingsImport)
+            csv_text = data["csv"]
+            operator = deps._operator_name(data.get("operator"))
 
         if not csv_text.strip():
             return JSONResponse({"ok": False, "error": "Empty CSV"}, status_code=400, headers=deps.NO_CACHE)

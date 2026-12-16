@@ -5,12 +5,21 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from threading import Lock
-from typing import Callable
+from typing import Callable, Literal, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.generation_service import GenerationService
+
+
+class GenerationRequest(TypedDict, total=False):
+    assignment_choice: Literal["keep", "reassign"]
+    assignment_fingerprint: NonBlank
+    history_source: Literal["csv", "database", "none"]
+    # The original session selector sends null when all sessions are checked.
+    selected_session_ids: list[RecordId] | None
 
 
 @dataclass(frozen=True)
@@ -31,28 +40,20 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
 
     @router.post("/api/generate")
     async def generate(request: Request):
+        body = await read_body(request, GenerationRequest, allow_bodyless=True)
+        if "history_source" in body and "selected_session_ids" in body and body["selected_session_ids"] is None:
+            raise InvalidRequest("'selected_session_ids' must be an array of session IDs")
+
         with deps.settings_lock:
             active_settings = deps.get_settings()
             deps.validate_settings(active_settings)
             deps.save_settings(active_settings)
             snapshot = json.loads(json.dumps(active_settings))
 
-        selected_session_ids: list[int] | None = None
-        try:
-            body = await request.json()
-            if isinstance(body, dict):
-                snapshot['assignment_choice'] = body.get('assignment_choice')
-                snapshot['assignment_fingerprint'] = body.get('assignment_fingerprint')
-            if isinstance(body, dict) and "selected_session_ids" in body:
-                raw_ids = body["selected_session_ids"]
-                if isinstance(raw_ids, list):
-                    selected_session_ids = [
-                        int(value)
-                        for value in raw_ids
-                        if str(value).strip().lstrip("-").isdigit()
-                    ]
-        except Exception:
-            pass
+        snapshot["assignment_choice"] = body.get("assignment_choice")
+        snapshot["assignment_fingerprint"] = body.get("assignment_fingerprint")
+        if "history_source" in body:
+            snapshot["history_source"] = body["history_source"]
 
         if not snapshot["last_selected_files"].get("classes"):
             return JSONResponse(
@@ -72,7 +73,7 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
         try:
             result = deps.create_service().generate(
                 snapshot,
-                selected_session_ids=selected_session_ids,
+                selected_session_ids=body.get("selected_session_ids"),
                 request_id=getattr(request.state, "request_id", None),
             )
             if result.job_id:

@@ -23,13 +23,23 @@ def test_save_and_read_back(client):
     assert settings["deselected_session_ids"] == [1, 2, 3]
 
 
-def test_ids_deduped_and_non_numeric_dropped(client):
+def test_integer_ids_deduped(client):
     response = client.post(
         "/api/settings/deselected_session_ids",
-        json={"ids": [5, "5", "7", "x", None]},
+        json={"ids": [5, 5, 7]},
     )
     assert response.status_code == 200
     assert response.json()["deselected_session_ids"] == [5, 7]
+
+
+@pytest.mark.parametrize("invalid", ["5", "x", None, False, 1.2, {}, []])
+def test_invalid_id_rejects_entire_selection(client, invalid):
+    url = "/api/settings/deselected_session_ids"
+    assert client.post(url, json={"ids": [9]}).status_code == 200
+    response = client.post(url, json={"ids": [5, invalid]})
+    assert response.status_code == 400
+    assert "ids" in response.json()["error"]
+    assert client.get("/api/settings").json()["deselected_session_ids"] == [9]
 
 
 def test_ids_must_be_list(client):
