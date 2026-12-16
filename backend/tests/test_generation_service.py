@@ -129,3 +129,21 @@ def test_generation_service_runs_solver_persists_job_and_returns_payload(tmp_pat
     assert last_jobs == [str(tmp_path / "jobs" / "job_service_test")]
     assert saved_sessions == []  # Trial results must not become teaching history.
     assert (tmp_path / "jobs" / "job_service_test" / "request.json").is_file()
+
+
+def test_demo_instructors_cannot_supply_a_fixed_roster(tmp_path):
+    classes = tmp_path / "classes.csv"
+    classes.write_text("class_id,swimmer_1_id,swimmer_2_id\n01,02,03\n", encoding="utf-8")
+    demo = tmp_path / "resources" / "examples" / "demo" / "matching" / "instructors.csv"
+    demo.parent.mkdir(parents=True)
+    demo.write_text("instructor_id\n0001\n", encoding="utf-8")
+    solver = Mock()
+    service = GenerationService(_dependencies(tmp_path, run_solver=solver))
+    for use_database in (True, False):
+        settings = _settings(classes)
+        settings["last_selected_files"]["instructors"] = str(demo)
+        settings["use_db_instructors"] = use_database
+        result = service.generate(settings)
+        assert result.status_code == 400
+        assert "available instructor pool" in result.payload["error"]
+    solver.assert_not_called()

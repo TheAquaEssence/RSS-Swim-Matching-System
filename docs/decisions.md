@@ -37,6 +37,21 @@ assumptions below:
   an atomic last-successful-job pointer, distinct from continuity history.
 - Complete outstanding workflow work before release acceptance testing.
 
+## Slot availability and saved profiles
+
+For fixed rosters, the selected instructor file establishes availability for
+one slot. In database mode its IDs select saved profiles. A missing record
+requires completion even if the selection includes traits. A class-only
+identity remains available for editing and excluded from matching. Full-profile
+CSV mode uses the selected file independently of the database.
+
+An instructor needs a name, four traits and explicit baby, adult and adapted
+teaching qualifications. The editor submits all three qualifications together.
+Defaults cannot establish eligibility. Machine CSVs require explicit capability
+values. In the human spreadsheet format, X means yes, blank means no and a
+question mark means confirmation is still required. A fresh identity import
+leaves existing profiles intact.
+
 ## Matching scope — clarified 7 September 2026
 
 The product owner confirmed one time slot per run, fixed booked individuals

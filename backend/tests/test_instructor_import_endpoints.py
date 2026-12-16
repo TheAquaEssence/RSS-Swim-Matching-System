@@ -216,7 +216,7 @@ def test_solver_export_includes_can_teach_nl(client):
     header = lines[0].split(",")
     assert "can_teach_NL" in header
     row = dict(zip(header, lines[1].split(",")))
-    assert row["can_teach_NL"] == "1"
+    assert row["can_teach_NL"] == "0"  # The database has no NL certification field.
     assert row["instructor_id"] == "101"
 
 
@@ -294,3 +294,19 @@ def test_human_export_roundtrip_is_noop(client):
     preview = client.post("/api/instructors/import/preview", json={"csv": exported}).json()
     assert preview["new"] == [] and preview["changed"] == []
     assert preview["unchanged"] == 2
+
+
+def test_cleared_capability_requires_confirmation(client):
+    client.post("/api/instructors/import/apply", json={"csv": INTERNAL_CSV, "accepted_ids": ["101"]})
+    response = client.patch("/api/instructors/101", json={"can_teach_adults": None})
+    assert response.status_code == 200
+    assert response.json()["instructor"]["needs_update"] is True
+    assert db.get_instructor("101")["can_teach_adults"] == 0
+
+
+def test_ambiguous_staff_selection_rejected_before_filtering(client):
+    staff = PARTNER_CSV.replace("202,", "201,")
+    response = client.post("/api/instructors/import/preview", json={"csv": staff})
+    assert response.status_code == 400
+    assert "duplicate Staff ID" in response.json()["error"]
+    assert db.count_instructors() == 0

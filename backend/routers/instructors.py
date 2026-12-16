@@ -91,9 +91,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
     def _convert_partner_instructors_if_needed(csv_text: str) -> tuple[str, list[str]]:
         """Auto-convert a partner ActiveStaff export to the internal format."""
         if deps.is_partner_instructors_csv(csv_text):
-            with deps._settings_lock:
-                profile = deps._sanitize_instructor_default_profile(deps.settings.get("default_instructor_profile"))
-            return deps.import_instructors(csv_text, default_profile=profile)
+            return deps.import_instructors(csv_text, preserve_missing=True)
         return csv_text, []
 
     @router.get("/api/instructors")

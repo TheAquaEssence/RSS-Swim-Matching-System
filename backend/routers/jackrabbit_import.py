@@ -216,7 +216,8 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 settings["last_selected_files"]["instructors"] = str(instructors_path)
                 settings['last_selected_files']['historical_pairings'] = str(history_path)
                 settings['deselected_session_ids'] = [s['id'] for s in deps.repository.list_sessions_with_counts()]
-                settings["use_db_instructors"] = deps.repository.count_instructors() > 0
+                # This import provides identities, even if there are no saved profiles yet.
+                settings["use_db_instructors"] = True
                 deps.validate_settings(settings)
                 deps.save_settings(settings)
 

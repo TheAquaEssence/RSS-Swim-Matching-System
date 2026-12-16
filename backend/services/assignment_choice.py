@@ -3,12 +3,18 @@
 import json
 
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool, _required_float
+from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
 
 
 def validate_kept(frame, swimmers_path, instructors_path):
     reader = DataLoader('')
     swimmers = {r['swimmer_id']: r for r in reader._read_csv(swimmers_path, 'swimmers').to_dict('records')}
-    instructors = {r['instructor_id']: r for r in reader._read_csv(instructors_path, 'instructors').to_dict('records')}
+    instructors = {}
+    for profile in reader._read_csv(instructors_path, 'instructors').to_dict('records'):
+        iid = profile.get('instructor_id', '').strip()
+        if not iid or iid in instructors:
+            raise ValueError('Cannot keep assignments with missing or duplicate instructor IDs')
+        instructors[iid] = profile
     occupied = set()
     for row in frame.to_dict('records'):
         iid = row.get('instructor_id', '').strip()
@@ -18,9 +24,7 @@ def validate_kept(frame, swimmers_path, instructors_path):
         if not instructor or iid in occupied:
             raise ValueError(f'Cannot keep instructor {iid}: absent from the pool or assigned to more than one group')
         occupied.add(iid)
-        required = ('first_name', 'last_name', 'primary_color_id', 'secondary_color_id',
-                    'primary_style_id', 'secondary_style_id', 'can_teach_babies', 'can_teach_adults', 'can_teach_adapted')
-        if any(not instructor.get(f, '').strip() for f in required) or instructor.get('profile_source') in ('1', '2'):
+        if missing_instructor_fields(instructor):
             raise ValueError(f'Cannot keep instructor {iid}: complete their profile first, or choose Reassign')
         ids = [row.get(k, '').strip() for k in ('swimmer_1_id', 'swimmer_2_id') if row.get(k, '').strip()]
         if not ids:

@@ -21,6 +21,7 @@ from backend.csv_import import (
     is_partner_students_csv,
 )
 from backend.spreadsheet_import import read_tabular_file_text
+from backend.services.instructor_pool import is_demo_source, prepare_instructor_pool
 from backend.services.result_files import expose_result_files
 from core.aqua_logging import diagnostic_exception_type, with_log_context
 
@@ -244,63 +245,46 @@ class GenerationService:
         job_dir: Path,
         warnings: list[str],
     ) -> None:
-        if not settings_snapshot.get("use_db_instructors"):
-            return
-        fixed_roster = self._is_fixed_roster(settings_snapshot)
-        pool = None
-        if fixed_roster:
-            selected = self._selected_path(settings_snapshot, "instructors")
+        use_database = settings_snapshot.get("use_db_instructors")
+        classes = self._selected_path(settings_snapshot, "classes")
+        if classes:
+            roster = self.deps.resolve_from_root(classes)
+            if not roster.is_file() or (not use_database and not self._is_fixed_roster(settings_snapshot)):
+                return
+            selected = settings_snapshot["last_selected_files"].get("instructors")
             if not selected:
-                raise ValueError("Select an instructor pool for this run")
-            pool_text = read_tabular_file_text(self.deps.resolve_from_root(selected))
-            pool_reader = csv.DictReader(io.StringIO(pool_text))
-            if 'instructor_id' not in (pool_reader.fieldnames or []):
-                raise ValueError("The selected pool must contain instructor_id")
-            pool_rows = list(pool_reader)
-            pool = {r['instructor_id'].strip(): r for r in pool_rows}
-            if len(pool) != len(pool_rows):
-                raise ValueError("The selected instructor pool contains duplicate IDs")
-            if '' in pool:
-                raise ValueError("The selected instructor pool has a missing ID")
-        try:
-            count = self.deps.db_count_instructors()
-            if count > 0:
-                path = job_dir / "instructors_db.csv"
-                exported = self.deps.db_export_instructors_csv()
-                if pool is not None:
-                    reader = csv.DictReader(io.StringIO(exported))
-                    profiles = {r['instructor_id']: r for r in reader}
-                    output = io.StringIO()
-                    writer = csv.DictWriter(output, fieldnames=reader.fieldnames, extrasaction='ignore')
-                    writer.writeheader()
-                    writer.writerows(profiles.get(iid, row) for iid, row in pool.items())
-                    exported = output.getvalue()
-                path.write_text(exported, encoding="utf-8")
-                settings_snapshot["last_selected_files"]["instructors"] = str(path)
-                self.deps.logger.info(
-                    "Using instructors from DB",
-                    extra={"event": "instructors_from_db", "rows": count},
-                )
-            else:
+                raise ValueError("Select an available instructor pool for this slot")
+            source = self.deps.resolve_from_root(selected)
+            default = settings_snapshot["default_files"].get("instructors")
+            is_default = default and source.resolve() == self.deps.resolve_from_root(default).resolve()
+            if is_demo_source(roster):
+                if use_database or not is_demo_source(source):
+                    raise ValueError("Use the demo instructor CSV with a demo roster")
+            elif is_default or is_demo_source(source):
+                raise ValueError("Select the available instructor pool for this slot instead of the default pool")
+
+        saved_profiles = None
+        if use_database:
+            try:
+                count = self.deps.db_count_instructors()
+                if classes:
+                    saved_profiles = self.deps.db_export_instructors_csv() if count else ""
+                    if not isinstance(saved_profiles, str) or (count and not saved_profiles.strip()):
+                        raise ValueError("Invalid saved profile export")
+            except Exception as exc:
                 self.deps.logger.warning(
-                    "Instructor database empty, falling back to file",
-                    extra={"event": "instructor_database_empty"},
+                    "Instructor database unavailable",
+                    extra={"event": "instructor_database_failed", "exception_type": diagnostic_exception_type(exc)},
                 )
-                warnings.append(
-                    "Database instructors enabled but the database is empty — "
-                    "falling back to the selected instructors file."
-                )
-        except Exception as exc:
-            if fixed_roster:
-                raise ValueError("Could not load saved profiles for the selected pool") from exc
-            self.deps.logger.warning(
-                "DB instructors failed, falling back to file",
-                extra={"event": "instructor_database_failed", "exception_type": diagnostic_exception_type(exc)},
-            )
-            warnings.append(
-                f"Could not read instructors from the database ({exc}) — "
-                "falling back to the selected instructors file."
-            )
+                if classes:
+                    raise ValueError("Could not load saved profiles for the selected pool. Check the database.") from exc
+                warnings.append(f"Could not read instructors from the database ({exc})")
+        if not classes:
+            return
+
+        destination = job_dir / ("instructors_db.csv" if use_database else "instructors_selected.csv")
+        prepare_instructor_pool(source, destination, warnings, saved_profiles)
+        settings_snapshot["last_selected_files"]["instructors"] = str(destination)
 
     def _is_fixed_roster(self, settings_snapshot: dict) -> bool:
         selected = self._selected_path(settings_snapshot, 'classes')

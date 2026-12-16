@@ -13,7 +13,7 @@ Known gaps (to be filled by future work):
   - swimmers: current RSS level and age need explicit values. Unconfirmed blank
               Special Needs fields require review. Notes counts contain no requests.
   - instructors: colors/styles/certifications are not present in ActiveStaff;
-                 safe defaults are used until a richer source is available
+                 matching and profile imports preserve missing values
   - historical_pairings.csv — no partner export exists; TBD data source
 """
 
@@ -62,7 +62,7 @@ def is_partner_instructors_csv(csv_text: str) -> bool:
     """Return True if the CSV looks like the partner ActiveStaff export format."""
     try:
         headers = set(next(csv.reader(io.StringIO(csv_text))))
-        return bool(_PARTNER_INSTRUCTORS_HEADERS & headers)
+        return "instructor_id" not in headers and bool(_PARTNER_INSTRUCTORS_HEADERS & headers)
     except Exception:
         return False
 
@@ -509,16 +509,18 @@ def import_instructors(
 ) -> tuple[str, list[str]]:
     """Convert a partner ActiveStaff export into the internal instructors.csv format.
 
-    ``preserve_missing`` is used by the versioned Jackrabbit bundle path. It
-    keeps matcher-owned profile fields blank instead of inventing attributes
-    that the exporter did not capture.
+    Matching and database imports use ``preserve_missing`` to keep uncaptured
+    profile fields blank and distinguish class-only identities from active staff.
     """
     warnings: list[str] = []
     reader = csv.DictReader(io.StringIO(partner_csv_text))
     profile = default_profile or {}
 
     required = {"Staff ID", "Name", "Status"}
-    missing = required - set(reader.fieldnames or [])
+    headers = reader.fieldnames or []
+    if preserve_missing and len(headers) != len(set(headers)):
+        raise ValueError("Duplicate staff columns")
+    missing = required - set(headers)
     if missing:
         raise ValueError(f"Partner instructors file is missing required columns: {sorted(missing)}")
 
@@ -527,12 +529,20 @@ def import_instructors(
     has_position_column = "Position" in (reader.fieldnames or [])
 
     for row_num, row in enumerate(reader, start=2):
+        instructor_id_raw = (row.get("Staff ID") or "").strip()
+        if preserve_missing:
+            if None in row or None in row.values():
+                raise ValueError(f"Row {row_num}: wrong number of staff fields")
+            if not instructor_id_raw.isascii() or not instructor_id_raw.isdigit():
+                raise ValueError(f"Row {row_num}: a numeric Staff ID is required")
+            if instructor_id_raw in seen_ids:
+                raise ValueError(f"Row {row_num}: duplicate Staff ID")
+            seen_ids.add(instructor_id_raw)
         status = str(row.get("Status", "")).strip()
         if status.lower() != "active" and not (preserve_missing and not status):
             warnings.append(f"Row {row_num}: skipped (Status={status!r})")
             continue
 
-        instructor_id_raw = row.get("Staff ID", "").strip()
         if not instructor_id_raw:
             warnings.append(f"Row {row_num}: skipped — missing Staff ID (Jackrabbit xID required)")
             continue
@@ -566,13 +576,17 @@ def import_instructors(
                 "with blank descriptive fields for review"
             )
 
-        if instructor_id in seen_ids:
-            warnings.append(f"Row {row_num}: duplicate Staff ID {instructor_id} skipped")
-            continue
-        seen_ids.add(instructor_id)
+        if not preserve_missing:
+            if instructor_id in seen_ids:
+                warnings.append(f"Row {row_num}: duplicate Staff ID {instructor_id} skipped")
+                continue
+            seen_ids.add(instructor_id)
 
         first_name, last_name = _split_person_name(raw_name)
-        used_default_profile = _is_truthy_export_value(row.get("used_default_profile", "0"))
+        used_default_profile = (
+            (row.get("profile_source") or "").strip() not in {"", "0"}
+            or (row.get("used_default_profile") or "").strip().lower() not in {"", "0", "false", "no", "n"}
+        )
 
         normalized_ids: dict[str, int | str] = {}
         for field in STYLE_COLOR_PROFILE_COLUMNS:
@@ -587,14 +601,15 @@ def import_instructors(
                 "secondary_style_id": 5,
             }[field]))
             parsed_value, did_default = _normalize_profile_int(row.get(field, ""), default_value)
-            normalized_ids[field] = parsed_value
+            normalized_ids[field] = "" if preserve_missing and did_default else parsed_value
             used_default_profile = used_default_profile or did_default
 
         normalized_flags: dict[str, int | str] = {}
         for field in CERTIFICATION_PROFILE_COLUMNS:
             if preserve_missing and not str(row.get(field, "")).strip():
                 normalized_flags[field] = ""
-                used_default_profile = True
+                if field not in {"is_team_captain", "can_teach_NL"}:
+                    used_default_profile = True
                 continue
             default_value = bool(profile.get(field, {
                 "is_team_captain": False,
@@ -604,7 +619,7 @@ def import_instructors(
                 "can_teach_adapted": False,
             }[field]))
             parsed_value, did_default = _normalize_profile_bool(row.get(field, ""), default_value)
-            normalized_flags[field] = int(parsed_value)
+            normalized_flags[field] = "" if preserve_missing and did_default else int(parsed_value)
             used_default_profile = used_default_profile or did_default
 
         out_rows.append({
@@ -621,14 +636,15 @@ def import_instructors(
             "can_teach_adults": normalized_flags["can_teach_adults"],
             "can_teach_adapted": normalized_flags["can_teach_adapted"],
             "used_default_profile": 1 if used_default_profile else 0,
-            # The generation service uses this provenance marker to prevent
-            # identity-only Jackrabbit records from silently receiving the
-            # desktop's generic matcher defaults.
-            "profile_source": 1 if preserve_missing else "",
+            "profile_source": int(used_default_profile),
         })
+        if preserve_missing:
+            # Class-supplemented identities have no active staff selection.
+            out_rows[-1]["available_for_slot"] = int(status.lower() == "active")
 
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=INSTRUCTORS_INTERNAL_HEADERS, lineterminator="\n")
+    headers = INSTRUCTORS_INTERNAL_HEADERS + (["available_for_slot"] if preserve_missing else [])
+    writer = csv.DictWriter(output, fieldnames=headers, lineterminator="\n")
     writer.writeheader()
     writer.writerows(out_rows)
 

@@ -33,6 +33,30 @@ class PartialRoster:
     excluded_instructors: list = field(default_factory=list)
 
 
+_INSTRUCTOR_NAMES = ("first_name", "last_name")
+_TRAITS = ("primary_color_id", "secondary_color_id", "primary_style_id", "secondary_style_id")
+_QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
+
+
+def missing_instructor_fields(row):
+    """Use the same completion checks for Keep and worker eligibility."""
+    missing = [f for f in _INSTRUCTOR_NAMES if not str(row.get(f, "")).strip()]
+    for field in _TRAITS:
+        try:
+            _required_int(row.get(field), field, 0, minimum=1)
+        except ValueError:
+            missing.append(field)
+    for field in _QUALIFICATIONS:
+        try:
+            _coerce_bool(row.get(field), field, 0)
+        except ValueError:
+            missing.append(field)
+    if (str(row.get("profile_source", "")).strip() not in {"", "0"}
+            or str(row.get("used_default_profile", "")).strip().lower() not in {"", "0", "false", "no", "n"}):
+        missing.append("profile_completion")
+    return missing
+
+
 def prepare_partial_roster(classes_path, swimmers_path, instructors_path, historical_path, job_dir):
     result = PartialRoster(dict(classes=classes_path, swimmers=swimmers_path,
                                 instructors=instructors_path, history=historical_path))
@@ -54,19 +78,14 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
         if any(not str(v).strip() for v in frame[key]):
             raise ValueError(f'{label} contains a missing {key}')
     swimmer_fields = ['first_name', 'last_name', 'age', 'skill_level', 'has_special_needs']
-    instructor_fields = ['first_name', 'last_name', 'primary_color_id', 'secondary_color_id',
-                         'primary_style_id', 'secondary_style_id', 'can_teach_babies',
-                         'can_teach_adults', 'can_teach_adapted']
     _require_columns(swimmers, set(swimmer_fields), 'swimmers')
-    _require_columns(instructors, set(instructor_fields), 'instructors')
+    _require_columns(instructors, {*_INSTRUCTOR_NAMES, *_TRAITS, *_QUALIFICATIONS}, 'instructors')
     by_id = {r['swimmer_id'].strip(): r for r in swimmers.to_dict('records')}
     missing = {sid: [f for f in swimmer_fields if not str(row[f]).strip()]
                for sid, row in by_id.items()}
     usable_instructors = []
     for row in instructors.to_dict('records'):
-        fields = [f for f in instructor_fields if not str(row[f]).strip()]
-        if str(row.get('profile_source', '')).strip() in {'1', '2'}:
-            fields = list(dict.fromkeys([*fields, 'profile_completion']))
+        fields = missing_instructor_fields(row)
         if fields:
             result.excluded_instructors.append({
                 'instructor_id': row['instructor_id'], 'missing_fields': fields,
@@ -100,6 +119,17 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
                 result.diagnostics[sid] = diagnostic
             for f in ('swimmer_1_id', 'swimmer_2_id'):
                 classes.loc[index, f] = ''
+        elif instructors.empty:
+            # Retain membership for strict pair validation, even with no staff.
+            diagnostic = {
+                "class_id": cid,
+                "flag_codes": ["missing_required_information"],
+                "reason": "No available instructors. Select an instructor pool for this slot.",
+                "missing_information": {"class": ["available_instructors"]},
+            }
+            result.groups[cid] = {"ids": ids, **diagnostic}
+            for sid in ids:
+                result.diagnostics[sid] = diagnostic
     for sid in by_id:
         if sid not in membership:
             blocked.add(sid)

@@ -108,3 +108,17 @@ def test_all_instructors_incomplete_returns_flagged_unassigned_groups(tmp_path):
     assert len(payload['unassigned']) == 3
     assert len(payload['excluded_instructors']) == 2
     assert all('missing_required_information' in r['flag_codes'] for r in payload['unassigned'])
+
+
+def test_empty_instructor_pool_preserves_groups_for_review(tmp_path):
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    assert _post_bundle(client, make_bundle(files=mixed_files(None))).status_code == 200
+    pool = tmp_path / "empty.csv"
+    pool.write_text("instructor_id\n", encoding="utf-8")
+    services.state.settings["last_selected_files"]["instructors"] = str(pool)
+    response = client.post("/api/generate", json={"assignment_choice": "reassign"})
+    assert response.status_code == 200
+    groups = response.json()["unassigned_groups"]
+    assert {g["class_id"]: g["ids"] for g in groups} == {"00201": ["00101", "00102"], "00202": ["00103"]}
+    assert all("available_instructors" in g["missing_information"]["class"] for g in groups)
