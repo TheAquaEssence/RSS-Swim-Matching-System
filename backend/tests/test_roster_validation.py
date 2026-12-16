@@ -118,7 +118,13 @@ def _explained_group(response, class_id, ids, code):
     assert group["reason"]
     booked_rows = [row for row in result["unassigned"] if row.get("class_id") == class_id]
     assert [row["swimmer_id"] for row in booked_rows] == ids
-    assert all(row.get("class_id") == class_id or row["swimmer_id"] == "013" for row in result["unassigned"])
+    # Only a swimmer with no registered class may be listed outside the booking.
+    for row in result["unassigned"]:
+        if row.get("class_id") != class_id:
+            assert not row.get("class_id")
+            assert row["missing_information"] == {row["swimmer_id"]: ["registered_class"]}
+    matched = {m[key] for m in result["matches"] for key in ("swimmer_id", "swimmer_1_id", "swimmer_2_id") if m.get(key)}
+    assert matched.isdisjoint(row["swimmer_id"] for row in result["unassigned"])
     for row in booked_rows:
         for key in ("class_id", "reason_code", "reason", "reason_details"):
             assert row[key] == group[key]

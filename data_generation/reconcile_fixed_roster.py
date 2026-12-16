@@ -154,8 +154,23 @@ def _check_pdf(path, assigned, unassigned, classes):
     positions = [i for i, cell in enumerate(review) if cell in unassigned]
     for start, stop in zip(positions, positions[1:] + [len(review)]):
         label = review[start]
-        reason = unassigned[label]
-        _check(reason in " ".join(review[start + 1 : stop]), f"PDF reason differs for {label}")
+        _check(_printed_in_order(review[start + 1 : stop], unassigned[label]), f"PDF reason differs for {label}")
+
+
+def _printed_in_order(cells, text):
+    """Find text as wrapped lines that a page break may interleave with other cells."""
+    for begin, first in enumerate(cells):
+        if not first or not text.startswith(first):
+            continue
+        remaining = text[len(first):].lstrip()
+        for line in cells[begin + 1 :]:
+            if not remaining:
+                break
+            if line and remaining.startswith(line):
+                remaining = remaining[len(line):].lstrip()
+        if not remaining:
+            return True
+    return False
 
 
 def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
