@@ -264,3 +264,18 @@
 
 .session-row-action:hover { color: var(--text); }
 .session-row-action-delete:hover { color: var(--danger, #e5484d); }
+
+.session-selector-row details > summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.session-selector-row details .session-row-action {
+  width: auto;
+  opacity: 1;
+  padding: 4px 8px;
+}
+#historyMode, #resultHistory {
+  color: var(--text);
+  font-weight: 600;
+  margin: 10px 0;
+}

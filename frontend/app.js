@@ -319,7 +319,7 @@ async function initializeUserInterface() {
   loadLastFilledClassesFromStorage();
 
   // Historical pairings — session selector (see session_selector.js)
-  initSessionSelector();
+  initSessionSelector(settings);
 
   // Operator name (change attribution) — persisted per-browser
   (() => {

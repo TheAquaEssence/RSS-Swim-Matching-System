@@ -169,6 +169,7 @@
     renderOneFile(settings, "classes", "classesFileMeta", "classesBrowseButton");
     renderOneFile(settings, "swimmers", "swimmersFileMeta", "swimmersBrowseButton");
     renderOneFile(settings, 'historical_pairings', 'historyFileMeta', 'historyBrowseButton');
+    window.AquaHistory?.sync(settings);
     const poolCheck = refreshPoolReadiness(settings);
     renderOneFile(settings, "swimmer_type_color_rankings", "swimmerTypeColorRankingsFileMeta", "swimmerTypeColorRankingsBrowseButton");
     renderOneFile(settings, "swimmer_type_style_rankings", "swimmerTypeStyleRankingsFileMeta", "swimmerTypeStyleRankingsBrowseButton");
@@ -189,6 +190,7 @@
       if (!result?.ok && output) {
         output.textContent = `Pick failed for "${purposeKey}".\n\n${JSON.stringify(result, null, 2)}`;
       }
+      if (result?.ok && ["classes", "historical_pairings"].includes(purposeKey)) window.AquaHistory?.reset();
       await refreshUiFromHost();
     });
   }
@@ -200,6 +202,7 @@
       if (!result?.ok && output) {
         output.textContent = `Action failed: ${url}\n\n${JSON.stringify(result, null, 2)}`;
       }
+      if (result?.ok && ["classes", "historical_pairings"].includes(purposeKey)) window.AquaHistory?.reset();
       await refreshUiFromHost();
     });
   }
