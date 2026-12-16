@@ -31,28 +31,29 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
 
     @router.post("/api/generate")
     async def generate(request: Request):
-        with deps.settings_lock:
-            active_settings = deps.get_settings()
-            deps.validate_settings(active_settings)
-            deps.save_settings(active_settings)
-            snapshot = json.loads(json.dumps(active_settings))
-
-        selected_session_ids: list[int] | None = None
         try:
-            body = await request.json()
-            if isinstance(body, dict):
-                snapshot['assignment_choice'] = body.get('assignment_choice')
-                snapshot['assignment_fingerprint'] = body.get('assignment_fingerprint')
-            if isinstance(body, dict) and "selected_session_ids" in body:
-                raw_ids = body["selected_session_ids"]
-                if isinstance(raw_ids, list):
-                    selected_session_ids = [
-                        int(value)
-                        for value in raw_ids
-                        if str(value).strip().lstrip("-").isdigit()
-                    ]
-        except Exception:
-            pass
+            body = await request.json() if await request.body() else {}
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "Provide a JSON object."}, status_code=400,
+                                headers=deps.no_cache_headers)
+        ids = body.get("selected_session_ids", [])
+        source = body.get("history_source")
+        if ("history_source" in body and source not in ("database", "csv", "none")) or (
+            source == "database" and (
+                not isinstance(ids, list) or any(type(i) is not int or not 0 < i < 2**63 for i in ids)
+                or len(set(ids)) != len(ids)
+            )
+        ):
+            return JSONResponse({"ok": False, "error": "Choose a history source and valid session IDs.",
+                                 "error_kind": "invalid_input"}, status_code=400, headers=deps.no_cache_headers)
+        selected_session_ids = sorted(ids) if source == "database" else []
+        with deps.settings_lock:
+            snapshot = json.loads(json.dumps(deps.get_settings()))
+        snapshot["assignment_choice"] = body.get("assignment_choice")
+        snapshot["assignment_fingerprint"] = body.get("assignment_fingerprint")
+        snapshot["history_source"] = source
 
         if not snapshot["last_selected_files"].get("classes"):
             return JSONResponse(

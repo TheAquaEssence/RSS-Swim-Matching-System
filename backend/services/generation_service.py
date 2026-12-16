@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import csv
 import io
-import hashlib
 import json
 import subprocess
 import sys
+from contextlib import nullcontext
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -21,6 +22,7 @@ from backend.csv_import import (
     is_partner_students_csv,
 )
 from backend.spreadsheet_import import read_tabular_file_text
+from backend.services.input_snapshot import finish_manifest, freeze_inputs, record_effective, review_fingerprint
 from backend.services.instructor_pool import prepare_instructor_pool
 from backend.services.source_readiness import (
     instructor_reference_paths, read_history, read_source_text, selected_path, selected_sources,
@@ -60,6 +62,8 @@ class GenerationDependencies:
     db_load_historical_csv: Callable[..., str]
     db_save_session: Callable[..., int]
     set_last_job_dir: Callable[[str], None]
+    db_history_snapshot: Callable | None = None
+    db_generation_read: Callable = nullcontext
 
 
 @dataclass(frozen=True)
@@ -85,7 +89,7 @@ class GenerationService:
         job_id = self.deps.generate_job_id()
         with with_log_context(job_id=job_id, request_id=request_id):
             try:
-                return self._generate(settings_snapshot, selected_session_ids, request_id, job_id)
+                return self._generate(deepcopy(settings_snapshot), selected_session_ids, request_id, job_id)
             except InputValidationError as exc:
                 return self._failure(str(exc), 400, job_id=job_id)
             except Exception as exc:
@@ -114,12 +118,24 @@ class GenerationService:
         )
         warnings: list[str] = []
 
-        failure = self._validate_inputs(settings_snapshot, job_id)
+        try:
+            origins, manifest, saved_profiles = freeze_inputs(
+                settings_snapshot, job_dir, self.deps.resolve_from_root, selected_session_ids or [],
+                self.deps.db_history_snapshot, self.deps.db_generation_read,
+                lambda: self._saved_profiles(settings_snapshot, warnings),
+            )
+        except FileNotFoundError as exc:
+            message = "A selected input disappeared. Recheck sources." if exc.filename else str(exc)
+            return self._failure(message, 400, error_kind="missing_input_file", job_id=job_id)
+        except OSError:
+            return self._failure("Could not copy run inputs. Check file access and storage.", 400, job_id=job_id)
+
+        failure = self._validate_inputs(settings_snapshot, job_id, origins)
         if failure:
             return failure
 
         try:
-            self._use_database_instructors(settings_snapshot, job_dir, warnings)
+            self._prepare_pool(settings_snapshot, job_dir, warnings, saved_profiles)
         except OSError:
             return self._failure("Check that the selected instructor pool is readable", 400, job_id=job_id)
         except ValueError as exc:
@@ -150,7 +166,9 @@ class GenerationService:
                 assignments = existing_assignments(rows)
                 if assignments or {"swimmer_1_id", "swimmer_2_id"} & set(frame):
                     validate_membership(frame)
-                fingerprint = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+                record_effective(job_dir, settings_snapshot, manifest)
+                fingerprint = review_fingerprint(manifest)
+                manifest["assignment_fingerprint"] = fingerprint
                 choice = settings_snapshot.get('assignment_choice')
                 previous = settings_snapshot.get('assignment_fingerprint')
                 if previous and previous != fingerprint:
@@ -180,7 +198,6 @@ class GenerationService:
         failure = self._prepare_historical_pairings(
             settings_snapshot,
             job_dir,
-            selected_session_ids,
             warnings,
             job_id,
         )
@@ -203,6 +220,8 @@ class GenerationService:
         request = json.loads(self.deps.build_request_json(settings_snapshot, job_id))
         request.setdefault("config", {})["require_fixed_roster"] = True
         request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
+
+        finish_manifest(job_dir, settings_snapshot, manifest, request)
 
         solver_path = self.deps.solvers_dir / "python_cpsat" / "solver_wrapper.py"
         if not solver_path.exists():
@@ -268,22 +287,10 @@ class GenerationService:
         )
         return GenerationResult(expose_result_files(result_payload, job_dir), job_id=job_id)
 
-    def _use_database_instructors(
-        self,
-        settings_snapshot: dict,
-        job_dir: Path,
-        warnings: list[str],
-    ) -> None:
-        use_database = settings_snapshot.get("use_db_instructors")
+    def _saved_profiles(self, settings_snapshot, warnings):
         classes = selected_path(settings_snapshot, "classes")
-        if classes:
-            roster = self.deps.resolve_from_root(classes)
-            if not roster.is_file() or (not use_database and not self._is_fixed_roster(settings_snapshot)):
-                return
-            source = self.deps.resolve_from_root(selected_path(settings_snapshot, "instructors"))
-
         saved_profiles = None
-        if use_database:
+        if settings_snapshot.get("use_db_instructors"):
             try:
                 count = self.deps.db_count_instructors()
                 if classes:
@@ -296,11 +303,17 @@ class GenerationService:
                     extra={"event": "instructor_database_failed", "exception_type": diagnostic_exception_type(exc)},
                 )
                 if classes:
-                    raise ValueError("Could not load saved profiles for the selected pool. Check the database.") from exc
+                    raise InputValidationError("Could not load saved profiles for the selected pool. Check the database.") from exc
                 warnings.append(f"Could not read instructors from the database ({exc})")
-        if not classes:
-            return
+        return saved_profiles
 
+    def _prepare_pool(self, settings_snapshot, job_dir, warnings, saved_profiles):
+        use_database = settings_snapshot.get("use_db_instructors")
+        if not selected_path(settings_snapshot, "classes"):
+            return
+        if not use_database and not self._is_fixed_roster(settings_snapshot):
+            return
+        source = self.deps.resolve_from_root(selected_path(settings_snapshot, "instructors"))
         destination = job_dir / ("instructors_db.csv" if use_database else "instructors_selected.csv")
         prepare_instructor_pool(source, destination, warnings, saved_profiles)
         settings_snapshot["last_selected_files"]["instructors"] = str(destination)
@@ -313,7 +326,7 @@ class GenerationService:
         headers = next(csv.reader(io.StringIO(text)), [])
         return 'swimmer_1_id' in headers or 'swimmer_2_id' in headers
 
-    def _validate_inputs(self, settings_snapshot: dict, job_id: str) -> GenerationResult | None:
+    def _validate_inputs(self, settings_snapshot: dict, job_id: str, origins: dict) -> GenerationResult | None:
         resolve = self.deps.resolve_from_root
         paths = selected_sources(settings_snapshot, resolve)
         for key, path in paths.items():
@@ -328,12 +341,12 @@ class GenerationService:
                 fixed = self._is_fixed_roster(settings_snapshot)
             except (OSError, ValueError, csv.Error):
                 return self._failure("Check the selected classes file's format and encoding.", 400, job_id=job_id)
-            if fixed or synthetic_source(paths["classes"]) or settings_snapshot.get("use_db_instructors"):
-                validate_sources(paths, settings_snapshot, resolve)
+            if fixed or synthetic_source(origins["classes"]) or settings_snapshot.get("use_db_instructors"):
+                validate_sources(origins, settings_snapshot, resolve)
             else:
                 # An unlinked export must still fail the worker's required
                 # membership check. Do not pass demo data even for validation.
-                for key, path in paths.items():
+                for key, path in origins.items():
                     if synthetic_source(path):
                         settings_snapshot["last_selected_files"][key] = ""
         else:
@@ -347,7 +360,7 @@ class GenerationService:
                 continue
             if self.deps.input_file_problem(path) == "empty":
                 return self._failure(
-                    f"The selected {key} file has no data rows: {path.name}",
+                    f"The selected {key} file has no data rows: {origins[key].name}",
                     400, error_kind="empty_input_file", job_id=job_id,
                 )
         return None
@@ -441,7 +454,6 @@ class GenerationService:
         self,
         settings_snapshot: dict,
         job_dir: Path,
-        selected_session_ids: list[int] | None,
         warnings: list[str],
         job_id: str,
     ) -> GenerationResult | None:

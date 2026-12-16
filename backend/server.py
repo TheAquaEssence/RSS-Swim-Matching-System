@@ -76,6 +76,7 @@ _IMPORT_AND_GENERATION_ROUTES = {
     "/api/generate",
     "/api/jackrabbit/import",
     "/api/import_jackrabbit_pairings",
+    "/api/history/import",
     "/api/instructors/import",
     "/api/instructors/import/preview",
     "/api/instructors/import/apply",
@@ -934,6 +935,8 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             db_count_instructors=services.repository.count_instructors,
             db_export_instructors_csv=services.repository.export_instructors_solver_csv,
             db_load_historical_csv=services.repository.load_historical_pairings_csv,
+            db_history_snapshot=services.repository.history_snapshot,
+            db_generation_read=services.repository.generation_read,
             db_save_session=services.repository.save_session_pairings,
             set_last_job_dir=lambda path: setattr(services.state, "last_job_dir", path),
         )
@@ -1790,7 +1793,10 @@ def create_application_services(
 ) -> ApplicationServices:
     """Create the explicit services and isolated mutable state for one app."""
 
+    repository = SqliteRepository(paths.database_path)
     current_settings = initial_settings if initial_settings is not None else load_settings(paths.settings_path)
+    if initial_settings is None:
+        repository.recover_bundle(current_settings, lambda value: save_settings(value, paths.settings_path))
     validate_and_fixup(current_settings)
     if persist_settings:
         save_settings(current_settings, paths.settings_path)
@@ -1800,7 +1806,7 @@ def create_application_services(
         paths=paths,
         state=ApplicationState(settings=current_settings, last_job_dir=recover_result(paths.jobs_dir)),
         logger=get_logger(),
-        repository=SqliteRepository(paths.database_path),
+        repository=repository,
         launch_auth=LaunchTokenAuth.configured(configured_token),
     )
 

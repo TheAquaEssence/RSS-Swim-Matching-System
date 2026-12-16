@@ -25,6 +25,19 @@ any missing baseline tables and indexes, and adds the optional operator
 attribution columns without deleting existing instructors, sessions, or
 pairings.
 
+## Counted history and bundle recovery
+
+Version 4 adds a positive `pairings.num_sessions` count. Existing rows retain
+their IDs, labels and origins, with one observation per legacy record. The
+migration cannot reconstruct counts that an earlier import discarded. An
+explicit import preserves supplied counts and rejects conflicting counts
+without overwriting the stored record. The session list distinguishes stored
+solver proposals from imported history.
+
+Version 5 adds a single pending bundle recovery record. It contains the
+target classes path and previous settings during a bundle transaction.
+See [persistence and crash safety](persistence-safety.md).
+
 ## Upgrade and failure behavior
 
 The desktop host should treat database initialization failure as a startup

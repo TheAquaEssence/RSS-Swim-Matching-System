@@ -1,12 +1,15 @@
 
 """Session and historical-pairing routes with explicit dependencies."""
 import json
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
+
+from backend.history_reduction import HistoryConflict
 
 if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
@@ -104,6 +107,31 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
         if not deps.repository.delete_session(session_id):
             return JSONResponse({"ok": False, "error": "Session not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
+
+    @router.post("/api/history/import")
+    async def import_counted_history(request: Request):
+        """Store an explicitly chosen history CSV without selecting it for a run."""
+        try:
+            async with request.form() as form:
+                upload = form.get("file")
+                if not hasattr(upload, "read"):
+                    raise ValueError("Choose a history CSV.")
+                raw = await upload.read(16 * 1024 * 1024 + 1)
+                if len(raw) > 16 * 1024 * 1024:
+                    raise ValueError("Choose a history CSV no larger than 16 MiB.")
+                result = deps.repository.import_history_csv(
+                    raw.decode("utf-8-sig"), imported_by=deps._operator_name(form.get("operator"))
+                )
+            return JSONResponse({"ok": True, **result}, headers=deps.NO_CACHE)
+        except HistoryConflict as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409, headers=deps.NO_CACHE)
+        except UnicodeError:
+            message = "Save the history CSV with UTF-8 encoding."
+        except ValueError as exc:
+            message = str(exc)
+        except (OSError, sqlite3.Error):
+            message = "Cannot store history. Check the database and try again."
+        return JSONResponse({"ok": False, "error": message}, status_code=400, headers=deps.NO_CACHE)
 
     @router.post("/api/import_jackrabbit_pairings")
     async def api_import_jackrabbit_pairings(request: Request):
