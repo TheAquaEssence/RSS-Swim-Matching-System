@@ -32,8 +32,9 @@ data/app_samples/
 # Generated/synthetic CSVs (randomly generated, not committed).
 data/generated/
 data/scaling/
-# Versioned Jackrabbit desktop imports may contain swimmer/staff PII.
+# Jackrabbit imports and full swimmer copies saved by the current-run editor.
 data/imports/
+data/run_edits/
 # Legacy pre-ranking reference data and coordinator workbooks — kept locally
 # only; combined.xlsx and partner exports may contain real names.
 # See docs/reference-data-provenance.md.
