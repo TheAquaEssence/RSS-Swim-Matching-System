@@ -5,6 +5,7 @@
 // Historical pairings — session selector (DB-first; collapsible by year)
 function initSessionSelector() {
     const toggleBtn  = document.getElementById("historicalSessionsToggle");
+    if (!toggleBtn || toggleBtn.closest('.hidden')) return;
     const panel      = document.getElementById("historicalSessionsPanel");
     const list       = document.getElementById("historicalSessionsList");
     const metaEl     = document.getElementById("historicalDbMeta");

@@ -41,7 +41,7 @@ test("registers one narrow open-file handler and removes it cleanly", () => {
 test("rejects every purpose outside the explicit whitelist before opening a dialog", async () => {
   const harness = createHarness({ canceled: true, filePaths: [] });
   const handler = harness.handlers.get(DIALOG_CHANNELS.OPEN_INPUT_FILE);
-  for (const value of [undefined, null, "", "historical_pairings", "../classes", {}, ["classes"]]) {
+  for (const value of [undefined, null, "", "unknown_table", "../classes", {}, ["classes"]]) {
     await assert.rejects(handler({}, value), /Unsupported input-file purpose/);
   }
   assert.equal(harness.calls.length, 0);
