@@ -35,6 +35,9 @@ _CONFIGURED_LOGGERS: dict[str, logging.Logger] = {}
 _ORIGINAL_SYS_EXCEPTHOOK = sys.excepthook
 _ORIGINAL_THREADING_EXCEPTHOOK = threading.excepthook
 _EXCEPTION_HOOK_OWNER: str | None = None
+_GENERATION_WORKERS = {"solver.python_cpsat", "core.profiles.generate_profiles"}
+_DIAGNOSTIC_EXCEPTIONS = (UnicodeError, ValueError, OSError, RuntimeError, TypeError, KeyError)
+_DIAGNOSTIC_EXCEPTION_NAMES = {category.__name__ for category in _DIAGNOSTIC_EXCEPTIONS}
 
 _COMMON_OPTIONAL_FIELDS = (
     "request_id",
@@ -44,6 +47,8 @@ _COMMON_OPTIONAL_FIELDS = (
     "method",
     "status_code",
     "duration_ms",
+    "input_kind",
+    "warning_count",
     "exception_type",
     "exception",
     "stacktrace",
@@ -64,6 +69,14 @@ def default_log_root() -> Path:
 
 def generate_request_id() -> str:
     return secrets.token_hex(16)
+
+
+def diagnostic_exception_type(exc: BaseException) -> str:
+    """Classify input failures without copying messages or arbitrary class names."""
+    for category in _DIAGNOSTIC_EXCEPTIONS:
+        if isinstance(exc, category):
+            return category.__name__
+    return "Exception"
 
 
 def tail_for_log(text: str | None, max_length: int = 1000) -> str | None:
@@ -106,6 +119,15 @@ class _ContextFilter(logging.Filter):
         self.component = component
 
     def filter(self, record: logging.LogRecord) -> bool:
+        # Worker exception hooks and the fallback profile generator can
+        # supply full tracebacks even when the parent discards both streams.
+        if self.component in _GENERATION_WORKERS:
+            if record.exc_info:
+                record.exception_type = diagnostic_exception_type(record.exc_info[1])
+            elif hasattr(record, "exception_type") and record.exception_type not in _DIAGNOSTIC_EXCEPTION_NAMES:
+                record.exception_type = "Exception"
+            record.exc_info = record.exc_text = None
+            record.exception = record.stacktrace = None
         context = _LOG_CONTEXT.get()
         record.component = getattr(record, "component", self.component)
         record.pid = getattr(record, "pid", os.getpid())
@@ -157,7 +179,23 @@ class ConsoleEventFormatter(logging.Formatter):
         return " ".join(parts)
 
 
-class DailyJsonlRotatingFileHandler(logging.Handler):
+class _DiagnosticHandler(logging.Handler):
+    def handleError(self, record: logging.LogRecord) -> None:
+        # The default fallback prints the active exception chain, including
+        # private input from an exception we deliberately logged by category.
+        if getattr(record, "exception_type", None) and not getattr(record, "exception", None):
+            return
+        super().handleError(record)
+
+
+class _ConsoleHandler(logging.StreamHandler, _DiagnosticHandler):
+    def emit(self, record: logging.LogRecord) -> None:
+        if getattr(self.stream, "closed", False):
+            self.stream = sys.stderr
+        super().emit(record)
+
+
+class DailyJsonlRotatingFileHandler(_DiagnosticHandler):
     def __init__(
         self,
         component: str,
@@ -291,7 +329,7 @@ def configure_component_logger(
         logger.addHandler(file_handler)
 
         if console:
-            console_handler = logging.StreamHandler()
+            console_handler = _ConsoleHandler()
             console_handler.setLevel(desired_level)
             console_handler.setFormatter(ConsoleEventFormatter())
             console_handler.addFilter(context_filter)

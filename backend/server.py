@@ -16,7 +16,6 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -63,16 +62,25 @@ from backend.services.storage import StorageService, read_csv_file, write_csv_fi
 from backend.application import ApplicationServices, ApplicationState, BackendPaths
 from core.aqua_logging import (
     configure_component_logger,
+    diagnostic_exception_type,
     generate_request_id,
     install_uncaught_exception_logging,
-    tail_for_log,
-    with_log_context,
 )
 from core.retention import RetentionPolicy, cleanup_expired_jobs
 from core.app_paths import build_app_data_paths
 from core.resource_paths import resolve_resource_root
 
 COMPONENT = "backend.server"
+_IMPORT_AND_GENERATION_ROUTES = {
+    "/api/generate",
+    "/api/jackrabbit/import",
+    "/api/import_jackrabbit_pairings",
+    "/api/instructors/import",
+    "/api/instructors/import/preview",
+    "/api/instructors/import/apply",
+    "/api/instructors/import/last",
+    "/api/instructors/import/undo",
+}
 _logger_lock = threading.Lock()
 _logger = None
 
@@ -1883,15 +1891,24 @@ def create_app(services: ApplicationServices | None = None) -> FastAPI:
         try:
             response = await call_next(request)
         except Exception as exc:
+            sensitive = path in _IMPORT_AND_GENERATION_ROUTES
+            details = (
+                {"exception_type": diagnostic_exception_type(exc)}
+                if sensitive else {"exception": str(exc)}
+            )
             services.logger.error(
                 "Request failed",
                 extra={
                     "event": "request_failed",
                     "request_id": request_id,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-                    "exception": str(exc),
+                    **details,
                 },
             )
+            if sensitive:
+                # Preserve the default 500 response without forwarding a
+                # potentially sensitive traceback to the ASGI server's logs.
+                return Response("Internal Server Error", status_code=500, media_type="text/plain")
             raise
         completed_extra = {
             "event": "request_completed",
