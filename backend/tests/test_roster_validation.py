@@ -100,7 +100,8 @@ def test_blank_level_retains_partial_pair_and_matches_other_booking(tmp_path):
     assert response.status_code == 200
     body = response.json()
     assert [(m["class_id"], m["swimmer_id"]) for m in body["matches"]] == [("002", "013")]
-    assert body["unassigned_groups"][0]["missing_information"] == {"012": ["skill_level"]}
+    group = _explained_group(response, "001", ["011", "012"], "missing_required_information")
+    assert group["missing_information"] == {"012": ["skill_level"]}
     path = next(Path(tmp_path).glob("jobs/*/classes_filled.csv"))
     with path.open(encoding="utf-8", newline="") as handle:
         rows = {r["class_id"]: r for r in csv.DictReader(handle)}
@@ -115,8 +116,10 @@ def _explained_group(response, class_id, ids, code):
     assert group["class_id"] == class_id and group["ids"] == ids
     assert group.get("reason_code") == code
     assert group["reason"]
-    assert [row["swimmer_id"] for row in result["unassigned"]] == ids
-    for row in result["unassigned"]:
+    booked_rows = [row for row in result["unassigned"] if row.get("class_id") == class_id]
+    assert [row["swimmer_id"] for row in booked_rows] == ids
+    assert all(row.get("class_id") == class_id or row["swimmer_id"] == "013" for row in result["unassigned"])
+    for row in booked_rows:
         for key in ("class_id", "reason_code", "reason", "reason_details"):
             assert row[key] == group[key]
     return group
@@ -194,6 +197,20 @@ def test_unexpected_worker_error_is_private(tmp_path, monkeypatch):
     assert response.status_code == 500
     assert response.json()["error_kind"] == "solver_failed"
     assert "private-marker" not in response.text
+
+
+def test_fixed_solver_without_feasible_result_reports_failure(tmp_path, monkeypatch):
+    from solvers.python_cpsat import solver_wrapper
+    from solvers.python_cpsat.engine.fixed_class_workflow import cp_model
+
+    monkeypatch.setattr(cp_model.CpSolver, "Solve", lambda *_: cp_model.UNKNOWN)
+    monkeypatch.setattr(solver_wrapper, "install_uncaught_exception_logging", lambda *_: None)
+    monkeypatch.setattr(server, "run_solver", lambda _, request, result:
+                        solver_wrapper.main([str(request), str(result)]))
+    response = generate(tmp_path)
+    assert response.status_code == 500
+    assert response.json()["error_kind"] == "solver_failed"
+    assert not list(tmp_path.glob("jobs/*/classes_filled.csv"))
 
 
 def test_combined_result_rejects_swapped_bookings(tmp_path, monkeypatch):

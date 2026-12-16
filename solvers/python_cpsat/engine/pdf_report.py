@@ -398,6 +398,7 @@ def generate_pdf_report(
             unassigned_rows,
             colWidths=[1.7 * inch, 0.7 * inch, 0.55 * inch, 0.9 * inch, 2.4 * inch, 1.8 * inch],
             repeatRows=1,
+            splitInRow=1,
         )
         unassigned_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#c0392b')),

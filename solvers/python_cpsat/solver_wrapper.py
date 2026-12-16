@@ -91,6 +91,7 @@ from solvers.python_cpsat.engine.fixed_class_workflow import (
     compatibility_pass_fixed_rosters,
     continuity_pass_fixed_rosters,
 )
+from solvers.python_cpsat.engine.unassigned_reasons import diagnose_fixed_booking
 try:
     from solvers.python_cpsat.engine.pdf_report import generate_pdf_report
 except ImportError:
@@ -350,6 +351,7 @@ def main(argv=None):
             unassigned_diagnostics.update(partial.diagnostics)
             if use_fixed_class_rosters:
                 assigned_classes = {match["class_id"] for match in all_matches}
+                assignments_by_instructor = {match["instructor_id"]: match for match in all_matches}
                 for key, cls in loader.classes.items():
                     if cls.class_id in assigned_classes:
                         continue
@@ -363,17 +365,12 @@ def main(argv=None):
                         continue
                     ids = [sid for sid in (cls.swimmer_1_id, cls.swimmer_2_id) if sid is not None]
                     diagnostic = {
-                        "class_id": cls.class_id,
-                        "flag_codes": [],
-                        "reason": "No available instructor met all qualifications and requests for this booking.",
+                        "class_id": str(cls.class_id),
+                        **diagnose_fixed_booking(
+                            cls, [loader.swimmers[sid] for sid in ids], instructors, assignments_by_instructor,
+                            scorer=scorer, loader=loader, config=config,
+                        ),
                     }
-                    if partial.excluded_instructors:
-                        diagnostic.update(
-                            flag_codes=["missing_required_information"],
-                            reason="No eligible assignment. Some supplied instructors have incomplete profiles.",
-                            missing_information={item["instructor_id"]: item["missing_fields"]
-                                                 for item in partial.excluded_instructors},
-                        )
                     partial.groups[cls.class_id] = {"ids": ids, **diagnostic}
                     for sid in ids:
                         unassigned_diagnostics[sid] = diagnostic.copy()

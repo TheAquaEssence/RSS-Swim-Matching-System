@@ -180,6 +180,18 @@ def test_result_profile_controls_are_keyboard_native_buttons():
         assert reset in overlays_css
 
 
+def test_unassigned_review_renders_the_shared_reason_for_each_swimmer():
+    source = (FRONTEND_DIR / "generate_flow.js").read_text(encoding="utf-8")
+    render = _extract_function(source, "renderResults", "applyResultsFilters")
+    unassigned = render.split("const unassigned = result.unassigned ?? [];", 1)[1]
+
+    assert "unassigned.forEach((u, index) => {" in unassigned
+    assert "row.dataset.reasonCode = u.reason_code" in unassigned
+    assert 'data-id="${esc(u.swimmer_id ?? "")}"' in unassigned
+    assert '<td class="reason-cell">${esc(u.reason ?? "")}</td>' in unassigned
+    assert re.search(r"has_result[\s\S]+?renderResults\(", APP_JS.read_text(encoding="utf-8"))
+
+
 def test_stage_four_session_selector_exposes_expansion_state():
     html = INDEX_HTML.read_text(encoding="utf-8")
     source = (FRONTEND_DIR / "session_selector.js").read_text(encoding="utf-8")

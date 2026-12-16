@@ -5,6 +5,10 @@ All notable user-visible changes are recorded here. Versioning follows
 
 ## Unreleased
 
+- Explain unassigned fixed bookings in review and exports, with reasons for
+  missing information, qualifications, blocking requests, capacity and competing
+  assignments.
+
 ## 0.2.0 — 2026-08-14
 
 ### Added

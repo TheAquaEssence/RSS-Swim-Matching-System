@@ -12,6 +12,9 @@ from backend import db
 from backend.jackrabbit_bundle import FILE_HEADERS, STUDENTS_FILE
 
 
+UNASSIGNED_CASES = ("qualification_failure", "request_exclusion", "competing_assignment")
+
+
 def _write(path, rows):
     with path.open("x", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=rows[0], lineterminator="\n")
@@ -136,8 +139,10 @@ def _raw_variants(root, swimmers, bookings):
     )
 
 
-def generate(root: Path, seed: int = 11) -> None:
+def generate(root: Path, seed: int = 11, *, unassigned_case: str | None = None) -> None:
     """Create only new files. Never import or refresh an existing data directory."""
+    if unassigned_case is not None and unassigned_case not in UNASSIGNED_CASES:
+        raise ValueError(f"Unknown unassigned case: {unassigned_case}")
     root.mkdir(mode=0o700)
     swimmers = [
         _swimmer("0101", "001", 2.5, 1),
@@ -180,6 +185,14 @@ def generate(root: Path, seed: int = 11) -> None:
         _coach("0203"),
         _coach("0204", babies=1),
     ]
+    # Booking 008 is short of capacity in the baseline. Vary one input to
+    # exercise each other cause while retaining all eight fixed bookings.
+    if unassigned_case == "qualification_failure":
+        next(coach for coach in pool if coach["instructor_id"] == "0202")["can_teach_adults"] = 0
+    elif unassigned_case == "request_exclusion":
+        next(swimmer for swimmer in swimmers if swimmer["swimmer_id"] == "0112")["notes"] = "never Coach I0202"
+    elif unassigned_case == "competing_assignment":
+        pool.append(_coach("0205"))
     random.Random(seed).shuffle(pool)
     history = [
         dict(swimmer_id=sid, instructor_id=iid, session="Synthetic 1", num_sessions=count)
@@ -207,7 +220,8 @@ def generate(root: Path, seed: int = 11) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=11)
+    parser.add_argument("--unassigned-case", choices=UNASSIGNED_CASES)
     args = parser.parse_args()
     directory = Path(tempfile.mkdtemp(prefix="aqua-acceptance-")) / "synthetic"
-    generate(directory, args.seed)
+    generate(directory, args.seed, unassigned_case=args.unassigned_case)
     print(directory)

@@ -394,6 +394,7 @@ function renderResults(result) {
         row.classList.add("review-clickable");
         row.dataset.reviewKind = "unassigned";
         row.dataset.reviewIndex = String(index);
+        if (u.reason_code) row.dataset.reasonCode = u.reason_code;
         row.tabIndex = 0;
         row.setAttribute("role", "button");
         row.setAttribute("aria-label", `Open review details for ${u.swimmer_name ?? "unassigned swimmer"}`);
@@ -407,11 +408,11 @@ function renderResults(result) {
           row.classList.add(`review-row-${severity}`);
         }
         row.innerHTML =
-          `<td class="name-cell swimmer-cell"><button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${u.swimmer_id}">${esc(u.swimmer_name ?? u.swimmer_id ?? "?")}</button></td>` +
+          `<td class="name-cell swimmer-cell"><button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${esc(u.swimmer_id ?? "")}">${esc(u.swimmer_name ?? u.swimmer_id ?? "?")}</button></td>` +
           `<td>${u.skill_level ?? "?"}</td>` +
           `<td>${window.AquaProfileDrawer.formatAge(u.age)}</td>` +
           `<td>${u.has_special_needs == null ? "Unknown" : u.has_special_needs ? "Yes" : "No"}</td>` +
-          `<td>${esc(u.reason ?? "")}</td>` +
+          `<td class="reason-cell">${esc(u.reason ?? "")}</td>` +
           `<td class="review-text-cell">${window.AquaProfileDrawer.renderReviewText(u)}</td>` +
           `<td>${esc(bestMatch)}</td>`;
         unassignedBody.appendChild(row);

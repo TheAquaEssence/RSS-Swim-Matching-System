@@ -639,9 +639,10 @@ For individual assignments:
 
 For unfilled class slots:
 
-- instructor ID remains present
-- assignment columns are blank
-- review severity is `none`
+- Fixed bookings retain their original swimmer IDs and have a blank instructor ID.
+- `match_reason` contains the booking explanation and `match_reason_code` contains
+  the corresponding stable code.
+- Review severity follows the booking's flags.
 
 Rows are sorted by match confidence ascending, with empty confidence rows treated as high priority after assigned low-confidence rows.
 
@@ -679,15 +680,25 @@ For unassigned swimmers, it includes:
 
 ## 22. Unassigned Reason Rules
 
-Unassigned reasons are inferred after matching.
+For fixed rosters, each entry in `unassigned_groups` includes `class_id`, its
+ordered member `ids`, and the shared `reason_code`, `reason` and
+`reason_details`. The same reason fields appear on each member's `unassigned`
+entry. The details use string IDs and omit request and needs text.
 
-Possible reason categories include:
+| Code | What the run established |
+| --- | --- |
+| `missing_required_information` | Required booking information or a usable pool is missing. The `missing_information` map identifies the missing fields. |
+| `qualification_failure` | No usable instructor meets the whole booking's qualifications. `requirements` lists gaps by qualification and swimmer. |
+| `request_exclusion` | Blocking requests rule out every qualified instructor. `blocking_swimmer_ids` identifies swimmers whose requests block qualified instructors. |
+| `capacity_shortage` | At least one instructor is eligible and the entire usable pool is occupied. |
+| `competing_assignment` | Some of the usable pool is idle and every eligible instructor has another booking. `competing_assignments` lists the class IDs and the existing match types (`pre-assigned`, `continuity`, or `compatibility`). |
+| `below_min_auto_assign_score` | The run's configured score floor prevents each idle eligible instructor from being auto-assigned. |
+| `unassigned_with_eligible_instructor` | At least one idle instructor meets the booking requirements and score floor. The result provides no proven blocker. |
 
-- no adapted-capable instructor available
-- no baby-capable instructor available
-- no adult-capable instructor available
-- hard constraints eliminate all instructors
-- no instructor capacity remaining
+Diagnosis uses the selected usable pool and completed assignments. It checks
+qualifications before exclusions and occupancy. It preserves specific
+missing-field reasons from validation. Recovery can still display older results
+with only a reason string. A successful proposal may contain zero assignments.
 
 ## 23. Operational Guidelines
 
