@@ -1,15 +1,32 @@
 
 """Session and historical-pairing routes with explicit dependencies."""
-import json
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend.history_reduction import HistoryConflict
+from backend.request_validation import NonBlank, read_body
+
 if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
+
+
+class HistoricalPairings(TypedDict):
+    session: NonBlank
+
+
+class RenameSession(TypedDict):
+    label: NonBlank
+
+
+class PairingsImport(TypedDict):
+    csv: NonBlank
+    label: NotRequired[str]
+    operator: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -33,10 +50,8 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
 
     @router.post("/api/generate_historical_pairings")
     async def api_generate_historical_pairings(request: Request):
-        body = await request.json()
-        session_name = body.get("session", "").strip()
-        if not session_name:
-            return JSONResponse({"error": "session field is required"}, status_code=400, headers=deps.NO_CACHE)
+        body = await read_body(request, HistoricalPairings)
+        session_name = body["session"].strip()
 
         if deps._last_job_dir is None:
             return JSONResponse(
@@ -83,13 +98,8 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
     @router.patch("/api/sessions/{session_id}")
     async def api_rename_session(session_id: int, request: Request):
         """Rename a session. Body: {"label": "New name"}."""
-        try:
-            body = await request.json()
-        except Exception:
-            return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400, headers=deps.NO_CACHE)
-        label = str(body.get("label", "")).strip() if isinstance(body, dict) else ""
-        if not label:
-            return JSONResponse({"ok": False, "error": "Missing label"}, status_code=400, headers=deps.NO_CACHE)
+        body = await read_body(request, RenameSession)
+        label = body["label"].strip()
         try:
             updated = deps.repository.rename_session(session_id, label)
         except ValueError as e:
@@ -105,6 +115,31 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
             return JSONResponse({"ok": False, "error": "Session not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
+    @router.post("/api/history/import")
+    async def import_counted_history(request: Request):
+        """Store an explicitly chosen history CSV without selecting it for a run."""
+        try:
+            async with request.form() as form:
+                upload = form.get("file")
+                if not hasattr(upload, "read"):
+                    raise ValueError("Choose a history CSV.")
+                raw = await upload.read(16 * 1024 * 1024 + 1)
+                if len(raw) > 16 * 1024 * 1024:
+                    raise ValueError("Choose a history CSV no larger than 16 MiB.")
+                result = deps.repository.import_history_csv(
+                    raw.decode("utf-8-sig"), imported_by=deps._operator_name(form.get("operator"))
+                )
+            return JSONResponse({"ok": True, **result}, headers=deps.NO_CACHE)
+        except HistoryConflict as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409, headers=deps.NO_CACHE)
+        except UnicodeError:
+            message = "Save the history CSV with UTF-8 encoding."
+        except ValueError as exc:
+            message = str(exc)
+        except (OSError, sqlite3.Error):
+            message = "Cannot store history. Check the database and try again."
+        return JSONResponse({"ok": False, "error": message}, status_code=400, headers=deps.NO_CACHE)
+
     @router.post("/api/import_jackrabbit_pairings")
     async def api_import_jackrabbit_pairings(request: Request):
         """Accept a historical_pairings CSV (or Jackrabbit export) and persist to DB."""
@@ -116,17 +151,11 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
             if uploaded is None:
                 return JSONResponse({"ok": False, "error": "No file field in form"}, status_code=400, headers=deps.NO_CACHE)
             csv_text = (await uploaded.read()).decode("utf-8", errors="replace")
-            label = str(form.get("label", "jackrabbit_import")).strip() or "jackrabbit_import"
             operator = deps._operator_name(form.get("operator"))
         else:
-            body = await request.body()
-            try:
-                data = json.loads(body)
-                csv_text = data.get("csv", "")
-                label = str(data.get("label", "jackrabbit_import")).strip() or "jackrabbit_import"
-                operator = deps._operator_name(data.get("operator"))
-            except Exception:
-                return JSONResponse({"ok": False, "error": "Expected multipart/form-data or JSON with 'csv' field"}, status_code=400, headers=deps.NO_CACHE)
+            data = await read_body(request, PairingsImport)
+            csv_text = data["csv"]
+            operator = deps._operator_name(data.get("operator"))
 
         if not csv_text.strip():
             return JSONResponse({"ok": False, "error": "Empty CSV"}, status_code=400, headers=deps.NO_CACHE)

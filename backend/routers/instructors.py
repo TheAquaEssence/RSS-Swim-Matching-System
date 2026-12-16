@@ -1,19 +1,64 @@
 
 """Instructor routes with explicit database, settings, and import dependencies."""
-import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Annotated, Any, Callable, NotRequired, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import Field
 
+from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.pool_readiness import pool_readiness
 from backend.services.resource_provisioner import DEFAULT_RESOURCE_FILES
 
 if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
+
+
+# The panel sends integer checkboxes and can explicitly clear qualifications.
+Checkbox = bool | Annotated[int, Field(ge=0, le=1)]
+
+
+class EditableFields(TypedDict, total=False):
+    first_name: str
+    last_name: str
+    primary_color_id: RecordId | None
+    secondary_color_id: RecordId | None
+    primary_style_id: RecordId | None
+    secondary_style_id: RecordId | None
+    is_team_captain: Checkbox
+    can_teach_babies: Checkbox | None
+    can_teach_adults: Checkbox | None
+    can_teach_adapted: Checkbox | None
+
+
+class InstructorEdit(EditableFields, total=False):
+    operator: str
+    updated_by: str
+
+
+class CsvPreview(TypedDict):
+    csv: NonBlank
+
+
+class AcceptedInstructor(TypedDict):
+    instructor_id: NonBlank
+    fields: NotRequired[Annotated[list[NonBlank], Field(min_length=1)]]
+
+
+class ApplyImport(CsvPreview):
+    accepted_ids: Annotated[list[NonBlank | AcceptedInstructor], Field(min_length=1)]
+    operator: NotRequired[str]
+
+
+class UndoImport(TypedDict, total=False):
+    history_id: RecordId
+
+
+class ImportPath(TypedDict):
+    path: NonBlank
 
 
 @dataclass(frozen=True)
@@ -28,7 +73,6 @@ class InstructorsDependencies:
     _sanitize_instructor_default_profile: Callable[[dict | None], dict]
     import_instructors: Callable[..., tuple[str, list[str]]]
     repository: "SqliteRepository"
-    _require_json: Callable[[Request], None]
     _operator_name: Callable[[Any], str | None]
     resolve_from_root: Callable[[str], Path]
 
@@ -84,12 +128,8 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                 except Exception:
                     raise ValueError("Could not read the Excel workbook — is it a valid .xlsx file?")
             return raw.decode("utf-8-sig", errors="replace")
-        body = await request.body()
-        try:
-            data = json.loads(body)
-        except Exception:
-            raise ValueError("Expected multipart/form-data or JSON with 'csv' field")
-        return str(data.get("csv", ""))
+        data = await read_body(request, CsvPreview)
+        return data["csv"]
 
     def _convert_partner_instructors_if_needed(csv_text: str) -> tuple[str, list[str]]:
         """Auto-convert a partner ActiveStaff export to the internal format."""
@@ -179,13 +219,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
           is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted
         profile_source and used_default_profile are recalculated automatically.
         """
-        deps._require_json(request)
-        try:
-            fields = await request.json()
-        except Exception:
-            return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400, headers=deps.NO_CACHE)
-        if not isinstance(fields, dict):
-            return JSONResponse({"ok": False, "error": "Body must be a JSON object"}, status_code=400, headers=deps.NO_CACHE)
+        fields = await read_body(request, InstructorEdit)
 
         # 'operator' is attribution metadata, not an editable field
         operator = deps._operator_name(fields.pop("operator", None))
@@ -237,18 +271,13 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         {"instructor_id": "...", "fields": ["last_name", ...]} (take only those
         fields, keeping the rest of the DB row). Everything else is untouched.
         """
-        deps._require_json(request)
-        try:
-            body = await request.json()
-        except Exception:
-            return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400, headers=deps.NO_CACHE)
-
-        csv_text = str((body or {}).get("csv", ""))
-        accepted_ids = (body or {}).get("accepted_ids")
-        if not csv_text.strip():
-            return JSONResponse({"ok": False, "error": "'csv' is required"}, status_code=400, headers=deps.NO_CACHE)
-        if not isinstance(accepted_ids, list) or not accepted_ids:
-            return JSONResponse({"ok": False, "error": "'accepted_ids' must be a non-empty list"}, status_code=400, headers=deps.NO_CACHE)
+        body = await read_body(request, ApplyImport)
+        csv_text = body["csv"]
+        accepted_ids = body["accepted_ids"]
+        editable = EditableFields.__optional_keys__
+        for entry in accepted_ids:
+            if isinstance(entry, dict) and set(entry.get("fields", [])) - editable:
+                raise InvalidRequest("Use only editable instructor fields in 'accepted_ids'")
 
         try:
             refs = _instructor_reference_maps()
@@ -257,7 +286,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                 accepted_ids,
                 color_lookup=refs["color_lookup"],
                 style_lookup=refs["style_lookup"],
-                imported_by=deps._operator_name((body or {}).get("operator")),
+                imported_by=deps._operator_name(body.get("operator")),
             )
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=deps.NO_CACHE)
@@ -278,19 +307,15 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         Accepts JSON {} or {"history_id": n}. Created rows are deleted, changed
         rows restored to their pre-import state. One-shot — consumes the history entry.
         """
-        deps._require_json(request)
-        try:
-            body = await request.json()
-        except Exception:
-            body = {}
-        history_id = (body or {}).get("history_id")
+        body = await read_body(request, UndoImport)
+        history_id = body.get("history_id")
 
         try:
             result = deps.repository.undo_instructors_import(history_id)
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=deps.NO_CACHE)
-        except Exception as e:
-            return JSONResponse({"ok": False, "error": str(e)}, status_code=500, headers=deps.NO_CACHE)
+        except Exception:
+            return JSONResponse({"ok": False, "error": "Could not undo instructor import"}, status_code=500, headers=deps.NO_CACHE)
 
         return JSONResponse({"ok": True, **result}, headers=deps.NO_CACHE)
 
@@ -302,15 +327,10 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         Uses UPSERT — safe to call multiple times; source=0 rows in the DB are
         overwritten only if the CSV also has them at source=0.
         """
-        deps._require_json(request)
-        try:
-            body = await request.json()
-        except Exception:
-            return JSONResponse({"ok": False, "error": "Invalid JSON body"}, status_code=400, headers=deps.NO_CACHE)
-
-        raw_path = body.get("path", "")
-        if not raw_path:
-            return JSONResponse({"ok": False, "error": "'path' is required"}, status_code=400, headers=deps.NO_CACHE)
+        body = await read_body(request, ImportPath)
+        raw_path = body["path"]
+        if "\x00" in raw_path:
+            raise InvalidRequest("Invalid 'path'")
 
         csv_path = deps.resolve_from_root(raw_path)
         if not csv_path.is_relative_to(deps.APP_ROOT):

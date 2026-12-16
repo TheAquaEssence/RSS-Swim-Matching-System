@@ -212,6 +212,7 @@
         </div>
       </div>
       <div class="results-summary" id="results-summary"></div>
+      <p id="resultHistory" hidden></p>
       <div class="results-toolbar" aria-label="Filter matching results">
         <label class="results-search-field">
           <span class="visually-hidden">Search results</span>
@@ -285,13 +286,13 @@
           <section class="card settings-panel" id="settings-history">
             <div class="settings-panel-heading">
               <div><span class="section-eyebrow">Continuity</span><h2>Historical pairings</h2></div>
-              <p>Continuity uses only the historical pairings file supplied for this run. Stored sessions and previous results do not carry over.</p>
+              <p>Choose a CSV, specific database sessions or no history. Changing the roster clears prior session choices.</p>
             </div>
 
-          <!-- Historical pairings — DB-first with session selector -->
+          <p id="historyMode" role="status" aria-live="polite"></p>
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="historyBrowseButton">History for this run</label>
+              <span class="file-label">History CSV for this run</span>
               <div class="file-meta" id="historyFileMeta"></div>
             </div>
             <div class="file-row-right">
@@ -299,37 +300,38 @@
               <button class="button button-ghost" id="historyClearButton" type="button">Use no history</button>
             </div>
           </div>
-           <div class="file-row hidden" id="historicalDbRow">
+           <div class="file-row" id="historicalDbRow">
             <div class="file-row-left">
-              <label class="file-label">Historical Pairings</label>
-              <div class="file-meta" id="historicalDbMeta">Loading sessions from database…</div>
+              <span class="file-label">Database sessions</span>
+              <div class="file-meta" id="historicalDbMeta">Choose sessions to use stored history.</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="historicalSessionsToggle" type="button"
-                aria-expanded="false" aria-controls="historicalSessionsPanel">Choose sessions</button>
+                aria-expanded="false" aria-controls="historicalSessionsPanel">Use database</button>
             </div>
           </div>
 
           <!-- Session selector panel (hidden by default) -->
           <div id="historicalSessionsPanel" class="session-selector-panel hidden" role="region"
             aria-labelledby="historicalSessionsToggle">
+            <p>Only checked sessions count. An empty selection uses no history. Older solver proposals do not confirm that lessons took place.</p>
             <div class="session-selector-search-row">
               <input id="historicalSessionSearch" class="session-selector-search" type="search"
                 placeholder="Search sessions…" autocomplete="off" aria-label="Search historical sessions" />
-              <button class="button button-ghost" id="historicalSelectAll"  type="button">All</button>
-              <button class="button button-ghost" id="historicalSelectNone" type="button">None</button>
+              <button class="button button-ghost" id="historicalSelectAll"  type="button">Select all matches</button>
+              <button class="button button-ghost" id="historicalSelectNone" type="button">Clear matches</button>
             </div>
             <div id="historicalSessionsList" class="session-selector-list"></div>
           </div>
 
-          <div class="file-row hidden">
+          <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label">Import from Jackrabbit</label>
-              <div class="file-meta" id="jackrabbitImportMeta">Upload the CSV exported from the Jackrabbit extension to store pairings in the database.</div>
+              <span class="file-label">Save history to the database</span>
+              <div class="file-meta" id="jackrabbitImportMeta">Import a teaching history CSV without selecting it for matching. Only import confirmed teaching records.</div>
             </div>
             <div class="file-row-right">
               <input type="file" id="jackrabbitPairingsFileInput" accept=".csv" style="display:none" />
-              <button class="button button-secondary" id="jackrabbitPairingsImportButton" type="button">Upload pairings CSV</button>
+              <button class="button button-secondary" id="jackrabbitPairingsImportButton" type="button">Import CSV</button>
             </div>
           </div>
 

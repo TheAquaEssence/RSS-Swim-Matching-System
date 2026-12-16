@@ -104,20 +104,32 @@ For a full-profile CSV, turn off **Use saved instructor profiles**. The file
 must supply the profiles as well as availability. The pool check in CSV mode
 does not compare the file against saved profiles.
 
-### Step 3: Add optional files if you have them
+### Step 3: Choose teaching history for this run
 
-Open **Data & settings** from the left navigation. Under **History for this run**,
-select the historical-pairings CSV to use, or choose **Use no history**. Bundle
-imports select their own archived links automatically. Changing the class file
-clears previous history selection. Stored database sessions do not influence a
-fresh run. Review reference data and instructor profiles, then return to Matching.
+Open **Data & settings** and look under **Historical pairings**. Check the
+source shown next to **This run** before generating.
 
-Notes:
+- **Select file** chooses a history CSV for this run. A new bundle selects
+  its own archived links. Selecting a different class file clears that choice.
+- **Use database** clears the active CSV selection. Check the sessions to
+  include. Search by label or session ID. **Select all matches** includes
+  every search result, even in collapsed groups. No checks means no history.
+  Review the origin of older sessions. A solver proposal does not establish
+  that a lesson took place. The app clears session choices after successful
+  generation, a new roster or a restart.
+- **Use no history** matches without continuity. Qualifications and capacity
+  apply in every mode.
 
-- If you do not select `historical_pairings.csv`, the app can proceed with an empty history file.
-- The app remembers your last selected files and restores them on the next launch.
-- The last completed result is also restored if its files remain available and
-  valid. Recovery does not add those assignments to teaching history.
+**Import CSV** stores confirmed teaching records separately from choosing a
+source. Use UTF-8 with `swimmer_id`, `instructor_id`, `session` and optionally
+`num_sessions` (a positive integer, default 1). Keep leading zeroes in IDs.
+A duplicate relationship in the same session counts once. On a conflict,
+review the existing count and the incoming file before retrying. No rows
+from a conflicting import are saved. Counts do not establish calendar order.
+
+The app restores selected files and the last valid completed result when
+available. The history shown on a result describes that run. Generating or
+reopening a result never adds teaching records.
 
 ### Step 4: Check readiness and click `Generate matching`
 

@@ -242,7 +242,7 @@ function renderDataSourcesSummary() {
     return demo + window.AquaSettingsFiles.getFileNameFromPath(path);
   };
   const pool = filePart("instructors") + (settings.use_db_instructors ? " (saved profiles)" : "");
-  el.textContent = [filePart("classes"), filePart("swimmers"), pool, filePart("historical_pairings")].join(" · ");
+  el.textContent = [filePart("classes"), filePart("swimmers"), pool, window.AquaHistory?.summary() ?? filePart("historical_pairings")].join(" · ");
 }
 
 function renderSourceReview(report) {
@@ -272,7 +272,7 @@ function setGenerateEnabled(settings) {
   const report = settings?.source_readiness;
   const checked = report?.can_generate === true && Boolean(report.pool) && ["ready", "partial"].includes(report.status);
   const complete = checked && report.status === "ready";
-  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked;
+  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked || window.AquaHistory?.canGenerate() === false;
   const badge = document.getElementById("sourceValidationStatus");
   if (badge) {
     badge.textContent = complete ? "Sources checked" : checked ? "Review gaps" : "Check sources";
@@ -301,6 +301,22 @@ function renderResults(result) {
   const tbody = document.getElementById("results-body");
   if (!section || !summary || !tbody) return;
 
+  // Clear missing artifacts as well as binding the current job's downloads.
+  setReopenPdfButton(result.result_files?.pdf);
+  setDownloadFilledClassesButton(result.result_files?.filled_classes_export);
+
+  const history = document.getElementById("resultHistory");
+  if (history) {
+    history.hidden = !result.history;
+    const selection = result.history;
+    if (selection) {
+      const legacy = selection.sessions.some(row => row.sources.includes("solver"));
+      history.textContent = selection.source === "database"
+        ? "History used · Database sessions " + (selection.session_ids.join(", ") || "none")
+          + (legacy ? " · Includes legacy solver proposals" : "")
+        : selection.source === "csv" ? "History used · CSV" : "No history used";
+    }
+  }
   setExplainabilityAvailable(true);
   setResultsAvailable(true);
   window.AquaProfileDrawer.setLatestMatchResult(result);
@@ -493,15 +509,13 @@ function wireGenerateFlow() {
     output.innerHTML = '<div class="status-generating"><span class="status-spinner" aria-hidden="true"></span><span>Generating matching\u2026</span></div>';
 
     try {
-      const selectedSessionIds = typeof window._getSelectedSessionIds === "function"
-        ? window._getSelectedSessionIds()
-        : null;
+      const history = window.AquaHistory?.request() ?? {};
       // Not postJson: error responses carry a JSON body (error, error_kind,
       // import_diagnostics) that the curated error rendering needs.
       const sendGeneration = (choice, fingerprint) => fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selected_session_ids: selectedSessionIds, assignment_choice: choice, assignment_fingerprint: fingerprint }),
+        body: JSON.stringify({ ...history, assignment_choice: choice, assignment_fingerprint: fingerprint }),
         cache: "no-store",
       });
       let resp = await sendGeneration();
@@ -520,8 +534,8 @@ function wireGenerateFlow() {
         return;
       }
 
+      window.AquaHistory?.finish();
       const s = result.summary ?? {};
-      const rf = result.result_files ?? {};
       const assigned = s.assigned_swimmers ?? "?";
       const classes = s.classes ?? "?";
       const diagnosticsHtml = renderImportDiagnosticsHtml(result.import_diagnostics);
@@ -537,15 +551,6 @@ function wireGenerateFlow() {
         if (!diagnosticsHtml && !warningsHtml) {
           output.classList.add("hidden");
         }
-      }
-
-      if (rf.pdf) {
-        localStorage.setItem(LAST_PDF_KEY, rf.pdf);
-        setReopenPdfButton(rf.pdf);
-      }
-      if (rf.filled_classes_export) {
-        localStorage.setItem(LAST_FILLED_CLASSES_KEY, rf.filled_classes_export);
-        setDownloadFilledClassesButton(rf.filled_classes_export);
       }
     } catch {
       output.classList.remove("hidden");

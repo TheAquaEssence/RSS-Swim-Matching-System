@@ -5,6 +5,9 @@ from __future__ import annotations
 import csv
 import io
 import secrets
+import shutil
+import sqlite3
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -123,6 +126,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
 
     @router.post("/api/jackrabbit/import")
     async def import_jackrabbit_export(request: Request):
+        staged = None
         try:
             form = await request.form()
             uploaded = form.get("file")
@@ -173,7 +177,10 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             )
 
             import_dir = deps.app_data_root / "data" / "imports" / f"jackrabbit_{secrets.token_hex(16)}"
+            if not import_dir.resolve().is_relative_to(deps.app_data_root.resolve()):
+                raise OSError("Invalid import directory")
             import_dir.mkdir(parents=True, exist_ok=False)
+            staged = import_dir
             classes_path = import_dir / "classes.csv"
             swimmers_path = import_dir / "swimmers.csv"
             instructors_path = import_dir / "instructors.csv"
@@ -193,33 +200,31 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                     history_writer.writerow(dict(zip(['swimmer_id', 'instructor_id', 'session', 'num_sessions'], (*key, 1))))
             history_path.write_text(history_output.getvalue(), encoding='utf-8')
 
-            preview = deps.repository.preview_instructors_import(instructors_csv)
-            new_instructor_ids = [str(row["instructor_id"]) for row in preview.get("new", [])]
-            instructor_result = deps.repository.apply_instructors_import(
-                instructors_csv,
-                new_instructor_ids,
-                imported_by=operator,
-            )
-
-            pairing_result = {"imported": 0, "skipped": 0, "sessions": []}
-            pairings_csv = roster.history_csv
-            if bundle.row_counts.get(PAIRINGS_FILE, 0):
-                pairing_result = deps.repository.import_jackrabbit_pairings_csv(
-                    pairings_csv,
-                    imported_by=operator,
-                )
-
             with deps.settings_lock:
                 settings = deps.get_settings()
-                settings["last_selected_files"]["classes"] = str(classes_path)
-                settings["last_selected_files"]["swimmers"] = str(swimmers_path)
-                settings["last_selected_files"]["instructors"] = str(instructors_path)
-                settings['last_selected_files']['historical_pairings'] = str(history_path)
-                settings['deselected_session_ids'] = [s['id'] for s in deps.repository.list_sessions_with_counts()]
-                # This import provides identities, even if there are no saved profiles yet.
-                settings["use_db_instructors"] = True
-                deps.validate_settings(settings)
-                deps.save_settings(settings)
+                candidate = deepcopy(settings)
+                candidate["last_selected_files"].update(
+                    classes=str(classes_path), swimmers=str(swimmers_path),
+                    instructors=str(instructors_path), historical_pairings=str(history_path),
+                )
+                candidate["use_db_instructors"] = True
+                deps.validate_settings(candidate)
+                with deps.repository.bundle_transaction(settings, candidate, deps.save_settings) as connection:
+                    preview = deps.repository.preview_instructors_import(instructors_csv)
+                    instructor_result = deps.repository.apply_instructors_import(
+                        instructors_csv, [str(row["instructor_id"]) for row in preview.get("new", [])],
+                        imported_by=operator, connection=connection,
+                    )
+                    pairing_result = {"imported": 0, "skipped": 0, "sessions": []}
+                    if bundle.row_counts.get(PAIRINGS_FILE, 0):
+                        pairing_result = deps.repository.import_jackrabbit_pairings_csv(
+                            roster.history_csv, imported_by=operator, connection=connection,
+                        )
+                    candidate["deselected_session_ids"] = [
+                        row["id"] for row in deps.repository.list_sessions_with_counts(connection=connection)
+                    ]
+                staged = None
+                settings.update(candidate)
 
             warnings = (
                 list(bundle.warnings)
@@ -258,11 +263,14 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 status_code=400,
                 headers=deps.no_cache_headers,
             )
-        except OSError as exc:
+        except (OSError, sqlite3.Error):
             return JSONResponse(
-                {"ok": False, "error": f"Could not store the Jackrabbit export: {exc}"},
+                {"ok": False, "error": "Could not save the import. Check storage and retry the same bundle."},
                 status_code=500,
                 headers=deps.no_cache_headers,
             )
+        finally:
+            if staged is not None:
+                shutil.rmtree(staged, ignore_errors=True)
 
     return router

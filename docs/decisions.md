@@ -9,9 +9,8 @@ Change a decision here only with an explicit reviewed rationale.
 
 The owner has since confirmed an imported available-instructor list enriched by
 saved app profiles, an explicit CSV/database/none teaching-history choice, and
-source-specific Jackrabbit Special Needs text semantics. The planned behavior
-supersedes the earlier file-only history target; generation has not yet been
-changed. Descriptive needs must remain separate from instructor-request Notes.
+source-specific Jackrabbit Special Needs text semantics. The app now offers all
+three history modes. Database session IDs are scoped to a single run. Descriptive needs must remain separate from instructor-request Notes.
 Unknown swimmer types remain valid. Implementation scope, acceptance criteria,
 dependencies, and verification limits live in individual GitHub issues:
 [student conversion #15](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/15),

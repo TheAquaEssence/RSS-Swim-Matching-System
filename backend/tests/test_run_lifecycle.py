@@ -1,6 +1,8 @@
 import csv
 import io
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -8,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.jackrabbit_bundle import CLASSES_FILE, STUDENTS_FILE
-from backend.services.result_recovery import recover_result
+from backend.services.result_recovery import recover_result, remember_result
 from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_services, make_bundle
 from backend.tests.test_jackrabbit_roster import pair_files
 from backend.tests.test_partial_run import complete_profile
@@ -98,14 +100,95 @@ def test_latest_result_recovers_without_becoming_history(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
     result = client.post('/api/generate', json={'assignment_choice': 'reassign'})
     assert result.status_code == 200, result.text
-    restarted = _test_services(tmp_path)
+    next_classes = tmp_path / 'next_classes.csv'
+    next_classes.write_text('class_id\n00999\n', encoding='utf-8')
+    services.state.settings['last_selected_files']['classes'] = str(next_classes)
+    server.save_settings(services.state.settings, services.paths.settings_path)
+    restarted = server.create_application_services(paths=services.paths)
     assert restarted.state.last_job_dir == services.state.last_job_dir
-    response = TestClient(server.create_app(restarted)).get('/api/latest_generation_result')
+    reopened = TestClient(server.create_app(restarted))
+    response = reopened.get('/api/latest_generation_result')
+    assert response.status_code == 200
     assert response.json()['has_result'] is True
     assert response.json()['matches'] == result.json()['matches']
+    download = reopened.get(response.json()['result_files']['filled_classes_export'])
+    assert download.status_code == 200
+    row, = csv.DictReader(io.StringIO(download.text))
+    assert row['class_id'] == '00201'
+    assert {row['swimmer_1_id'], row['swimmer_2_id']} == {'00101', '00102'}
+    assert row['instructor_id'] == result.json()['matches'][0]['instructor_id']
+    assert restarted.state.settings['last_selected_files']['classes'] == str(next_classes)
     assert restarted.repository.list_sessions_with_counts() == []
     (Path(restarted.state.last_job_dir) / 'classes_filled.csv').unlink()
-    assert recover_result(tmp_path / 'jobs') == ''
+    assert_unavailable_after_restart(tmp_path)
+
+
+@pytest.fixture
+def saved_job(tmp_path):
+    job = tmp_path / 'jobs' / 'job_0123456789abcdef0123456789abcdef'
+    job.mkdir(parents=True)
+    (job / 'classes_filled.csv').write_text('class_id\n00201\n', encoding='utf-8')
+    result = {
+        'ok': True, 'matches': [], 'unassigned': [], 'summary': {},
+        'result_files': {'classes_filled': 'classes_filled.csv'},
+    }
+    (job / 'result.json').write_text(json.dumps(result), encoding='utf-8')
+    remember_result(job)
+    assert recover_result(job.parent) == str(job)
+    return job
+
+
+def assert_unavailable_after_restart(tmp_path):
+    restarted = _test_services(tmp_path)
+    assert restarted.state.last_job_dir == ''
+    response = TestClient(server.create_app(restarted)).get('/api/latest_generation_result')
+    assert response.status_code == 200
+    assert response.json() == {'ok': True, 'has_result': False}
+    assert restarted.repository.list_sessions_with_counts() == []
+
+
+@pytest.mark.parametrize('field,wrong_type', [
+    ('ok', 1), ('matches', {}), ('unassigned', {}), ('result_files', []), ('summary', []),
+])
+@pytest.mark.parametrize('missing', [True, False], ids=['missing', 'mistyped'])
+def test_restart_rejects_invalid_success_fields(tmp_path, saved_job, field, wrong_type, missing):
+    path = saved_job / 'result.json'
+    result = json.loads(path.read_text(encoding='utf-8'))
+    if missing:
+        del result[field]
+    else:
+        result[field] = wrong_type
+    path.write_text(json.dumps(result), encoding='utf-8')
+    assert_unavailable_after_restart(tmp_path)
+
+
+@pytest.mark.parametrize('contents', [None, '{', '[]', '{"ok": false, "error": "Failed"}'])
+def test_restart_rejects_missing_malformed_or_failed_result(tmp_path, saved_job, contents):
+    path = saved_job / 'result.json'
+    if contents is None:
+        path.unlink()
+    else:
+        path.write_text(contents, encoding='utf-8')
+    assert_unavailable_after_restart(tmp_path)
+
+
+@pytest.mark.parametrize('value', [float('nan'), '\ud800'])
+def test_restart_rejects_result_that_cannot_be_served_as_json(tmp_path, saved_job, value):
+    path = saved_job / 'result.json'
+    result = json.loads(path.read_text(encoding='utf-8'))
+    result['summary']['value'] = value
+    path.write_text(json.dumps(result), encoding='utf-8')
+    assert_unavailable_after_restart(tmp_path)
+
+
+@pytest.mark.parametrize('days', [0, 1])
+def test_restart_skips_expired_job_before_cleanup(tmp_path, saved_job, monkeypatch, days):
+    monkeypatch.setenv('AQUA_JOB_RETENTION_DAYS', str(days))
+    if days:
+        old = time.time() - 2 * 86400
+        os.utime(saved_job, (old, old))
+    assert_unavailable_after_restart(tmp_path)
+    assert saved_job.is_dir()
 
 
 def test_recovery_rejects_pointer_outside_jobs(tmp_path):

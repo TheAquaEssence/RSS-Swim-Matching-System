@@ -27,6 +27,12 @@ class SqliteRepository:
         self.db_path = db_path
         db.init_db(db_path)
 
+    def bundle_transaction(self, previous, candidate, save_settings):
+        return db.bundle_transaction(previous, candidate, save_settings)
+
+    def recover_bundle(self, settings, save_settings):
+        db.recover_bundle(settings, save_settings)
+
     # -- Sessions / historical pairings --------------------------------------
 
     def save_session_pairings(self, matches: list[dict], label: str, **kwargs) -> int:
@@ -35,13 +41,22 @@ class SqliteRepository:
     def load_historical_pairings_csv(self, **kwargs) -> str:
         return db.load_historical_pairings_csv(**kwargs)
 
-    def import_jackrabbit_pairings_csv(
-        self, csv_text: str, imported_by: Optional[str] = None
-    ) -> dict:
-        return db.import_jackrabbit_pairings_csv(csv_text, imported_by=imported_by)
+    def generation_read(self):
+        return db.generation_read()
 
-    def list_sessions_with_counts(self) -> list[dict]:
-        return db.list_sessions_with_counts()
+    def history_snapshot(self, session_ids: list[int]):
+        return db.history_snapshot(session_ids)
+
+    def import_history_csv(self, csv_text: str, imported_by: Optional[str] = None) -> dict:
+        return db.import_history_csv(csv_text, imported_by=imported_by)
+
+    def import_jackrabbit_pairings_csv(
+        self, csv_text: str, imported_by: Optional[str] = None, *, connection=None
+    ) -> dict:
+        return db.import_jackrabbit_pairings_csv(csv_text, imported_by=imported_by, connection=connection)
+
+    def list_sessions_with_counts(self, *, connection=None) -> list[dict]:
+        return db.list_sessions_with_counts(connection=connection)
 
     def rename_session(self, session_id: int, new_label: str) -> Optional[dict]:
         return db.rename_session(session_id, new_label)

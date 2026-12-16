@@ -50,7 +50,25 @@ routers:
 - `routers/settings_files.py` — settings and file selection
 - `routers/instructors.py` — instructor CRUD/import/export
 - `routers/sessions.py` — historical pairing sessions
+- `routers/swimmers.py` — current-run swimmer edits
+- `routers/jackrabbit_import.py` — multipart bundle import
 - `xai_router.py` — explainability pages and APIs
+
+The settings, editor, import, session and generation routes use
+`backend/request_validation.py` to check JSON objects against strict request
+schemas before changing settings, preparing writable files, calling database
+mutations or starting a job. Invalid JSON, unexpected fields and incorrect
+types return HTTP 400 with an `error` message that omits submitted values.
+An unsupported media type returns 415. File uploads still use multipart forms.
+
+Generation accepts a bodyless POST or a JSON object. A request with
+`history_source` set to `database` uses only its `selected_session_ids`,
+an array of unique positive integers. Omitting the array or sending an empty
+array selects no sessions. The router sorts the IDs before the service captures
+the inputs. The `csv` and `none` modes ignore stored sessions. Only legacy
+requests without a source may send null for the IDs. They use the selected
+CSV or empty history. Saving deselected sessions requires an integer array
+and has no effect on generation. Invalid lists are rejected as a whole.
 
 Core services are separated by responsibility:
 

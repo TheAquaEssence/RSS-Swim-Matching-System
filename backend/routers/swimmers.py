@@ -4,10 +4,12 @@ import hashlib
 import json
 import math
 import secrets
+from typing import TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.request_validation import NonBlank, read_body
 from backend.services.source_readiness import preview_swimmers, readiness_directory
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool
 
@@ -18,7 +20,13 @@ OPTIONAL_FIELDS = ('swimmer_type_id', *OPTIONAL_TEXT)
 EDITABLE = (REQUIRED_FIELDS - {'swimmer_id'}).union(OPTIONAL_FIELDS)
 
 
-def create_swimmers_router(services, save_settings, require_json):
+class SwimmerEdit(TypedDict):
+    version: NonBlank
+    swimmer_id: NonBlank
+    changes: dict[str, str]
+
+
+def create_swimmers_router(services, save_settings):
     router = APIRouter()
     state = services.state
     headers = {'Cache-Control': 'no-store'}
@@ -67,16 +75,11 @@ def create_swimmers_router(services, save_settings, require_json):
 
     @router.post('/api/swimmers/current')
     async def save(request: Request):
-        require_json(request)
+        body = await read_body(request, SwimmerEdit)
         try:
-            body = await request.json()
-            if not isinstance(body, dict) or not isinstance(body.get('changes'), dict):
-                raise ValueError('Supply a swimmer ID and changed fields')
             changes = body['changes']
             if not changes or set(changes) - EDITABLE:
                 raise ValueError('Only swimmer profile fields can be edited; IDs and groups are fixed')
-            if any(not isinstance(v, str) for v in changes.values()):
-                raise ValueError('Profile values must be text; use an empty value for unknown information')
             with state.generate_guard_lock:
                 if state.generate_in_progress:
                     return JSONResponse({'ok': False, 'error': 'Wait for matching to finish before saving'},
