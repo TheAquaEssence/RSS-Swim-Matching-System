@@ -44,7 +44,7 @@ def test_imported_pair_stays_together_through_generation_and_export(tmp_path):
     files = pair_files()
     students = list(csv.reader(io.StringIO(files[STUDENTS_FILE])))[1:]
     for row in students:
-        row[-1] = '0'
+        row[-1] = 'Use visual cues'
     files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, students)
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
@@ -54,7 +54,7 @@ def test_imported_pair_stays_together_through_generation_and_export(tmp_path):
             'primary_color_id': 1, 'secondary_color_id': 2,
             'primary_style_id': 1, 'secondary_style_id': 2,
             'can_teach_babies': 0, 'can_teach_adults': 0,
-            'can_teach_adapted': 0, 'is_team_captain': 0,
+            'can_teach_adapted': 1, 'is_team_captain': 0,
         })
         assert saved.status_code == 200
     generated = client.post('/api/generate', json={'selected_session_ids': [], 'assignment_choice': 'reassign'})
@@ -72,7 +72,9 @@ def test_imported_pair_stays_together_through_generation_and_export(tmp_path):
     assert rows[0]['instructor_id'] in {'00301', '00302'}
 
 
-@pytest.mark.parametrize('problem', ['oversized', 'duplicate_membership', 'conflicting_class'])
+@pytest.mark.parametrize('problem', [
+    'oversized', 'duplicate_membership', 'conflicting_class', 'missing_class_id', 'unknown_status',
+])
 def test_ambiguous_groups_fail_before_selected_sources_change(tmp_path, problem):
     files = pair_files()
     classes = list(csv.reader(io.StringIO(files[CLASSES_FILE])))[1:]
@@ -84,6 +86,10 @@ def test_ambiguous_groups_fail_before_selected_sources_change(tmp_path, problem)
         extra[0] = '00202'
         classes.append(extra)
         links.append(['00101', '00202', '', '', '', 'active'])
+    elif problem == 'missing_class_id':
+        links[1][1] = ''
+    elif problem == 'unknown_status':
+        links[1][-1] = 'unknown'
     else:
         classes[1][6] = '05:30 PM'
     files[CLASSES_FILE] = _csv_text(CLASSES_FILE, classes)
@@ -114,3 +120,17 @@ def test_unassigned_pair_export_preserves_booked_ids(tmp_path):
     assert result.iloc[0]['swimmer_1_id'] == '00101'
     assert result.iloc[0]['swimmer_2_id'] == '00102'
     assert result.iloc[0]['instructor_id'] == ''
+
+
+def test_multi_instructor_ids_survive_missing_display_names(tmp_path):
+    files = pair_files()
+    row = list(csv.reader(io.StringIO(files[CLASSES_FILE])))[1]
+    row[2:4] = ["00301,00302", ""]
+    files[CLASSES_FILE] = _csv_text(CLASSES_FILE, [row])
+    client = TestClient(server.create_app(_test_services(tmp_path)))
+    assert _post_bundle(client, make_bundle(files=files)).is_success
+    prompt = client.post("/api/generate", json={})
+    assert prompt.status_code == 409
+    assignment, = prompt.json()["existing_assignments"]
+    assert assignment["instructors"] == [["00301", ""], ["00302", ""]]
+    assert client.post("/api/generate", json={"assignment_choice": "keep"}).status_code == 400

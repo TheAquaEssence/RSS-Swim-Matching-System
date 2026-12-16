@@ -286,8 +286,13 @@ def test_apply_updates_existing(db):
 
 
 def test_apply_recomputes_profile_source(db):
-    # Complete profile → profile_source 0 even though CSV has no profile_source column
+    # Complete-looking default values must not establish qualifications.
     apply_instructors_import(_instructor_csv("101,Ada,Lovelace,1,2,3,4,0,1,1,0,1"), ["101"])
+    assert get_instructor("101")["needs_update"] is True
+    assert get_instructor("101")["can_teach_babies"] == 0
+
+    # Explicit values complete the profile without a profile_source column.
+    apply_instructors_import(_instructor_csv("101,Ada,Lovelace,1,2,3,4,0,1,1,0,0"), ["101"])
     inst = get_instructor("101")
     assert inst["profile_source"] == 0
     assert inst["used_default_profile"] == 0
@@ -317,6 +322,22 @@ def test_duplicate_ids_last_row_wins_with_warning(db):
     assert len(preview["new"]) == 1
     assert preview["new"][0]["last_name"] == "Byron"
     assert any("duplicate" in w for w in preview["warnings"])
+
+
+def test_ambiguous_import_cannot_replace_saved_qualifications(db):
+    _seed_instructor("101,Ada,Lovelace,1,2,3,4,0,0,0,0,0")
+    duplicate = _instructor_csv("101,Ada,Lovelace,1,2,3,4,0,0,0,0,0", "101,Ada,Lovelace,1,2,3,4,0,1,1,1,0")
+    with pytest.raises(ValueError, match="duplicate"):
+        apply_instructors_import(duplicate, ["101"])
+    assert get_instructor("101")["can_teach_adapted"] == 0
+
+
+def test_unknown_qualifications_survive_spreadsheet_roundtrip(db):
+    _seed_instructor("101,Ada,Lovelace,1,2,3,4,0,0,,1,0")
+    exported = export_instructors_csv()
+    assert next(csv.DictReader(io.StringIO(exported)))["can_teach_adults"] == "?"
+    apply_instructors_import(exported.replace("101,", "102,"), ["102"])
+    assert get_instructor("102")["needs_update"] is True
 
 
 def test_apply_field_subset_keeps_other_fields(db):

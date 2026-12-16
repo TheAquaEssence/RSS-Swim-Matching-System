@@ -2,56 +2,80 @@
 
 import json
 
-from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool, _required_float
+from core.roster_scope import InputValidationError
+from solvers.python_cpsat.engine.config import AGE_THRESHOLDS, DATA_VALIDATION
+from solvers.python_cpsat.engine.data_loader import (
+    DataLoader, _coerce_bool, _require_columns, _required_float, _required_id,
+)
+from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids, missing_instructor_fields
 
 
-def validate_kept(frame, swimmers_path, instructors_path):
+def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
     reader = DataLoader('')
-    swimmers = {r['swimmer_id']: r for r in reader._read_csv(swimmers_path, 'swimmers').to_dict('records')}
-    instructors = {r['instructor_id']: r for r in reader._read_csv(instructors_path, 'instructors').to_dict('records')}
+
+    def profiles(path, label, key):
+        records = reader._read_csv(path, label)
+        _require_columns(records, {key}, label)
+        indexed = {}
+        for number, row in enumerate(records.to_dict("records"), 2):
+            identifier = _required_id(row[key], key, number)
+            if identifier in indexed:
+                raise InputValidationError(f"Cannot keep assignments with duplicate {key} in {label}")
+            indexed[identifier] = (number, row)
+        return indexed
+
+    swimmers = profiles(swimmers_path, "swimmers", "swimmer_id")
+    instructors = profiles(instructors_path, "instructors", "instructor_id")
+    trait_ids = instructor_trait_ids(*reference_paths)
     occupied = set()
     for row in frame.to_dict('records'):
         iid = row.get('instructor_id', '').strip()
         if not iid:
             continue
-        instructor = instructors.get(iid)
+        instructor_row, instructor = instructors.get(iid, (None, None))
         if not instructor or iid in occupied:
-            raise ValueError(f'Cannot keep instructor {iid}: absent from the pool or assigned to more than one group')
+            raise InputValidationError(f'Cannot keep instructor {iid}: absent from the pool or assigned to more than one group')
         occupied.add(iid)
-        required = ('first_name', 'last_name', 'primary_color_id', 'secondary_color_id',
-                    'primary_style_id', 'secondary_style_id', 'can_teach_babies', 'can_teach_adults', 'can_teach_adapted')
-        if any(not instructor.get(f, '').strip() for f in required) or instructor.get('profile_source') in ('1', '2'):
-            raise ValueError(f'Cannot keep instructor {iid}: complete their profile first, or choose Reassign')
+        if missing_instructor_fields(instructor, trait_ids):
+            raise InputValidationError(f'Cannot keep instructor {iid}: complete their profile first, or choose Reassign')
         ids = [row.get(k, '').strip() for k in ('swimmer_1_id', 'swimmer_2_id') if row.get(k, '').strip()]
         if not ids:
-            raise ValueError('Keeping an assignment requires explicit swimmer group membership')
+            raise InputValidationError('Keeping an assignment requires explicit swimmer group membership')
         for sid in ids:
-            swimmer = swimmers.get(sid)
+            swimmer_row, swimmer = swimmers.get(sid, (None, None))
             if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name', 'age', 'skill_level', 'has_special_needs')):
-                raise ValueError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
-            age = _required_float(swimmer['age'], 'age', 0, minimum=0, maximum=100)
+                raise InputValidationError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
+            age = _required_float(swimmer['age'], 'age', swimmer_row,
+                                  minimum=DATA_VALIDATION['min_age'], maximum=DATA_VALIDATION['max_age'])
             requirements = []
-            if age < 2.5:
+            if age < AGE_THRESHOLDS['baby_max']:
                 requirements.append('can_teach_babies')
-            if age >= 18:
+            if age >= AGE_THRESHOLDS['adult_min']:
                 requirements.append('can_teach_adults')
-            if _coerce_bool(swimmer['has_special_needs'], 'has_special_needs', 0):
+            if _coerce_bool(swimmer['has_special_needs'], 'has_special_needs', swimmer_row):
                 requirements.append('can_teach_adapted')
-            if any(not _coerce_bool(instructor[key], key, 0) for key in requirements):
-                raise ValueError(f'Cannot keep instructor {iid} for swimmer {sid}: required teaching qualification is missing')
+            if any(not _coerce_bool(instructor[key], key, instructor_row) for key in requirements):
+                raise InputValidationError(f'Cannot keep instructor {iid} for swimmer {sid}: required teaching qualification is missing')
 
 
 def existing_assignments(rows):
     found = []
     for row in rows:
-        candidates = json.loads(row.get('existing_assignments') or '[]')
+        try:
+            candidates = json.loads(row.get('existing_assignments') or '[]')
+        except (json.JSONDecodeError, RecursionError) as exc:
+            raise InputValidationError("Check the existing_assignments JSON for this booking") from exc
         if not isinstance(candidates, list) or any(
             not isinstance(item, list) or len(item) != 2 or not all(isinstance(v, str) for v in item)
             for item in candidates
         ):
-            raise ValueError('Existing assignment information must contain instructor ID/name pairs')
-        if not candidates and (row.get('instructor_id', '').strip() or row.get('instructor_name', '').strip()):
-            candidates = [[row.get('instructor_id', ''), row.get('instructor_name', '')]]
+            raise InputValidationError('Existing assignment information must contain instructor ID/name pairs')
+        iid = row.get('instructor_id', '').strip()
+        name = row.get('instructor_name', '').strip()
+        if candidates and iid and all(item[0].strip() != iid for item in candidates):
+            candidates.append([iid, name])
+        if not candidates and (iid or name):
+            candidates = [[iid, name]]
         if candidates:
             found.append({'class_id': row['class_id'], 'instructors': candidates})
     return found
@@ -62,10 +86,9 @@ def apply_choice(frame, assignments, choice):
         index = frame.index[frame['class_id'] == assignment['class_id']]
         if choice == 'keep':
             if len(assignment['instructors']) != 1 or len(index) != 1:
-                raise ValueError(f"Class {assignment['class_id']} has multiple existing instructors; correct the input or choose Reassign")
+                raise InputValidationError(f"Class {assignment['class_id']} has multiple existing instructors; correct the input or choose Reassign")
             iid, name = assignment['instructors'][0]
-            if not iid:
-                raise ValueError(f"Class {assignment['class_id']}: keeping an instructor requires their ID")
+            iid = _required_id(iid, "instructor_id", int(index[0]) + 2)
         else:
             iid, name = '', ''
         frame.loc[index, 'instructor_id'] = iid

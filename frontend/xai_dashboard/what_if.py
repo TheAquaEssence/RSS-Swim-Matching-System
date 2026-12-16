@@ -241,9 +241,8 @@ class WhatIfEngine:
             blocked.append('missing swimmer information')
         if any(instructor.get(key) is None for key in ('can_teach_babies', 'can_teach_adults', 'can_teach_adapted')):
             blocked.append('missing instructor qualifications')
-        from solvers.python_cpsat.engine.notes_parser import parse_notes
-        notes = parse_notes(swimmer.get('notes') or '')
-        if instructor.get('name', '').strip() in notes['avoid'] + notes['never']:
+        from solvers.python_cpsat.engine.notes_parser import notes_exclude_instructor
+        if notes_exclude_instructor(swimmer.get('notes') or '', instructor.get('name') or ''):
             blocked.append('excluded by swimmer notes')
         # HC-2: Adapted
         if swimmer.get("has_special_needs") and not instructor.get("can_teach_adapted"):

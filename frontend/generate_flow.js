@@ -110,11 +110,22 @@ function summarizeMissingRegisteredClasses(result) {
 }
 
 function renderGenerateErrorHtml(result) {
-  const errorText = String(result?.error || "Generate failed.");
-  const missingInstructorSummary = summarizeMissingInstructorNames(result);
-  const missingRegisteredClassSummary = summarizeMissingRegisteredClasses(result);
-  const diagnosticsHtml = renderImportDiagnosticsHtml(result?.import_diagnostics);
-  const raw = esc(JSON.stringify(result, null, 2));
+  const errorKind = result?.error_kind;
+  const errorText = typeof result?.error === "string" ? result.error : "";
+  const message = (text) => `<div class="status-error"><strong>${esc(text)}</strong></div>`;
+  if (errorKind === "invalid_input") {
+    return message(errorText || "Check the selected files before matching.") +
+      renderImportDiagnosticsHtml(result.import_diagnostics);
+  }
+  const knownErrors = ["Generate is rate-limited. Please wait and try again.", "classes.csv is required", "Solver is unavailable"];
+  if (!errorKind && knownErrors.includes(errorText)) return message(errorText);
+  const importError = !errorKind && (result?.import_diagnostics || extractMissingInstructorName(errorText));
+  if (!importError && !["missing_input_file", "empty_input_file", "solver_timeout", "solver_failed"].includes(errorKind)) {
+    return message("Matching could not finish. Recheck sources and try again.");
+  }
+  const missingInstructorSummary = summarizeMissingInstructorNames(importError ? result : null);
+  const missingRegisteredClassSummary = summarizeMissingRegisteredClasses(importError ? result : null);
+  const diagnosticsHtml = importError ? renderImportDiagnosticsHtml(result.import_diagnostics) : "";
 
   if (missingInstructorSummary.names.length > 0) {
     return (
@@ -130,7 +141,6 @@ function renderGenerateErrorHtml(result) {
       `<li>Only these staff positions are imported as instructors: Instructor, Instructor Team Captain, Youth Leader, Aquafit Instructor, and Coach.</li>` +
       `</ul>` +
       `${diagnosticsHtml}` +
-      `<details><summary>Technical details</summary><pre>${raw}</pre></details>` +
       `</div>` +
       `</div>`
     );
@@ -149,13 +159,10 @@ function renderGenerateErrorHtml(result) {
       `<li>If the class title changed in Jackrabbit, refresh the students and classes exports so both files use the same class names.</li>` +
       `</ul>` +
       `${diagnosticsHtml}` +
-      `<details><summary>Technical details</summary><pre>${raw}</pre></details>` +
       `</div>` +
       `</div>`
     );
   }
-
-  const errorKind = String(result?.error_kind || "");
 
   if (errorKind === "solver_timeout") {
     return (
@@ -165,11 +172,10 @@ function renderGenerateErrorHtml(result) {
       `<div><strong>The matching run took too long and was stopped.</strong></div>` +
       `<ul class="status-warning-list">` +
       `<li>Runs are limited to 5 minutes. Very large swimmer or class files, or a lot of selected history, can push past that.</li>` +
-      `<li>Try deselecting older historical sessions to shrink the problem, then generate again.</li>` +
+      `<li>Check that the files cover just one slot, then generate again.</li>` +
       `<li>If it keeps timing out with your normal files, re-run once more \u2014 solve times vary between runs.</li>` +
       `</ul>` +
       `${diagnosticsHtml}` +
-      `<details><summary>Technical details</summary><pre>${raw}</pre></details>` +
       `</div>` +
       `</div>`
     );
@@ -177,8 +183,8 @@ function renderGenerateErrorHtml(result) {
 
   if (errorKind === "missing_input_file" || errorKind === "empty_input_file") {
     const tip = errorKind === "missing_input_file"
-      ? `<li>The file may have been moved, renamed, or deleted since it was selected. Re-select it in the Required input card.</li>`
-      : `<li>The file exists but has no data rows (header only). Re-export it from Jackrabbit, or select a different file in the Required input card.</li>`;
+      ? `<li>The file may have been moved, renamed, or deleted since it was selected. Re-select it in Files for this run.</li>`
+      : `<li>The file exists but has no data rows (header only). Re-export it from Jackrabbit, or select a different file in Files for this run.</li>`;
     return (
       `<div class="status-error">` +
       `<span class="status-icon" aria-hidden="true">\u2717</span>` +
@@ -188,7 +194,6 @@ function renderGenerateErrorHtml(result) {
       tip +
       `</ul>` +
       `${diagnosticsHtml}` +
-      `<details><summary>Technical details</summary><pre>${raw}</pre></details>` +
       `</div>` +
       `</div>`
     );
@@ -202,11 +207,9 @@ function renderGenerateErrorHtml(result) {
       `<div><strong>The matching engine stopped before producing a result.</strong></div>` +
       `<ul class="status-warning-list">` +
       `<li>This is usually a mismatch between the selected files \u2014 make sure classes, swimmers, and instructors come from the same export batch.</li>` +
-      `<li>If you just changed file selections, double-check each row in the Required input card.</li>` +
-      `<li>The full error is recorded in the app's <code>logs/</code> folder for troubleshooting.</li>` +
+      `<li>If you just changed file selections, double-check each row in Files for this run.</li>` +
       `</ul>` +
       `${diagnosticsHtml}` +
-      `<details><summary>Technical details</summary><pre>${raw}</pre></details>` +
       `</div>` +
       `</div>`
     );
@@ -216,91 +219,79 @@ function renderGenerateErrorHtml(result) {
     `<div class="status-error">` +
     `<span class="status-icon" aria-hidden="true">\u2717</span>` +
     `<div class="status-warning-body">` +
-    `<div><strong>${esc(errorText)}</strong></div>` +
+    `<div><strong>Check the imported files before matching.</strong></div>` +
     `${diagnosticsHtml}` +
-    `<details><summary>Technical details</summary><pre>${raw}</pre></details>` +
     `</div>` +
     `</div>`
   );
 }
 
-// C1: compact "what will this run actually use?" line above the Generate
-// button. Re-rendered whenever the file/settings state changes
-// (setGenerateEnabled) and whenever the session selection changes.
 let dataSourcesSummarySettings = null;
-let dataSourcesDbInstructorCount = null;
 let generationInProgress = false;
 
 function renderDataSourcesSummary() {
   const el = document.getElementById("dataSourcesSummary");
   if (!el) return;
   const settings = dataSourcesSummarySettings;
-  if (!settings) { el.classList.add("hidden"); return; }
-
+  el.classList.toggle("hidden", !settings);
+  if (!settings) return;
   const filePart = (key) => {
-    const path = settings?.last_selected_files?.[key] ?? "";
-    return path
-      ? esc(window.AquaSettingsFiles.getFileNameFromPath(path))
-      : `<span class="missing">${esc(key)} (not selected)</span>`;
+    const path = settings.last_selected_files?.[key];
+    if (!path) return key === "historical_pairings" ? "No history" : `${key} not selected`;
+    const demo = settings.source_readiness?.sources?.[key]?.synthetic ? "Demo · " : "";
+    return demo + window.AquaSettingsFiles.getFileNameFromPath(path);
   };
-
-  const parts = [filePart("classes"), filePart("swimmers")];
-
-  if (settings?.use_db_instructors) {
-    parts.push(dataSourcesDbInstructorCount === null
-      ? "instructors (database)"
-      : `instructors (database, ${dataSourcesDbInstructorCount})`);
-  } else {
-    parts.push(filePart("instructors"));
-  }
-
-  const historyPath = settings?.last_selected_files?.historical_pairings;
-  parts.push(historyPath ? `history (${esc(window.AquaSettingsFiles.getFileNameFromPath(historyPath))})` : 'history (none)');
-
-  el.innerHTML = `Will match using: ${parts.join('<span class="sep">·</span>')}`;
-  el.classList.remove("hidden");
+  const pool = filePart("instructors") + (settings.use_db_instructors ? " (saved profiles)" : "");
+  el.textContent = [filePart("classes"), filePart("swimmers"), pool, filePart("historical_pairings")].join(" · ");
 }
 
-function refreshDbInstructorCount(settings) {
-  if (!settings?.use_db_instructors) {
-    dataSourcesDbInstructorCount = null;
-    return;
+function renderSourceReview(report) {
+  const details = document.getElementById("sourceReviewDetails");
+  if (!details) return;
+  const items = (report?.incomplete_groups || []).map(group => {
+    const ids = group.ids.length ? ` (swimmers ${group.ids.join(", ")})` : "";
+    const reason = group.reason.replaceAll("registered_swimmers", "registered swimmers")
+      .replaceAll("swimmer_record", "swimmer profile").replaceAll("skill_level", "current RSS level")
+      .replaceAll("has_special_needs", "adapted teaching status")
+      .replaceAll("first_name", "first name").replaceAll("last_name", "last name");
+    return `Class ${group.class_id}${ids} — ${reason}`;
+  });
+  if (report?.unregistered_swimmer_ids?.length) {
+    items.push(`No registered class for swimmers ${report.unregistered_swimmer_ids.join(", ")}.`);
   }
-  fetch("/api/instructors/stats", { cache: "no-store" })
-    .then((r) => r.json())
-    .then((data) => {
-      const total = Number(data?.total);
-      dataSourcesDbInstructorCount = data?.ok && Number.isFinite(total) ? total : null;
-      renderDataSourcesSummary();
-    })
-    .catch(() => { /* count is cosmetic — leave it off */ });
+  if (report?.existing_assignment_count) {
+    items.push("You’ll be asked whether to keep or reassign existing instructors.");
+  }
+  details.hidden = !items.length;
+  details.innerHTML = items.length
+    ? `<strong>Booking review</strong><ul class="status-warning-list">${items.map(item => `<li>${esc(item)}</li>`).join("")}</ul>`
+    : "";
 }
 
 function setGenerateEnabled(settings) {
-  const generateButton = getElementByIdOrThrow("generateButton");
-  const classesPath = settings?.last_selected_files?.classes ?? "";
-  const swimmersPath = settings?.last_selected_files?.swimmers ?? "";
-  const instructorsPath = settings?.last_selected_files?.instructors ?? "";
-  const instructorsReady = Boolean(instructorsPath) || Boolean(settings?.use_db_instructors);
-  const isReady = Boolean(classesPath && swimmersPath && instructorsReady);
-  generateButton.disabled = generationInProgress || !isReady;
-
-  const sourceStatus = document.getElementById("sourceValidationStatus");
-  if (sourceStatus) {
-    sourceStatus.textContent = isReady ? "Sources ready" : "Sources incomplete";
-    sourceStatus.classList.toggle("status-badge-ready", isReady);
+  const report = settings?.source_readiness;
+  const checked = report?.can_generate === true && Boolean(report.pool) && ["ready", "partial"].includes(report.status);
+  const complete = checked && report.status === "ready";
+  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked;
+  const badge = document.getElementById("sourceValidationStatus");
+  if (badge) {
+    badge.textContent = complete ? "Sources checked" : checked ? "Review gaps" : "Check sources";
+    badge.classList.toggle("status-badge-ready", complete);
   }
-
-  const readinessStatus = document.getElementById("runReadinessStatus");
-  if (readinessStatus) {
-    readinessStatus.textContent = isReady
-      ? "All required sources are selected. The run is ready to generate."
-      : "Select classes, swimmers, and an instructor source to continue.";
-    readinessStatus.classList.toggle("run-status-ready", isReady);
+  const status = document.getElementById("runReadinessStatus");
+  if (status) {
+    const pool = report?.pool;
+    if (checked) {
+      const summary = `Bookings: ${report.group_count} · Usable instructors: ${pool.usable} · Excluded: ${pool.excluded}.`;
+      status.textContent = summary + (complete ? " Ready to generate." :
+        " You can generate. Groups with missing information or no qualified instructor stay unassigned.");
+    } else {
+      status.textContent = report?.error || "Sources have not been verified. Recheck sources before matching.";
+    }
+    status.classList.toggle("run-status-ready", complete);
   }
-
   dataSourcesSummarySettings = settings;
-  refreshDbInstructorCount(settings);
+  renderSourceReview(report);
   renderDataSourcesSummary();
 }
 
@@ -523,6 +514,9 @@ function wireGenerateFlow() {
       }
       if (!resp.ok || !result?.ok) {
         output.innerHTML = renderGenerateErrorHtml(result);
+        if (["invalid_input", "missing_input_file", "empty_input_file"].includes(result?.error_kind)) {
+          await window.AquaSettingsFiles.refreshUiFromHost().catch(() => {});
+        }
         return;
       }
 
@@ -553,9 +547,9 @@ function wireGenerateFlow() {
         localStorage.setItem(LAST_FILLED_CLASSES_KEY, rf.filled_classes_export);
         setDownloadFilledClassesButton(rf.filled_classes_export);
       }
-    } catch (e) {
+    } catch {
       output.classList.remove("hidden");
-      output.innerHTML = `<div class="status-error"><span class="status-icon" aria-hidden="true">\u2717</span><span>${esc(String(e))}</span></div>`;
+      output.innerHTML = renderGenerateErrorHtml(null);
     } finally {
       generationInProgress = false;
       generateButton.removeAttribute("aria-busy");

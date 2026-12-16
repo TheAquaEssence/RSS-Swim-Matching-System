@@ -1,6 +1,28 @@
 """Validate the release's single-slot boundary without changing group identity."""
 
+import csv
 from datetime import datetime
+
+
+class InputValidationError(ValueError):
+    """A known input fault with an operator-safe correction message."""
+
+
+def validate_csv_shape(source, description):
+    """Reject ambiguous rows before DictReader or pandas can discard ID fields."""
+    try:
+        rows = csv.reader(source, strict=True)
+        headers = next(rows, [])
+        names = [name.strip().casefold() for name in headers]
+        if len(set(names)) != len(headers) or any(not h or "\0" in h for h in names):
+            raise InputValidationError(f"{description} CSV has duplicate or invalid column names")
+        for number, row in enumerate(rows, 2):
+            if row and (len(row) != len(headers) or any("\0" in cell for cell in row)):
+                raise InputValidationError(
+                    f"{description} row {number}: check CSV fields against the header"
+                )
+    except csv.Error as exc:
+        raise InputValidationError(f"Failed to parse {description} CSV. Check quoting and field sizes.") from exc
 
 
 def validate_single_slot(rows):
@@ -8,10 +30,12 @@ def validate_single_slot(rows):
     days = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
     for row in rows:
         cid = str(row.get('class_id', '')).strip()
+        if not cid.isascii() or not cid.isdigit():
+            raise InputValidationError("Supply a numeric class_id for every booked group")
         day_text = str(row.get('day_of_week', '')).strip().casefold()
         day = next((d for d in days if day_text in (d.casefold(), d[:3].casefold())), None)
         if day is None:
-            raise ValueError(f'Class {cid}: supply one valid day of week')
+            raise InputValidationError(f'Class {cid}: supply one valid day of week')
         times = []
         for field in ('start_time', 'end_time'):
             value = str(row.get(field, '')).strip().upper()
@@ -23,13 +47,17 @@ def validate_single_slot(rows):
                 except ValueError:
                     pass
             if parsed is None:
-                raise ValueError(f'Class {cid}: missing or invalid {field}')
+                raise InputValidationError(f'Class {cid}: missing or invalid {field}')
             times.append(parsed.hour * 60 + parsed.minute)
         if times[1] - times[0] != 30:
-            raise ValueError(f'Class {cid}: the supported time slot must last 30 minutes')
+            raise InputValidationError(f'Class {cid}: the supported time slot must last 30 minutes')
         slots.add((day, *times))
+    if not slots:
+        raise InputValidationError("Supply at least one booked class in a single 30-minute slot")
     if len(slots) > 1:
         descriptions = [f'{day} {start // 60:02d}:{start % 60:02d}–{end // 60:02d}:{end % 60:02d}'
                         for day, start, end in sorted(slots)]
-        raise ValueError('Multiple time slots found: ' + '; '.join(descriptions) +
-                         '. No matching can run. Select one 30-minute slot.')
+        raise InputValidationError(
+            'Multiple time slots found: ' + '; '.join(descriptions) +
+            '. No matching can run. Select one 30-minute slot.'
+        )

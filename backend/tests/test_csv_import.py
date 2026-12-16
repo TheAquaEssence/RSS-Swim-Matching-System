@@ -132,8 +132,8 @@ def test_is_partner_students_csv_does_not_fire_on_internal_format():
     assert is_partner_students_csv(internal) is False
 
 
-def test_import_students_warns_about_skill_level_zero():
-    """import_students must include a summary warning about skill_level=0."""
+def test_import_students_warns_about_missing_skill_level():
+    """A missing current level needs review."""
     csv_text = (
         "Student ID,Student First Name,Student Last Name,Status,Age,Family,Notes\n"
         "00101,Synthetic,Student,Active,10 yrs 0 mths,Synthetic Family,0\n"
@@ -155,7 +155,7 @@ def test_import_students_uses_exported_skill_level():
     assert not any("skill_level is unresolved" in warning for warning in warnings)
 
 
-def test_import_students_infers_unambiguous_rss_level_from_current_class():
+def test_import_students_preserves_class_label_without_inventing_a_current_level():
     csv_text = (
         "Student ID,Student First Name,Student Last Name,Status,Age,Family,Current Classes\n"
         "00101,Synthetic,Student,Active,10,Synthetic Family,RSS 5 Monday 4:00 pm\n"
@@ -163,7 +163,8 @@ def test_import_students_infers_unambiguous_rss_level_from_current_class():
     converted, _ = import_students(csv_text)
     row = next(csv.DictReader(io.StringIO(converted)))
 
-    assert row["skill_level"] == "5"
+    assert row["skill_level"] == ""
+    assert row["registered_class_name"] == "RSS 5 Monday 4:00 pm"
 
 
 CLASSES_FILLED_CSV = """\
@@ -269,7 +270,7 @@ def test_import_students_does_not_set_has_special_needs_from_notes_count():
     )
     converted, _ = import_students(csv_text)
     row = next(csv.DictReader(io.StringIO(converted)))
-    assert row["has_special_needs"].lower() in ("0", "false", "")
+    assert row["has_special_needs"] == ""
 
 
 def _is_truthy_csv(value: str) -> bool:
@@ -286,7 +287,11 @@ def test_import_students_uses_special_needs_column_when_present():
     converted, _ = import_students(csv_text)
     rows = list(csv.DictReader(io.StringIO(converted)))
     assert _is_truthy_csv(rows[0]["has_special_needs"])
-    assert not _is_truthy_csv(rows[1]["has_special_needs"])
+    assert _is_truthy_csv(rows[1]["has_special_needs"])
+    flags, _ = import_students(csv_text.replace("Special Needs", "Has Special Needs"))
+    yes, no = csv.DictReader(io.StringIO(flags))
+    assert _is_truthy_csv(yes["has_special_needs"])
+    assert not _is_truthy_csv(no["has_special_needs"])
 
 
 def test_import_students_warns_when_notes_count_nonzero_and_no_special_needs_column():
@@ -296,7 +301,8 @@ def test_import_students_warns_when_notes_count_nonzero_and_no_special_needs_col
         "00101,Synthetic,Student,Active,8,Synthetic Family,2\n"
     )
     _, warnings = import_students(csv_text)
-    assert any("notes count" in w.lower() and "special needs" in w.lower() for w in warnings)
+    assert any("notes count" in w.lower() for w in warnings)
+    assert any("special needs" in w.lower() for w in warnings)
 
 
 def test_import_students_text_notes_preserved_for_solver():

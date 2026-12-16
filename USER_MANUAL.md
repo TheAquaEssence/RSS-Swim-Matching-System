@@ -8,17 +8,20 @@ bundle contract version 1.
 ## 1. What The App Does
 
 Aqua Essence assigns instructors to fixed booked swimmer groups for one
-30-minute time slot. Instructor assignments start blank, and the available
-instructor pool is supplied by staff. The app does not change swimmer groups
+30-minute time slot. Staff supply the available instructor pool and choose
+whether to keep or reassign existing instructors. The app does not change swimmer groups
 or schedule shifts. See the [product contract](docs/product-contract.md).
 
 The current candidate's internal file workflow uses:
 
-- `classes.csv` to identify fixed roster rows and their swimmer IDs, with blank instructor assignments
+- `classes.csv` to identify fixed roster rows and their swimmer IDs, with optional existing assignments
 - `swimmers.csv` to provide the profiles referenced by those roster rows
-- `instructors.csv` to define which instructors are available and what profiles they have
+- `instructors.csv` to identify available instructors and, in CSV mode, supply their profiles
 
-The app can also read Jackrabbit partner exports directly from `.csv`, `.xlsx`, and `.xlsm` files. If you pick a partner export, Aqua Essence converts it to the internal format automatically when you generate a solution.
+For Jackrabbit bookings, import the export bundle with active enrollment links.
+A standalone class export or a student's class name cannot establish membership.
+The app can convert supported student and staff exports from `.csv`, `.xlsx`
+and `.xlsm` files. Supply a fixed roster separately when using those files.
 
 If you use Excel workbooks, the app reads the first worksheet in the file. If your export is not on the first sheet, save it as CSV first or move the export to the first sheet.
 
@@ -42,9 +45,9 @@ class export already supplies a fixed roster in this format.
 
 | File | Required | Purpose | Typical Source |
 | --- | --- | --- | --- |
-| `classes.csv` | Yes | Fixed swimmer/pair roster rows for one slot, with blank instructor assignments | Prepared internal roster |
+| `classes.csv` | Yes | Fixed swimmer/pair roster rows for one slot, with optional existing assignments | Prepared internal roster |
 | `swimmers.csv` | Yes, currently | Profiles for the swimmers already booked in the roster | Enriched student data |
-| `instructors.csv` | Yes | Defines the active teaching staff available for matching | Jackrabbit ActiveStaff export |
+| `instructors.csv` | Yes | Lists only the instructors available for this slot | Selected IDs with saved profiles, or a full-profile CSV |
 
 You can also supply these optional files in **Data & settings**:
 
@@ -70,11 +73,36 @@ In the **Matching** workspace:
 
 1. Select `classes.csv`
 2. Select `swimmers.csv`
-3. Select `instructors.csv`
+3. Under **Available instructors for this slot**, select the list for this slot.
+   **Change file** and **Clear** also work with saved profiles enabled. If a
+   demo file appears, select the actual pool before matching.
 
-The **Generate matching** button becomes available only when all required
-sources are ready. **Use database instructors** supplies saved profiles for the
-instructor IDs in the selected fixed-roster pool; it does not add older staff.
+Turn on **Use saved instructor profiles** for an ID list. Use one
+`instructor_id` column with one nonblank, unique ID per row. Keep leading
+zeroes, since `007` and `7` identify different instructors. Selecting a pool
+does not import or change profiles. The staffing overview covers everyone
+in the database. Only the selected IDs establish availability.
+
+Check the counts and IDs beside the file name before generating.
+
+- **Complete** means the saved profile has the required fields. Each booking
+  still needs an instructor with the appropriate qualifications.
+- **Missing** means the ID has no saved profile. In **Manage Instructors**,
+  use **Import CSV** with instructor IDs and names. Review changes before
+  applying them. If the database is empty, start in **Data & settings** →
+  **Manage instructors**, then enable saved profiles in Matching.
+- **Incomplete** means the ID exists but needs attention. Match the ID beside
+  the name, click **Edit**, and verify both names, both colors, both styles
+  and baby, adult and adapted teaching qualifications. A color or style missing
+  from the selected reference tables also makes a profile incomplete. Save and
+  close the editor to refresh the pool. Gaps in qualified staffing can leave groups
+  unassigned.
+- Fix duplicate or blank IDs in the source and choose **Recheck pool**.
+  If the database is unavailable, restore access and recheck before matching.
+
+For a full-profile CSV, turn off **Use saved instructor profiles**. The file
+must supply the profiles as well as availability. The pool check in CSV mode
+does not compare the file against saved profiles.
 
 ### Step 3: Add optional files if you have them
 
@@ -91,7 +119,27 @@ Notes:
 - The last completed result is also restored if its files remain available and
   valid. Recovery does not add those assignments to teaching history.
 
-### Step 4: Click `Generate matching`
+### Step 4: Check readiness and click `Generate matching`
+
+**Selected file** identifies a choice. Check the status above the files and the
+booking review below them. Choose **Recheck sources** after changing a file
+outside the app. This check leaves the files and previous results unchanged.
+
+- **Check sources** means matching is blocked. Supply one 30-minute slot and
+  unique booking membership. Internal rosters need `class_id`, `day_of_week`,
+  `start_time`, `end_time`, `swimmer_1_id` and optionally `swimmer_2_id`.
+- **Review gaps** allows a partial run. Review the class and swimmer IDs beside
+  each reason. A blank booking, missing swimmer record or missing name, age,
+  current RSS level or adapted-teaching answer leaves the group unassigned.
+  Both members of a pair stay together. You can correct profiles first or
+  generate and review the unassigned groups. An unknown survey type is allowed.
+- **Sources checked** means the source checks passed. The number of usable
+  instructor profiles does not guarantee a qualified instructor for every group.
+
+Keep **Synthetic demo** files together and use CSV instructor profiles for the
+demo. Select your own roster, swimmers and available pool for a live run. If a
+selected file disappears, select it again. For optional history you can also
+choose **Use no history**.
 
 When you click **Generate matching**, Aqua Essence:
 
@@ -99,7 +147,7 @@ When you click **Generate matching**, Aqua Essence:
 2. Detects whether each selected file is already in the internal format or is a Jackrabbit partner export.
 3. Converts partner exports automatically when needed.
 4. Normalizes swimmer and instructor data before solving.
-5. Runs the selected solver.
+5. Runs matching in an isolated worker.
 6. Opens the **Results** workspace.
 
 ### Step 5: Review the outputs
@@ -147,7 +195,9 @@ larger than two are rejected. Only archived links enter teaching history.
 After import, review every warning:
 
 - A missing age, `Skill Level` or `Special Needs` value stays blank; Aqua Essence
-  does not infer it from another field.
+  does not infer it from another field. Any nonblank Jackrabbit `Special Needs`
+  text, including a single `0`, requires adapted teaching. Internal boolean
+  fields keep their yes/no meaning.
 - Imported swimmers use `Non-Response / Unknown` until intake or survey data is
   supplied.
 - Staff data supplies identity only. Existing desktop-curated instructor
@@ -158,11 +208,18 @@ After import, review every warning:
 - A fixed group with missing required information stays together and unassigned
   while complete groups are matched. Review the reason in the results or export.
   The manager can optionally use **Edit swimmers** beside the swimmer file to
-  correct names, age, current RSS level, survey type, adapted needs and notes.
-  Leave unknown age/level blank and choose Unknown for unresolved adapted needs.
+  correct names, age, current RSS level and survey type. Leave unknown age
+  or level blank.
+- Set **Requires adapted teaching** to **Yes**, **No** or **Unknown**.
+  Choose **Unknown** if the requirement is unresolved. Enter relevant guidance
+  in **Adapted teaching details**. Editing this text leaves the requirement
+  unchanged. Use **Instructor requests** for preferences and exclusions.
+  Review the results to confirm how requests were handled.
+- **Edit swimmers** also accepts a standalone Jackrabbit student export.
   Save each swimmer, then run matching again. Saving selects a new source copy
-  without overwriting the imported file. Existing results do not change until
-  matching is rerun. A new import does not reuse these edits.
+  without overwriting the imported file. Select a swimmer’s name in the results
+  to review the profile saved for that run. Existing results do not change
+  until matching is rerun. A new import does not reuse these edits.
 - The editor preserves IDs and pair membership. Missing swimmer records or
   enrollment links still require a corrected import. Non-RSS baby-program
   levels are not yet supported; do not invent an RSS level for them.
@@ -265,7 +322,7 @@ Best practice:
 
 ### 7.6 Edit Instructor Styles And Colors Directly On The Selected Instructor File
 
-After you select an instructors file, an **Edit styles and colors** button appears beside it.
+In CSV mode, an **Edit styles and colors** button appears beside the selected file.
 
 Use this when you want to update instructor personality and style assignments directly in the selected instructor source file.
 
@@ -334,7 +391,7 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 
 - Use internal CSV files when you want the cleanest editing workflow for reference tables and rankings.
 - Use Jackrabbit exports when you want the app to convert current operational data quickly.
-- If a run fails because instructors do not match, compare the instructor names in the classes file with the names in the selected instructor file.
+- If instructors do not match, compare the exact IDs in the class roster, selected pool and profiles, including leading zeroes.
 - If a run fails because registered classes do not match, refresh both the classes and students exports from the same Jackrabbit snapshot.
 - Review all `review` and `urgent` flags before finalizing the schedule.
 - Finalizing here means staff approval of the proposal; an in-app Finalize
@@ -361,19 +418,15 @@ manual cleanup, and public-release rules.
 
 ### `Generate matching` is disabled
 
-Make sure all three core files are selected:
-
-- `classes.csv`
-- `swimmers.csv`
-- `instructors.csv`
+Read **Run readiness** in Matching. Check all three core files, even when
+using saved instructor profiles. Replace missing or mixed demo files, clear
+unwanted history in **Data & settings**, then choose **Recheck sources**.
 
 ### A swimmer was not rostered into the expected class
 
-Check:
-
-- the students export contains `Current Classes`
-- the class name in the students file matches the classes file exactly
-- the class exists and is active in the selected classes file
+Check the active enrollment links in the bundle or the swimmer IDs on the
+internal roster. Preserve leading zeroes. Class names alone cannot link
+bookings. Correct membership in the source and import it again.
 
 ### Special-needs routing looks wrong
 

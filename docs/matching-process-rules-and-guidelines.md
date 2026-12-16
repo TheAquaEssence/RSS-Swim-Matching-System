@@ -39,15 +39,21 @@ The solver expects a request containing paths to these CSV files:
 
 ## 3. Class Data Rules
 
-Each release roster row represents one fixed individual or pair needing an
-instructor. Preserve its class ID and swimmer IDs; instructor assignments start
-blank. The current internal schema uses `swimmer_1_id` and `swimmer_2_id` to
-identify the booked group and a separate swimmers file for profile fields.
+Each roster row represents one booked individual or pair in the same 30-minute
+slot. Provide a unique `class_id`, `day_of_week`, `start_time`, `end_time`,
+`swimmer_1_id` and optional `swimmer_2_id`. Keep IDs as strings, including leading
+zeroes. Each swimmer belongs to at most one booking. An instructor can teach at
+most one booking. Choose **Keep** or **Reassign** for existing instructors.
 
-The candidate also contains older instructor-filled and converted partner paths.
-They are transitional compatibility paths, not the release product contract.
-Do not resolve missing instructor IDs by guessing from names. Operational IDs
-are preserved as strings, including leading zeroes.
+Generation requires explicit membership columns. For Jackrabbit data, import
+the bundle with active enrollment links. A class template by itself cannot
+establish membership. Only internal solver callers can use the legacy workflow.
+
+A class with empty membership stays visible for review. Missing swimmer profiles
+or required values leave the entire affected booking unassigned. Correct malformed
+IDs, repeated membership, invalid schedules and invalid RSS levels before running
+the matcher. Whenever both values are known, paired swimmers may differ by at
+most one RSS level and two years, even if another field is missing.
 
 Day abbreviations are normalized:
 
@@ -86,18 +92,11 @@ The expected partner class columns include:
 - `Open`
 - `Size`
 
-During conversion:
-
-1. Rows with `Status != Active` are skipped.
-2. Rows without an instructor are skipped.
-3. Multi-instructor cells are split into one row per instructor.
-4. Dates are converted from `M/D/YYYY` or `M/D/YY` to `YYYY-MM-DD`.
-5. New `class_id` values are assigned sequentially.
-6. `cat_2` is left blank because there is no source field in the partner export.
-7. The converted class file uses `instructor_name`, not `instructor_id`.
-
-`backend/csv_import.py` performs this conversion for the active FastAPI
-application before the Python CP-SAT solver runs.
+Conversion preserves active class IDs and instructor identities, including
+classes with no assigned instructor. The bundle importer combines matching class
+metadata across instructor rows, deduplicates active enrollment links, and keeps
+archived links separate for history. Conflicting membership, unknown enrollment
+status and groups with more than two swimmers require correction.
 
 ## 5. Swimmer Data Rules
 
@@ -113,12 +112,8 @@ Each swimmer row contains:
 - `notes`
 - `pair_id`
 
-`pair_id` controls pre-paired swimmers:
-
-- Blank or missing `pair_id` means the swimmer is an individual.
-- Exactly two swimmers with the same `pair_id` are treated as a pair.
-- One swimmer with a `pair_id` is treated as an individual.
-- More than two swimmers with the same `pair_id` raises an error.
+Fixed-roster generation ignores legacy `pair_id` values. Only the class
+membership columns determine which swimmers share a booking.
 
 The canonical Non-Response / Unknown type is ID 8 (see `core/swimmer_types.py`).
 Missing/unrecognized types are normalized through the configured non-response
@@ -253,7 +248,8 @@ Examples:
 
 `no` is treated as a synonym for `avoid`.
 
-The parser expects full instructor names, not short Jackrabbit names.
+Use full instructor names. Fixed-roster exclusions ignore letter case.
+Preferences require the exact spelling and case.
 
 ### Notes in Phase 1
 
@@ -738,7 +734,7 @@ The full session cycle for Jackrabbit-sourced data:
 1. **Capture in Jackrabbit:** Use the browser extension on the Students and AllClasses pages. Use the Staff page when historical continuity data is needed.
 2. **Download one bundle:** Choose **Download Aqua Essence bundle** to create `aqua_essence_jackrabbit_export.json` (format version 1).
 3. **Import in desktop:** Choose **Import export**. The app validates and converts the bundled students, classes, and staff CSVs, selects the sources, adds only missing instructors, and imports historical pairings.
-4. **Review incomplete fields:** Resolve any swimmer whose `Skill Level` or special-needs value was not exported. Complete new instructor identities and review non-response swimmer types. The import does not infer these values, and matching is blocked while an imported instructor profile remains incomplete.
+4. **Review incomplete fields:** Resolve any swimmer whose `Skill Level` or special-needs value was not exported. Complete new instructor identities and review non-response swimmer types. Incomplete instructors stay out of matching. Other eligible instructors can still teach complete bookings.
 5. **Generate:** Run the matcher after the source readiness indicators are valid.
 
 ### Fields that still need review
@@ -748,7 +744,7 @@ The full session cycle for Jackrabbit-sourced data:
 | Instructor teaching/profile attributes | Jackrabbit staff identities are bundled or supplemented from class xIDs. Missing color, style, status, position, and qualification values remain incomplete without overwriting curated database profiles. Incomplete profiles cannot be matched until an operator completes them. |
 | Historical pairings | Bundled when staff history has been captured; otherwise the pairing CSV is header-only. |
 | `swimmer_type_id` | Not exported. Defaults to 0 (non-response) until survey data is linked. |
-| `skill_level` (RSS level) | Uses exported `Skill Level` only. Missing values remain blank and must be supplied before solving. |
+| `skill_level` (RSS level) | Uses exported `Skill Level` only. A blank value keeps that booking unassigned for review. |
 ### Current-run corrections and slot checks
 
 Fixed-roster generation and bundle import validate one common day and a

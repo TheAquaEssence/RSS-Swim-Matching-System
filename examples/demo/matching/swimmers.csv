@@ -1,12 +1,7 @@
 swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs,notes,pair_id
-1,John,Kelly,2,6,5.5,False,,
-2,Savannah,Wilkerson,5,8,8.5,True,ADHD - needs adapted instructor,
-3,Tracy,Shea,7,8,6.5,False,,
-4,Katherine,Castillo,7,5,5.2,False,working on back float,2
-5,George,Sims,6,12,16.3,False,,
-6,Joan,Suarez,3,4,6.8,False,nervous around deep water,2
-7,Juan,Russo,5,10,16.2,False,,1
-8,Michael,Gallagher,3,6,13.3,False,,
-9,Melinda,Klein,1,1,3.0,False,,
-10,Sherri,Black,6,9,16.4,True,autism - routine and structure important,
-11,Dan,Johnson,5,9,15.1,True,autism - routine and structure important,1
+00101,Ari,Brook,2,1,2,False,,
+00102,Sam,Lake,7,5,18,False,,
+00103,Kit,Reed,3,3,7,False,,
+00104,Lee,Marsh,1,4,9,True,,
+00105,Jo,Bay,6,6,11,False,,
+00106,Max,Dale,8,6,12,False,,

@@ -559,22 +559,10 @@ def _instructor_row_to_dict(row: sqlite3.Row) -> dict:
     return d
 
 
-def _int_or_none(val: Any) -> Optional[int]:
-    v = str(val or "").strip()
-    try:
-        return int(v) if v else None
-    except ValueError:
-        return None
-
-
-def _bool_int(val: Any) -> int:
-    v = str(val or "").strip()
-    return 1 if v in ("1", "true", "True", "yes") else 0
-
-
 # Fields compared/written by the CSV import (derived fields are recomputed)
 _IMPORT_NAME_FIELDS = ("first_name", "last_name")
-_IMPORT_BOOL_FIELDS = ("is_team_captain", "can_teach_babies", "can_teach_adults", "can_teach_adapted")
+_QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
+_IMPORT_BOOL_FIELDS = ("is_team_captain", *_QUALIFICATIONS)
 _IMPORT_FIELDS = _IMPORT_NAME_FIELDS + _PROFILE_FIELDS + _IMPORT_BOOL_FIELDS
 
 # Human-friendly CSV headers accepted for the profile id columns
@@ -594,9 +582,9 @@ def _parse_capability(value: Any, field: str, row_num: int, warnings: list[str])
     v = str(value or "").strip().lower()
     if v in _CAPABILITY_TRUE_VALUES:
         return 1
-    if v in _CAPABILITY_FALSE_VALUES:
+    if v in _CAPABILITY_FALSE_VALUES or v == "?":
         return 0
-    warnings.append(f"Row {row_num}: unrecognized {field} value {str(value).strip()!r} — treated as No")
+    warnings.append(f"Row {row_num}: unrecognized {field} value {str(value).strip()!r} — review required")
     return 0
 
 
@@ -636,23 +624,28 @@ def _resolve_reference_value(
     return None
 
 
-def _derived_profile_fields(row: dict) -> tuple[int, int]:
-    """Return (used_default_profile, profile_source) derived from the four profile fields."""
-    filled = [row.get(f) not in (None, "", 0) for f in _PROFILE_FIELDS]
-    if all(filled):
-        return 0, 0
-    return 1, (2 if any(filled) else 1)
+def _derived_profile_fields(row: dict, qualifications_known: bool) -> tuple[int, int]:
+    """SQLite stores unchecked and unknown as zero. Keep unknown profiles blocked."""
+    if not qualifications_known or any(row.get(f) not in (0, 1) for f in _QUALIFICATIONS):
+        return 1, 1
+    if not all(str(row.get(f) or "").strip() for f in _IMPORT_NAME_FIELDS):
+        return 1, 2
+    if not all(isinstance(row.get(f), int) and row[f] > 0 for f in _PROFILE_FIELDS):
+        return 1, 2
+    return 0, 0
 
 
 def parse_instructors_csv_text(
     csv_text: str,
     color_lookup: Optional[dict] = None,
     style_lookup: Optional[dict] = None,
+    *,
+    strict_ids: bool = False,
 ) -> tuple[list[dict], list[str]]:
     """
     Parse instructors CSV text into normalized row dicts.
     Returns (rows, warnings). Raises ValueError on missing required columns.
-    Duplicate instructor_id rows are collapsed (last row wins, with a warning).
+    Preview warns on ambiguous IDs. Writes reject them before changing the database.
 
     Accepts both machine and human-friendly formats:
     - capability columns: 1/0, True/False, T/F, Yes/No, X/blank
@@ -660,8 +653,15 @@ def parse_instructors_csv_text(
       primary_color, etc.); lookups map lowercase name → (id, canonical_name)
     """
     reader = csv.DictReader(io.StringIO(csv_text.lstrip('﻿')))
-    required = {"instructor_id", "first_name"}
-    missing = required - set(reader.fieldnames or [])
+    required = {"instructor_id"}
+    headers = reader.fieldnames or []
+    if len(headers) != len(set(headers)):
+        raise ValueError("Duplicate instructor CSV columns")
+    human_format = all(f.removesuffix("_id") in headers and f not in headers for f in _PROFILE_FIELDS)
+    valid_flags = _CAPABILITY_TRUE_VALUES | _CAPABILITY_FALSE_VALUES
+    if not human_format:
+        valid_flags.discard("")
+    missing = required - set(headers)
     if missing:
         raise ValueError(f"Instructor CSV is missing columns: {sorted(missing)}")
 
@@ -674,6 +674,10 @@ def parse_instructors_csv_text(
     by_id: dict[str, dict] = {}
     for row_num, r in enumerate(reader, start=2):
         iid = str(r.get("instructor_id") or "").strip()
+        if None in r or None in r.values():
+            raise ValueError(f"Row {row_num}: wrong number of instructor fields")
+        if strict_ids and (not iid or iid in by_id):
+            raise ValueError(f"Row {row_num}: missing or duplicate instructor_id")
         if not iid:
             warnings.append(f"Row {row_num}: skipped — missing instructor_id")
             continue
@@ -688,6 +692,23 @@ def parse_instructors_csv_text(
             row[f] = _resolve_reference_value(raw, lookups[f], f, row_num, warnings)
         for f in _IMPORT_BOOL_FIELDS:
             row[f] = _parse_capability(r.get(f), f, row_num, warnings)
+        defaulted = (
+            (r.get("profile_source") or "").strip() not in {"", "0"}
+            or (r.get("used_default_profile") or "").strip().lower() not in {"", "0", "false", "no", "n"}
+        )
+        # Human X/blank exports explicitly use a blank for No. In machine
+        # inputs an absent, blank or invalid capability is unknown.
+        known = all(f in r and r[f].strip().lower() in valid_flags for f in _QUALIFICATIONS)
+        if defaulted:
+            for f in _PROFILE_FIELDS:
+                row[f] = None
+            for f in _IMPORT_BOOL_FIELDS:
+                row[f] = 0
+        row["used_default_profile"], row["profile_source"] = _derived_profile_fields(
+            row, known and not defaulted
+        )
+        if row["profile_source"]:
+            warnings.append(f"Row {row_num}: complete the instructor profile and teaching qualifications")
         by_id[iid] = row
 
     return list(by_id.values()), warnings
@@ -721,12 +742,20 @@ def preview_instructors_import(
         if current is None:
             new_rows.append(dict(row))
             continue
+        # An identity refresh must not propose clearing curated fields.
+        if row["profile_source"] == 1:
+            unchanged += 1
+            continue
         changes = []
         for f in _IMPORT_FIELDS:
             old_val = current.get(f)
             new_val = row.get(f)
             if f in _IMPORT_NAME_FIELDS:
                 old_val = str(old_val or "").strip()
+            elif f in _QUALIFICATIONS and current["profile_source"] == 1:
+                # The editor submits only the fields offered for review. Stored
+                # placeholders need explicit confirmation even when the CSV says No.
+                old_val = None
             elif f in _IMPORT_BOOL_FIELDS:
                 old_val = 1 if old_val else 0
             if old_val != new_val:
@@ -784,14 +813,18 @@ def apply_instructors_import(
         instructors, take only those fields from the CSV and keep the rest of
         the DB row as-is. An empty/unknown field list means nothing to apply.
 
-    used_default_profile and profile_source are recomputed from the merged
-    profile fields (CSV values for those columns are ignored).
+    Identity-only and defaulted rows never replace a saved profile. A CSV
+    cannot mark a profile complete without all required values.
 
     Before writing, the previous state of every affected row is snapshotted
     into instructor_import_history so the import can be undone.
     Returns {"created": n, "updated": n, "history_id": id}.
     """
-    rows, _ = parse_instructors_csv_text(csv_text, color_lookup, style_lookup)
+    rows, _ = parse_instructors_csv_text(csv_text, color_lookup, style_lookup, strict_ids=True)
+    return _apply_instructor_rows(rows, accepted, imported_by)
+
+
+def _apply_instructor_rows(rows: list[dict], accepted: list, imported_by: Optional[str]) -> dict:
     rows_by_id = {r["instructor_id"]: r for r in rows}
 
     requested: dict[str, Optional[list[str]]] = {}
@@ -822,22 +855,25 @@ def apply_instructors_import(
             if fields is not None and not fields:
                 continue  # explicit empty selection — nothing to apply
             if iid in existing_ids:
-                before = con.execute(
+                if row["profile_source"] == 1:
+                    continue
+                before = dict(con.execute(
                     "SELECT * FROM instructors WHERE instructor_id = ?", (iid,)
-                ).fetchone()
-                previous_rows.append(dict(before))
+                ).fetchone())
+                previous_rows.append(before)
+                if fields is not None:
+                    # A partial profile may retain explicit qualifications
+                    # when this upload independently confirms the same values.
+                    confirmed = before["profile_source"] == 0 and not before["used_default_profile"]
+                    known = confirmed or all(
+                        f in fields or (before["profile_source"] == 2 and row[f] == before[f])
+                        for f in _QUALIFICATIONS
+                    )
+                    row = {**before, **{f: row[f] for f in fields}}
+                    row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row, known)
             else:
                 created_ids.append(iid)
-            if fields is not None and iid in existing_ids:
-                existing = con.execute(
-                    "SELECT * FROM instructors WHERE instructor_id = ?", (iid,)
-                ).fetchone()
-                merged = {f: existing[f] for f in _IMPORT_FIELDS}
-                merged["instructor_id"] = iid
-                for f in fields:
-                    merged[f] = row[f]
-                row = merged
-            used_default, profile_source = _derived_profile_fields(row)
+            used_default, profile_source = row["used_default_profile"], row["profile_source"]
             con.execute(
                 """
                 INSERT INTO instructors (
@@ -994,70 +1030,10 @@ def undo_instructors_import(history_id: Optional[int] = None) -> dict:
 
 
 def import_instructors_csv(csv_path: Path) -> int:
-    """
-    Load (or reload) instructors from the enriched CSV produced by
-    scripts/enrich_instructors.py.  Uses UPSERT so re-runs are safe.
-    Returns the number of rows upserted.
-    """
-    required = {"instructor_id", "first_name"}
-    count = 0
-    now = datetime.now(timezone.utc).isoformat()
-
-    with open(csv_path, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        missing = required - set(reader.fieldnames or [])
-        if missing:
-            raise ValueError(f"Instructor CSV is missing columns: {sorted(missing)}")
-
-        rows = list(reader)
-
-    with _db_lock, _connect() as con:
-        for r in rows:
-            con.execute(
-                """
-                INSERT INTO instructors (
-                    instructor_id, first_name, last_name,
-                    primary_color_id, secondary_color_id,
-                    primary_style_id, secondary_style_id,
-                    is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted,
-                    used_default_profile, profile_source, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(instructor_id) DO UPDATE SET
-                    first_name           = excluded.first_name,
-                    last_name            = excluded.last_name,
-                    primary_color_id     = excluded.primary_color_id,
-                    secondary_color_id   = excluded.secondary_color_id,
-                    primary_style_id     = excluded.primary_style_id,
-                    secondary_style_id   = excluded.secondary_style_id,
-                    is_team_captain      = excluded.is_team_captain,
-                    can_teach_babies     = excluded.can_teach_babies,
-                    can_teach_adults     = excluded.can_teach_adults,
-                    can_teach_adapted    = excluded.can_teach_adapted,
-                    used_default_profile = excluded.used_default_profile,
-                    profile_source       = excluded.profile_source,
-                    updated_at           = excluded.updated_at
-                """,
-                (
-                    r["instructor_id"].strip(),
-                    r.get("first_name", "").strip(),
-                    r.get("last_name", "").strip(),
-                    _int_or_none(r.get("primary_color_id", "")),
-                    _int_or_none(r.get("secondary_color_id", "")),
-                    _int_or_none(r.get("primary_style_id", "")),
-                    _int_or_none(r.get("secondary_style_id", "")),
-                    _bool_int(r.get("is_team_captain", "0")),
-                    _bool_int(r.get("can_teach_babies", "0")),
-                    _bool_int(r.get("can_teach_adults", "0")),
-                    _bool_int(r.get("can_teach_adapted", "0")),
-                    _bool_int(r.get("used_default_profile", "1")),
-                    int(r.get("profile_source", "1") or "1"),
-                    now,
-                ),
-            )
-            count += 1
-        con.commit()
-
-    return count
+    """Apply the same completion and identity rules as a reviewed upload."""
+    rows, _ = parse_instructors_csv_text(csv_path.read_text(encoding="utf-8-sig"), strict_ids=True)
+    result = _apply_instructor_rows(rows, [row["instructor_id"] for row in rows], None)
+    return result["created"] + result["updated"]
 
 
 def list_instructors(needs_update_only: bool = False) -> list[dict]:
@@ -1091,7 +1067,7 @@ def update_instructor(
     """
     Update editable fields on an instructor row.
     Automatically recalculates used_default_profile and profile_source from
-    the four profile fields after the update. updated_by records who made the
+    the merged traits and explicit qualifications. updated_by records who made the
     change (None when no operator name was provided).
     Returns the updated instructor dict, or None if not found.
     """
@@ -1114,15 +1090,17 @@ def update_instructor(
         merged = dict(existing)
         merged.update(allowed)
 
-        all_filled = all(
-            merged.get(f) not in (None, "", 0)
-            for f in _PROFILE_FIELDS
-        )
-        used_default  = 0 if all_filled else 1
-        profile_source = 0 if all_filled else (
-            2 if any(merged.get(f) not in (None, "", 0) for f in _PROFILE_FIELDS)
-            else 1
-        )
+        # An older partial record may include default capabilities. Require
+        # explicit confirmation before a panel edit can promote it.
+        confirmed = existing["profile_source"] == 0 and not existing["used_default_profile"]
+        known = confirmed or set(_QUALIFICATIONS) <= allowed.keys()
+        used_default, profile_source = _derived_profile_fields(merged, known)
+
+        # Non-null SQLite fields cannot represent unknown. The completion
+        # marker above keeps malformed or cleared capabilities ineligible.
+        for field in _QUALIFICATIONS:
+            if field in allowed and allowed[field] not in (0, 1):
+                allowed[field] = 0
 
         # Apply update
         set_clause = ", ".join(f"{k} = ?" for k in allowed)
@@ -1141,7 +1119,7 @@ def update_instructor(
 def export_instructors_solver_csv() -> str:
     """
     Return instructors as CSV in the solver's expected format (includes the
-    can_teach_NL column, which the DB does not track — defaulted to 1).
+    can_teach_NL column, which the DB does not track and cannot certify).
     """
     headers = [
         "instructor_id", "first_name", "last_name",
@@ -1154,7 +1132,7 @@ def export_instructors_solver_csv() -> str:
     writer = csv.DictWriter(out, fieldnames=headers, lineterminator="\n", extrasaction="ignore")
     writer.writeheader()
     for r in rows:
-        writer.writerow({**r, "can_teach_NL": 1})
+        writer.writerow({**r, "can_teach_NL": 0})
     return out.getvalue()
 
 
@@ -1218,7 +1196,7 @@ def export_instructors_csv(
 ) -> str:
     """
     Return a human-friendly CSV of instructors for editing in a spreadsheet:
-    - capability columns use 'X' (can teach) / blank (can't)
+    - capability columns use 'X' (can teach) / blank (can't) / '?' (unconfirmed)
     - color/style columns contain names when id→name maps are provided
       (falling back to the raw id), under primary_color/primary_style headers
     - derived columns (used_default_profile) are omitted
@@ -1248,6 +1226,8 @@ def export_instructors_csv(
     writer = csv.DictWriter(out, fieldnames=headers, lineterminator="\n")
     writer.writeheader()
     for r in rows:
+        # An unchecked box on an unconfirmed record is not an explicit No.
+        unchecked = "?" if r["profile_source"] == 1 else ""
         writer.writerow({
             "instructor_id": r["instructor_id"],
             "first_name": r.get("first_name", ""),
@@ -1257,8 +1237,6 @@ def export_instructors_csv(
             "primary_style": ref_name(r.get("primary_style_id"), style_names),
             "secondary_style": ref_name(r.get("secondary_style_id"), style_names),
             "is_team_captain": "X" if r.get("is_team_captain") else "",
-            "can_teach_babies": "X" if r.get("can_teach_babies") else "",
-            "can_teach_adults": "X" if r.get("can_teach_adults") else "",
-            "can_teach_adapted": "X" if r.get("can_teach_adapted") else "",
+            **{field: "X" if r[field] == 1 else unchecked for field in _QUALIFICATIONS},
         })
     return out.getvalue()

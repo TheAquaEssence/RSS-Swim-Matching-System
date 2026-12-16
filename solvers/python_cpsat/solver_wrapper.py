@@ -61,6 +61,7 @@ _user_site = site.getusersitepackages()
 if _user_site and _user_site not in sys.path:
     sys.path.insert(0, _user_site)
 
+from core.roster_scope import InputValidationError
 from core.scoring import CompatibilityScorer, RankingLoader
 from core.flags import (
     FLAG_CODES,
@@ -86,6 +87,7 @@ from solvers.python_cpsat.engine.phase3_explainability import (
 )
 from solvers.python_cpsat.engine.fixed_class_workflow import (
     preassigned_pass_fixed_rosters,
+    validate_fixed_matches,
     compatibility_pass_fixed_rosters,
     continuity_pass_fixed_rosters,
 )
@@ -215,10 +217,12 @@ def main(argv=None):
 
             logger.info("Resolved solver input paths", extra={"event": "wrapper_inputs_resolved"})
 
-            from dataclasses import replace
+            from dataclasses import asdict, replace
             from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
             partial = prepare_partial_roster(
                 classes_path, swimmers_path, instructors_path, historical_path, job_dir,
+                reference_paths=(Path(source_dir) / "personality_colors.csv", Path(source_dir) / "instructor_styles.csv"),
+                require_fixed_roster=config.get("require_fixed_roster", False),
             )
             classes_path = partial.paths['classes']
             swimmers_path = partial.paths['swimmers']
@@ -256,6 +260,13 @@ def main(argv=None):
                     pair_classes,
                     instructors,
                 )
+                kept = {m["class_id"] for m in preassigned_matches}
+                for booking in loader.classes.values():
+                    if booking.instructor_id is not None and booking.class_id not in kept:
+                        raise InputValidationError(
+                            f"Class {booking.class_id}: cannot keep this instructor. Check both swimmers' "
+                            "exclusions, qualifications and instructor availability, or choose Reassign."
+                        )
                 if enable_continuity:
                     (
                         continuity_matches,
@@ -313,6 +324,9 @@ def main(argv=None):
                 loader.classes,
             )
 
+            if use_fixed_class_rosters:
+                validate_fixed_matches(all_matches, loader)
+
             assigned_ids = set()
             for m in all_matches:
                 if m['type'] == 'pair':
@@ -334,33 +348,35 @@ def main(argv=None):
                 )
             truly_unassigned.extend(partial.swimmers)
             unassigned_diagnostics.update(partial.diagnostics)
-            if partial.excluded_instructors:
-                for swimmer in truly_unassigned:
-                    if swimmer.swimmer_id in unassigned_diagnostics:
+            if use_fixed_class_rosters:
+                assigned_classes = {match["class_id"] for match in all_matches}
+                for key, cls in loader.classes.items():
+                    if cls.class_id in assigned_classes:
                         continue
+                    group = partial.groups.get(cls.class_id)
+                    if group:
+                        ids = group['ids']
+                        loader.classes[key] = replace(
+                            cls, swimmer_1_id=ids[0] if ids else None,
+                            swimmer_2_id=ids[1] if len(ids) > 1 else None,
+                        )
+                        continue
+                    ids = [sid for sid in (cls.swimmer_1_id, cls.swimmer_2_id) if sid is not None]
                     diagnostic = {
-                        'flag_codes': ['missing_required_information'],
-                        'reason': 'No eligible assignment; some supplied instructors have incomplete profiles',
-                        'missing_information': {
-                            item['instructor_id']: item['missing_fields']
-                            for item in partial.excluded_instructors
-                        },
+                        "class_id": cls.class_id,
+                        "flag_codes": [],
+                        "reason": "No available instructor met all qualifications and requests for this booking.",
                     }
-                    unassigned_diagnostics[swimmer.swimmer_id] = diagnostic
-                    for cls in loader.classes.values():
-                        if swimmer.swimmer_id in (cls.swimmer_1_id, cls.swimmer_2_id):
-                            partial.groups.setdefault(cls.class_id, {
-                                **diagnostic, 'class_id': cls.class_id,
-                                'ids': [sid for sid in (cls.swimmer_1_id, cls.swimmer_2_id) if sid is not None],
-                            })
-            for key, cls in list(loader.classes.items()):
-                group = partial.groups.get(cls.class_id)
-                if group:
-                    ids = group['ids']
-                    loader.classes[key] = replace(
-                        cls, swimmer_1_id=ids[0] if ids else None,
-                        swimmer_2_id=ids[1] if len(ids) > 1 else None,
-                    )
+                    if partial.excluded_instructors:
+                        diagnostic.update(
+                            flag_codes=["missing_required_information"],
+                            reason="No eligible assignment. Some supplied instructors have incomplete profiles.",
+                            missing_information={item["instructor_id"]: item["missing_fields"]
+                                                 for item in partial.excluded_instructors},
+                        )
+                    partial.groups[cls.class_id] = {"ids": ids, **diagnostic}
+                    for sid in ids:
+                        unassigned_diagnostics[sid] = diagnostic.copy()
 
             history_review_path = os.path.join(job_dir, 'history_review.json')
             if os.path.isfile(history_review_path):
@@ -415,7 +431,18 @@ def main(argv=None):
                     unassigned_diagnostics=unassigned_diagnostics,
                 )
 
-            from core.profiles.profile_reader import write_profiles_json
+            from core.profiles.profile_reader import build_swimmer_profile, write_profiles_json
+
+            review_profiles = {}
+            if partial.swimmers:
+                type_names = {key: value.swimmer_type_name for key, value in loader.swimmer_types.items()}
+                for swimmer in partial.swimmers:
+                    sid = swimmer.swimmer_id
+                    row = partial.review_rows.get(sid)
+                    # A missing record has only its booked ID and unknown values.
+                    profile = build_swimmer_profile(row, type_names) if row is not None else asdict(swimmer)
+                    review_profiles[sid] = {**profile, **partial.diagnostics[sid]}
+
             profiles_path = os.path.join(job_dir, 'profiles.json')
             write_profiles_json(
                 output_path=profiles_path,
@@ -424,19 +451,8 @@ def main(argv=None):
                 colors_path=resolve(ref.get('personality_colors', '')),
                 styles_path=resolve(ref.get('instructor_styles', '')),
                 types_path=resolve(ref.get('swimmer_types', '')),
+                review_profiles=review_profiles,
             )
-            if partial.swimmers:
-                with open(profiles_path, encoding='utf-8') as handle:
-                    profiles = json.load(handle)
-                for swimmer in partial.swimmers:
-                    profiles['swimmers'][swimmer.swimmer_id] = {
-                        'swimmer_id': swimmer.swimmer_id, 'name': swimmer.name,
-                        'age': swimmer.age, 'skill_level': swimmer.skill_level,
-                        'has_special_needs': swimmer.has_special_needs,
-                        **partial.diagnostics[swimmer.swimmer_id],
-                    }
-                with open(profiles_path, 'w', encoding='utf-8') as handle:
-                    json.dump(profiles, handle)
 
             total_assigned = sum(
                 2 if m['type'] == 'pair' else 1
@@ -546,6 +562,8 @@ def main(argv=None):
                 },
             )
 
+        except InputValidationError as exc:
+            result = {"ok": False, "error_kind": "invalid_input", "error": str(exc)}
         except Exception as e:
             logger.error(
                 "Solver wrapper failed",
@@ -555,9 +573,11 @@ def main(argv=None):
                     "duration_ms": round((time.perf_counter() - started) * 1000, 2),
                 },
             )
+            # Preserve diagnostics in the private job result. Generation only
+            # forwards messages explicitly marked as input validation errors.
             result = {
                 "ok": False,
-                "error": str(e),
+                "error": str(e) or "Solver execution failed",
             }
 
     with open(result_path, 'w') as f:

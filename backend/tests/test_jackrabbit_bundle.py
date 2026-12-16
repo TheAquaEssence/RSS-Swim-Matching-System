@@ -225,7 +225,7 @@ def test_required_rows_that_all_fail_conversion_are_rejected(tmp_path):
     response = _post_bundle(TestClient(server.create_app(services)), make_bundle(files=files))
 
     assert response.status_code == 400
-    assert "did not contain any usable records after conversion" in response.json()["error"]
+    assert "numeric Class ID" in response.json()["error"]
     assert services.state.settings["last_selected_files"]["classes"] == ""
 
 
@@ -387,7 +387,7 @@ def test_panel_capabilities_survive_bundle_reimport_and_database_reopen(tmp_path
 def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_path):
     files = _complete_files()
     student_rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE], newline="")))
-    student_rows[1][-1] = "0"
+    student_rows[1][-1] = "Use visual cues"
     files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, student_rows[1:])
 
     services = _test_services(tmp_path)
@@ -406,7 +406,7 @@ def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_p
                 "is_team_captain": 0,
                 "can_teach_babies": 0,
                 "can_teach_adults": 0,
-                "can_teach_adapted": 0,
+                "can_teach_adapted": 1,
             },
         )
 

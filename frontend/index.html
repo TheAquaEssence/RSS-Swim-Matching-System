@@ -104,7 +104,7 @@
             <div>
               <span class="section-eyebrow">Source data</span>
               <h2 class="card-title">Files for this run</h2>
-              <p class="card-hint">Required files are validated before the solver starts.</p>
+              <p class="card-hint">Check bookings, swimmer profiles and available instructors before matching.</p>
             </div>
             <span class="status-badge" id="sourceValidationStatus">Checking sources</span>
           </div>
@@ -147,15 +147,16 @@
 
       <div class="file-row">
         <div class="file-row-left">
-          <label class="file-label" for="instructorsBrowseButton">instructors.csv</label>
-          <div class="file-meta" id="instructorsFileMeta">Selected file: (loading...)</div>
+          <label class="file-label" for="instructorsBrowseButton">Available instructors for this slot</label>
+          <div class="file-meta" id="instructorsFileMeta" role="status" aria-live="polite">Checking instructor pool…</div>
           <label class="use-db-instructors-toggle">
-            <input type="checkbox" id="useDbInstructorsToggle" />
-            <span>Use database instructors</span>
+            <input type="checkbox" id="useDbInstructorsToggle" aria-describedby="instructorsFileMeta" />
+            <span>Use saved instructor profiles</span>
           </label>
+          <button class="link-button" id="instructorsRecheckButton" type="button">Recheck pool</button>
         </div>
         <div class="file-row-right">
-          <span class="file-meta hidden" id="instructorsDbEditorHint">Profiles live in the database — edit them in
+          <span class="file-meta hidden" id="instructorsDbEditorHint">
             <button class="link-button" id="instructorsDbEditorHintLink" type="button">Manage Instructors</button></span>
           <button class="button button-secondary hidden" id="instructorsStylesColorsEditButton" type="button">Edit styles and colors</button>
           <button class="button button-secondary" id="instructorsBrowseButton" type="button">Select file</button>
@@ -164,6 +165,8 @@
       </div>
 
       <div class="data-sources-summary hidden" id="dataSourcesSummary"></div>
+      <div class="data-sources-summary" id="sourceReviewDetails" hidden></div>
+      <button class="link-button" id="sourcesRecheckButton" type="button">Recheck sources</button>
         </section>
 
         <aside class="card run-readiness-card" aria-labelledby="run-readiness-title">
@@ -249,7 +252,7 @@
                 <th>Name</th>
                 <th>Skill Level</th>
                 <th>Age</th>
-                <th>Special Needs</th>
+                <th>Requires adapted teaching</th>
                 <th>Reason</th>
                 <th>Flags</th>
                 <th>Best Legal Match</th>
@@ -407,7 +410,7 @@
           <section class="card settings-panel" id="settings-instructors">
             <div class="settings-panel-heading">
               <div><span class="section-eyebrow">People</span><h2>Instructor profiles</h2></div>
-              <p>Maintain stored profiles and the fallback used for incomplete records.</p>
+              <p>Maintain profiles and teaching qualifications. Select availability separately in Matching.</p>
             </div>
           <div class="file-row">
             <div class="file-row-left">

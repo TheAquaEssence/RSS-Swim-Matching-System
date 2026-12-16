@@ -56,7 +56,7 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
 
         if not snapshot["last_selected_files"].get("classes"):
             return JSONResponse(
-                {"ok": False, "error": "classes.csv is required"},
+                {"ok": False, "error": "classes.csv is required", "error_kind": "invalid_input"},
                 status_code=400,
                 headers=deps.no_cache_headers,
             )

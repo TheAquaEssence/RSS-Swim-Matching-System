@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
+from core.roster_scope import InputValidationError, validate_csv_shape
 from core.swimmer_types import coerce_swimmer_type_id
 from .config import DATA_VALIDATION, PAIRING_CONSTRAINTS
 
@@ -115,18 +116,18 @@ def _required_int(
 ) -> int:
     """Parse a required finite integer with a descriptive row-level error."""
     if not _has_value(value):
-        raise ValueError(f"Row {row_number}: {field_name} is required")
+        raise InputValidationError(f"Row {row_number}: {field_name} is required")
     try:
         numeric = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"Row {row_number}: {field_name} must be an integer") from exc
+        raise InputValidationError(f"Row {row_number}: {field_name} must be an integer") from exc
     if not math.isfinite(numeric) or not numeric.is_integer():
-        raise ValueError(f"Row {row_number}: {field_name} must be a finite integer")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be a finite integer")
     parsed = int(numeric)
     if minimum is not None and parsed < minimum:
-        raise ValueError(f"Row {row_number}: {field_name} must be at least {minimum}")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be at least {minimum}")
     if maximum is not None and parsed > maximum:
-        raise ValueError(f"Row {row_number}: {field_name} must be at most {maximum}")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be at most {maximum}")
     return parsed
 
 
@@ -139,10 +140,10 @@ def _optional_positive_int(value, field_name: str, row_number: int) -> Optional[
 def _required_id(value, field_name: str, row_number: int) -> str:
     """Validate a numeric external identifier without numeric coercion."""
     if not _has_value(value):
-        raise ValueError(f"Row {row_number}: {field_name} is required")
+        raise InputValidationError(f"Row {row_number}: {field_name} is required")
     identifier = str(value).strip()
     if not identifier.isascii() or not identifier.isdigit():
-        raise ValueError(f"Row {row_number}: {field_name} must be a numeric string")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be a numeric string")
     return identifier
 
 
@@ -162,23 +163,23 @@ def _required_float(
 ) -> float:
     """Parse a required finite float with optional inclusive bounds."""
     if not _has_value(value):
-        raise ValueError(f"Row {row_number}: {field_name} is required")
+        raise InputValidationError(f"Row {row_number}: {field_name} is required")
     try:
         parsed = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"Row {row_number}: {field_name} must be numeric") from exc
+        raise InputValidationError(f"Row {row_number}: {field_name} must be numeric") from exc
     if not math.isfinite(parsed):
-        raise ValueError(f"Row {row_number}: {field_name} must be finite")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be finite")
     if minimum is not None and parsed < minimum:
-        raise ValueError(f"Row {row_number}: {field_name} must be at least {minimum}")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be at least {minimum}")
     if maximum is not None and parsed > maximum:
-        raise ValueError(f"Row {row_number}: {field_name} must be at most {maximum}")
+        raise InputValidationError(f"Row {row_number}: {field_name} must be at most {maximum}")
     return parsed
 
 
 def _required_text(value, field_name: str, row_number: int) -> str:
     if not _has_value(value):
-        raise ValueError(f"Row {row_number}: {field_name} is required")
+        raise InputValidationError(f"Row {row_number}: {field_name} is required")
     return str(value).strip()
 
 
@@ -197,7 +198,7 @@ def _coerce_bool(
     """Parse an explicit boolean; missing qualification fields fail closed."""
     if not _has_value(value):
         if default is _NO_DEFAULT:
-            raise ValueError(f"Row {row_number}: {field_name} is required")
+            raise InputValidationError(f"Row {row_number}: {field_name} is required")
         return bool(default)
     if isinstance(value, bool):
         return value
@@ -210,7 +211,7 @@ def _coerce_bool(
         return True
     if normalized in {"0", "false", "no", "n"}:
         return False
-    raise ValueError(
+    raise InputValidationError(
         f"Row {row_number}: {field_name} must be one of true/false, yes/no, or 1/0"
     )
 
@@ -218,7 +219,7 @@ def _coerce_bool(
 def _require_columns(df: pd.DataFrame, columns: set[str], description: str) -> None:
     missing = sorted(columns - set(df.columns))
     if missing:
-        raise ValueError(
+        raise InputValidationError(
             f"{description} CSV is missing required column(s): {', '.join(missing)}"
         )
 
@@ -231,13 +232,8 @@ def _reject_duplicate_keys(
     duplicates = df[df.duplicated(subset=columns, keep=False)]
     if duplicates.empty:
         return
-    rendered = sorted({
-        "/".join(str(row[column]) for column in columns)
-        for _, row in duplicates.iterrows()
-    })
-    raise ValueError(
-        f"{description} CSV contains duplicate key(s) for "
-        f"{', '.join(columns)}: {', '.join(rendered)}"
+    raise InputValidationError(
+        f"{description} CSV contains duplicate key(s) for {', '.join(columns)}"
     )
 
 
@@ -452,9 +448,14 @@ class DataLoader:
                 f"Run 'python data_generation/run_all.py --seed 42' to generate data."
             )
         try:
-            return pd.read_csv(filepath, dtype=str, keep_default_na=False)
-        except Exception as e:
-            raise ValueError(f"Failed to parse {filepath} ({description}): {e}") from e
+            with open(filepath, encoding="utf-8-sig", newline="") as source:
+                validate_csv_shape(source, description)
+                source.seek(0)
+                return pd.read_csv(source, dtype=str, keep_default_na=False)
+        except (UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+            raise InputValidationError(
+                f"Failed to parse {description} CSV. Check UTF-8 encoding, headers and quoting."
+            ) from exc
 
     def _load_reference_tables(self) -> None:
         """Load personality colors, instructor styles, and swimmer types."""
@@ -547,7 +548,7 @@ class DataLoader:
         }
         swimmer_type_id = coerce_swimmer_type_id(raw_value, swimmer_types)
         if swimmer_type_id is None:
-            raise ValueError(f"Unknown swimmer_type_id: {raw_value}")
+            raise InputValidationError("Check swimmer_type_id and the swimmer types reference")
         return swimmer_type_id
 
     # -------------------------------------------------------------------------
@@ -865,7 +866,7 @@ class DataLoader:
                 )
 
         if errors:
-            raise ValueError(f"Data validation failed:\n" + "\n".join(errors))
+            raise InputValidationError(f"Data validation failed:\n" + "\n".join(errors))
 
     # -------------------------------------------------------------------------
     # Accessor Methods

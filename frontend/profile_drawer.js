@@ -5,6 +5,7 @@
 
   const esc = window.AquaUi.escapeHtml;
   let drawerOpen = false;
+  let drawerVersion = 0;
   let latestMatchResult = null;
   let lastDrawerTrigger = null;
 
@@ -49,6 +50,7 @@
     drawer.classList.add("open");
     backdrop.setAttribute("aria-hidden", "false");
     drawer.setAttribute("aria-hidden", "false");
+    drawerVersion++;
     drawerOpen = true;
     document.getElementById("drawer-close")?.focus();
   }
@@ -60,6 +62,8 @@
     if (backdrop) backdrop.classList.remove("open");
     drawer?.setAttribute("aria-hidden", "true");
     backdrop?.setAttribute("aria-hidden", "true");
+    drawerVersion++;
+    document.getElementById("drawer-content")?.replaceChildren();
     drawerOpen = false;
     if (lastDrawerTrigger?.isConnected) lastDrawerTrigger.focus();
     lastDrawerTrigger = null;
@@ -190,7 +194,7 @@
         ["Swimmer", item.swimmer_name || item.swimmer_id || "?"],
         ["Skill Level", item.skill_level || "?"],
         ["Age", formatAge(item.age)],
-        ["Special Needs", item.has_special_needs == null ? "Unknown" : item.has_special_needs ? "Yes" : "No"],
+        ["Requires adapted teaching", item.has_special_needs == null ? "Unknown" : item.has_special_needs ? "Yes" : "No"],
         ["Reason", item.reason || ""],
         ["Best Legal Match", bestMatch],
         ["Auto-Assign Threshold", formatPercent(item.min_auto_assign_score)],
@@ -227,12 +231,21 @@
     const fragment = document.createDocumentFragment();
     fragment.append(createProfileField("Name", profile.name));
     fragment.append(createProfileField("Age", formatAge(profile.age)));
-    fragment.append(createProfileField("Type", profile.swimmer_type_name || "Type " + profile.swimmer_type_id));
-    fragment.append(createProfileField("Skill Level", profile.skill_level));
-    fragment.append(createProfileField("Special Needs", profile.has_special_needs == null ? "Unknown" : profile.has_special_needs ? "Yes" : "No"));
+    fragment.append(createProfileField("Type", profile.swimmer_type_name || (profile.swimmer_type_id ? "Type " + profile.swimmer_type_id : "Unknown")));
+    fragment.append(createProfileField("Skill Level", profile.skill_level ?? "Unknown"));
+    fragment.append(createProfileField("Requires adapted teaching", profile.has_special_needs == null ? "Unknown" : profile.has_special_needs ? "Yes" : "No"));
     fragment.append(createProfileField("Pair ID", profile.pair_id != null ? "#" + profile.pair_id : "None"));
-    fragment.append(createSectionTitle("Notes"));
-    fragment.append(createDiv("profile-notes", profile.notes ? String(profile.notes) : "No notes"));
+    for (const [title, value] of [
+      ["Adapted teaching details", profile.special_needs_details],
+      ["Instructor requests", profile.notes],
+    ]) {
+      fragment.append(createSectionTitle(title));
+      const text = value == null ? "Unavailable in this saved profile" : value || "None recorded";
+      const block = createDiv("profile-notes", text);
+      block.style.whiteSpace = "pre-wrap";
+      block.style.overflowWrap = "anywhere";
+      fragment.append(block);
+    }
     return fragment;
   }
 
@@ -264,16 +277,18 @@
 
   async function fetchAndShowProfile(type, id) {
     openDrawer(type, createDrawerMessage("Loading profile\u2026"));
+    const version = drawerVersion;
     try {
       const response = await fetch("/api/profile/" + type + "/" + id, { cache: "no-store" });
       const data = await response.json();
+      if (version !== drawerVersion) return;
       if (!data.ok || !data.profile) {
         setDrawerContent(createDrawerMessage(data.error || "Profile not found"));
         return;
       }
       setDrawerContent(type === "swimmer" ? renderSwimmerProfile(data.profile) : renderInstructorProfile(data.profile));
     } catch {
-      setDrawerContent(createDrawerMessage("Failed to load profile"));
+      if (version === drawerVersion) setDrawerContent(createDrawerMessage("Failed to load profile"));
     }
   }
 
