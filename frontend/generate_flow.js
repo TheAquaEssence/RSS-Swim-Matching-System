@@ -301,6 +301,10 @@ function renderResults(result) {
   const tbody = document.getElementById("results-body");
   if (!section || !summary || !tbody) return;
 
+  // Clear missing artifacts as well as binding the current job's downloads.
+  setReopenPdfButton(result.result_files?.pdf);
+  setDownloadFilledClassesButton(result.result_files?.filled_classes_export);
+
   const history = document.getElementById("resultHistory");
   if (history) {
     history.hidden = !result.history;
@@ -532,7 +536,6 @@ function wireGenerateFlow() {
 
       window.AquaHistory?.finish();
       const s = result.summary ?? {};
-      const rf = result.result_files ?? {};
       const assigned = s.assigned_swimmers ?? "?";
       const classes = s.classes ?? "?";
       const diagnosticsHtml = renderImportDiagnosticsHtml(result.import_diagnostics);
@@ -548,15 +551,6 @@ function wireGenerateFlow() {
         if (!diagnosticsHtml && !warningsHtml) {
           output.classList.add("hidden");
         }
-      }
-
-      if (rf.pdf) {
-        localStorage.setItem(LAST_PDF_KEY, rf.pdf);
-        setReopenPdfButton(rf.pdf);
-      }
-      if (rf.filled_classes_export) {
-        localStorage.setItem(LAST_FILLED_CLASSES_KEY, rf.filled_classes_export);
-        setDownloadFilledClassesButton(rf.filled_classes_export);
       }
     } catch {
       output.classList.remove("hidden");

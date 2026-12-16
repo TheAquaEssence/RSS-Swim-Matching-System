@@ -1,7 +1,4 @@
 const THEME_KEY = "aqua_theme"; // "dark" | "light"
-const LAST_PDF_KEY = "aqua_last_pdf_url";
-const LAST_FILLED_CLASSES_KEY = "aqua_last_filled_classes_url";
-
 // Operator name — lightweight change attribution (no auth; app runs on a trusted LAN).
 // Stored per-browser and sent with mutating requests so the DB records who changed what.
 const OPERATOR_NAME_KEY = "aqua_operator_name";
@@ -156,30 +153,6 @@ function downloadFile(url, filename) {
   anchor.remove();
 }
 
-async function loadLastPdfFromStorage() {
-  const url = localStorage.getItem(LAST_PDF_KEY) || "";
-  if (!url) return;
-  try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (res.ok) setReopenPdfButton(url);
-    else localStorage.removeItem(LAST_PDF_KEY);
-  } catch {
-    localStorage.removeItem(LAST_PDF_KEY);
-  }
-}
-
-async function loadLastFilledClassesFromStorage() {
-  const url = localStorage.getItem(LAST_FILLED_CLASSES_KEY) || "";
-  if (!url) return;
-  try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (res.ok) setDownloadFilledClassesButton(url);
-    else localStorage.removeItem(LAST_FILLED_CLASSES_KEY);
-  } catch {
-    localStorage.removeItem(LAST_FILLED_CLASSES_KEY);
-  }
-}
-
 function applyTheme(theme) {
   const t = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", t);
@@ -263,16 +236,6 @@ async function loadLatestGeneratedResult() {
     }
 
     renderResults(result);
-
-    const rf = result.result_files ?? {};
-    if (rf.pdf) {
-      localStorage.setItem(LAST_PDF_KEY, rf.pdf);
-      setReopenPdfButton(rf.pdf);
-    }
-    if (rf.filled_classes_export) {
-      localStorage.setItem(LAST_FILLED_CLASSES_KEY, rf.filled_classes_export);
-      setDownloadFilledClassesButton(rf.filled_classes_export);
-    }
   } catch {
     // Leave the page in its normal empty state if no previous result is available.
   }
@@ -315,8 +278,6 @@ async function initializeUserInterface() {
     loadLatestGeneratedResult(),
   ]);
   syncWorkspaceViewFromHash();
-  loadLastPdfFromStorage();
-  loadLastFilledClassesFromStorage();
 
   // Historical pairings — session selector (see session_selector.js)
   initSessionSelector(settings);
