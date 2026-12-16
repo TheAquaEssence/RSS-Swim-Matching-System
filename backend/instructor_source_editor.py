@@ -315,6 +315,11 @@ def _load_payload(app_root: Path, workspace_root: Path, settings_path: Path) -> 
 
 
 def _save_payload(app_root: Path, workspace_root: Path, settings_path: Path, request_path: Path) -> dict:
+    request = json.loads(request_path.read_text(encoding="utf-8"))
+    return _save_updates(app_root, workspace_root, settings_path, request.get("updates", []))
+
+
+def _save_updates(app_root: Path, workspace_root: Path, settings_path: Path, updates: list[dict]) -> dict:
     settings = _load_settings(settings_path)
     source_path_string = _get_selected_path(settings, "instructors")
     if not source_path_string:
@@ -324,8 +329,6 @@ def _save_payload(app_root: Path, workspace_root: Path, settings_path: Path, req
     if not source_path.exists():
         raise ValueError(f"Instructors file not found: {source_path}")
 
-    request = json.loads(request_path.read_text(encoding="utf-8"))
-    updates = request.get("updates", [])
     updates_by_row = {
         int(item["source_row_number"]): item
         for item in updates

@@ -13,12 +13,11 @@ import secrets
 import signal
 import socket
 import sys
-import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import NotRequired, Optional, TypedDict
 
 _WORKSPACE_ROOT = str(Path(__file__).resolve().parent.parent)
 if _WORKSPACE_ROOT not in sys.path:
@@ -34,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_primary_review_action
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
+from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
 from backend.xai_router import create_xai_router
 from backend.csv_import import (
     import_classes, import_students,
@@ -45,7 +45,7 @@ from backend.spreadsheet_import import read_tabular_file_text, xlsx_bytes_to_csv
 from backend.services.result_files import expose_result_files
 from backend.instructor_source_editor import (
     _load_payload as _isce_load_payload,
-    _save_payload as _isce_save_payload,
+    _save_updates as _isce_save_updates,
 )
 from backend.launch_auth import (
     LAUNCH_TOKEN_HEADER,
@@ -211,13 +211,6 @@ def _operator_name(value) -> str | None:
     """Normalize an optional operator name (attribution, not auth): trimmed, capped, or None."""
     name = str(value or "").strip()
     return name[:80] if name else None
-
-
-def _require_json(request: Request) -> None:
-    ct = request.headers.get("content-type", "")
-    if "application/json" not in ct:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=415, detail="Content-Type must be application/json")
 
 
 def _storage(settings_path: Path | None = None) -> StorageService:
@@ -1061,11 +1054,29 @@ RANKING_EDITOR_CONFIGS = {
 }
 
 
+class RankingItem(TypedDict):
+    client_key: NonBlank
+    name: NonBlank
+    id: NotRequired[str | RecordId | None]
+    is_new: NotRequired[bool]
+    rank: NotRequired[RecordId]
+
+
+class SwimmerRanking(TypedDict):
+    id: NonBlank | RecordId
+    item_keys: list[NonBlank]
+
+
+class RankingsSave(Purpose):
+    items: list[RankingItem]
+    swimmer_types: list[SwimmerRanking]
+
+
 @api_router.post("/api/rankings_editor/load")
 async def rankings_editor_load(request: Request):
     state = _services_from_request(request).state
-    body = await request.json()
-    purpose = body.get("purpose", "")
+    body = await read_body(request, Purpose)
+    purpose = body["purpose"]
 
     config = RANKING_EDITOR_CONFIGS.get(purpose)
     if not config:
@@ -1143,25 +1154,23 @@ async def rankings_editor_load(request: Request):
 @api_router.post("/api/rankings_editor/save")
 async def rankings_editor_save(request: Request):
     state = _services_from_request(request).state
-    body = await request.json()
-    purpose = body.get("purpose", "")
-    swimmer_types = body.get("swimmer_types", [])
-    items = body.get("items", [])
+    body = await read_body(request, RankingsSave)
+    purpose = body["purpose"]
+    swimmer_types = body["swimmer_types"]
+    items = body["items"]
 
     config = RANKING_EDITOR_CONFIGS.get(purpose)
     if not config:
         return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=NO_CACHE)
-    if (
-        not isinstance(swimmer_types, list)
-        or not swimmer_types
-        or not isinstance(items, list)
-        or not items
-    ):
-        return JSONResponse(
-            {"ok": False, "error": "Rankings payload must include items and swimmer types"},
-            status_code=400,
-            headers=NO_CACHE,
-        )
+    if not swimmer_types or not items:
+        raise InvalidRequest("Rankings payload must include items and swimmer types")
+    expected_keys = {item["client_key"].strip() for item in items}
+    if len(expected_keys) != len(items):
+        raise InvalidRequest("Each rankings item needs a unique key")
+    for swimmer_type in swimmer_types:
+        keys = swimmer_type["item_keys"]
+        if len(keys) != len(expected_keys) or set(keys) != expected_keys:
+            raise InvalidRequest("Each swimmer type must rank every item exactly once")
 
     rankings_path = get_writable_setting_path(config["rankings_key"], state)
     lookup_path = get_writable_setting_path(config["lookup_key"], state)
@@ -1206,22 +1215,9 @@ async def rankings_editor_save(request: Request):
     kept_existing_ids: set[str] = set()
     new_lookup_rows: list[dict] = []
     for item in items:
-        if not isinstance(item, dict):
-            return JSONResponse(
-                {"ok": False, "error": "Each rankings item must be an object"},
-                status_code=400,
-                headers=NO_CACHE,
-            )
-        client_key = str(item.get("client_key", "")).strip()
-        name = str(item.get("name", "")).strip()
-        raw_id = str(item.get("id", "") or "").strip()
-        if not client_key or not name or client_key in item_ids_by_key:
-            return JSONResponse(
-                {"ok": False, "error": "Each rankings item needs a unique key and name"},
-                status_code=400,
-                headers=NO_CACHE,
-            )
-
+        client_key = item["client_key"].strip()
+        name = item["name"].strip()
+        raw_id = str(item.get("id") or "").strip()
         if raw_id:
             if raw_id not in existing_by_id:
                 return JSONResponse(
@@ -1251,29 +1247,10 @@ async def rankings_editor_save(request: Request):
             new_lookup_rows.append(new_row)
         item_ids_by_key[client_key] = assigned_id
 
-    expected_keys = set(item_ids_by_key)
     rows = []
     for st in swimmer_types:
-        if not isinstance(st, dict):
-            return JSONResponse(
-                {"ok": False, "error": "Each swimmer type must be an object"},
-                status_code=400,
-                headers=NO_CACHE,
-            )
-        tid = st.get("id", "")
-        item_keys = st.get("item_keys", [])
-        if (
-            not str(tid).strip()
-            or not isinstance(item_keys, list)
-            or len(item_keys) != len(expected_keys)
-            or set(item_keys) != expected_keys
-        ):
-            return JSONResponse(
-                {"ok": False, "error": "Each swimmer type must rank every item exactly once"},
-                status_code=400,
-                headers=NO_CACHE,
-            )
-        for idx, key in enumerate(item_keys):
+        tid = st["id"]
+        for idx, key in enumerate(st["item_keys"]):
             rows.append({
                 "swimmer_type_id": str(tid),
                 item_id_col: item_ids_by_key[key],
@@ -1333,11 +1310,21 @@ REFERENCE_TABLE_CONFIGS = {
 }
 
 
+class ReferenceItem(TypedDict):
+    id: NotRequired[str | RecordId | None]
+    client_key: NotRequired[NonBlank]
+    fields: dict[str, str]
+
+
+class ReferenceSave(Purpose):
+    items: list[ReferenceItem]
+
+
 @api_router.post("/api/reference_table/load")
 async def reference_table_load(request: Request):
     state = _services_from_request(request).state
-    body = await request.json()
-    purpose = body.get("purpose", "")
+    body = await read_body(request, Purpose)
+    purpose = body["purpose"]
     config = REFERENCE_TABLE_CONFIGS.get(purpose)
     if not config:
         return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=NO_CACHE)
@@ -1377,12 +1364,17 @@ async def reference_table_load(request: Request):
 @api_router.post("/api/reference_table/save")
 async def reference_table_save(request: Request):
     state = _services_from_request(request).state
-    body = await request.json()
-    purpose = body.get("purpose", "")
-    incoming_items = body.get("items", [])
+    body = await read_body(request, ReferenceSave)
+    purpose = body["purpose"]
+    incoming_items = body["items"]
     config = REFERENCE_TABLE_CONFIGS.get(purpose)
     if not config:
         return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=NO_CACHE)
+
+    for item in incoming_items:
+        fields = item["fields"]
+        if fields.keys() - set(config["field_cols"]) or not fields.get(config["title_field"], "").strip():
+            raise InvalidRequest("Use the listed fields and provide a name for each reference item")
 
     path = get_writable_setting_path(config["key"], state)
     if not path:
@@ -1391,8 +1383,8 @@ async def reference_table_save(request: Request):
     # Load existing to preserve IDs and get next_id
     try:
         _, existing_rows = read_csv_file(path)
-    except Exception:
-        existing_rows = []
+    except (OSError, ValueError, csv.Error):
+        return JSONResponse({"ok": False, "error": "Failed to read reference table"}, status_code=500, headers=NO_CACHE)
 
     existing_ids = {}
     next_id = 1
@@ -1511,8 +1503,25 @@ def api_latest_generation_result(request: Request):
 
 # -- Instructor style/color editor -------------------------------------------
 
+class EditorLoad(TypedDict):
+    pass
+
+
+class StyleColorUpdate(TypedDict):
+    source_row_number: RecordId
+    primary_color_id: RecordId
+    secondary_color_id: RecordId
+    primary_style_id: RecordId
+    secondary_style_id: RecordId
+
+
+class StyleColorSave(TypedDict):
+    updates: list[StyleColorUpdate]
+
+
 @api_router.post("/api/instructor_style_color_editor/load")
 async def api_instructor_style_color_editor_load(request: Request):
+    await read_body(request, EditorLoad, allow_bodyless=True)
     services = _services_from_request(request)
     state = services.state
     try:
@@ -1522,7 +1531,7 @@ async def api_instructor_style_color_editor_load(request: Request):
             services.paths.app_root,
             services.paths.settings_path,
         )
-    except Exception as e:
+    except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NO_CACHE)
 
     colors, _ = _load_reference_options("personality_colors", "color_id", "color_name")
@@ -1537,29 +1546,22 @@ async def api_instructor_style_color_editor_load(request: Request):
 async def api_instructor_style_color_editor_save(request: Request):
     services = _services_from_request(request)
     state = services.state
+    body = await read_body(request, StyleColorSave)
+    updates = body["updates"]
+    row_numbers = {item["source_row_number"] for item in updates}
+    if len(row_numbers) != len(updates) or 1 in row_numbers:
+        raise InvalidRequest("Each update needs a unique source_row_number starting at 2")
+
     get_writable_setting_path("instructors", state)
     try:
-        body = await request.body()
-    except Exception:
-        body = b"{}"
-
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".json", mode="wb")
-    try:
-        tmp.write(body)
-        tmp.close()
-        payload = _isce_save_payload(
+        payload = _isce_save_updates(
             services.paths.app_root,
             services.paths.app_root,
             services.paths.settings_path,
-            Path(tmp.name),
+            updates,
         )
-    except Exception as e:
+    except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NO_CACHE)
-    finally:
-        try:
-            os.unlink(tmp.name)
-        except OSError:
-            pass
 
     colors, _ = _load_reference_options("personality_colors", "color_id", "color_name")
     styles, _ = _load_reference_options("instructor_styles", "style_id", "style_name")
@@ -1625,7 +1627,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
             demo.unlink(missing_ok=True)
             raise
 
-    application.include_router(create_swimmers_router(services, save_swimmer_edit, _require_json))
+    application.include_router(create_swimmers_router(services, save_swimmer_edit))
     application.include_router(
         create_jackrabbit_import_router(
             JackrabbitImportDependencies(
@@ -1650,8 +1652,6 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 no_cache_headers=NO_CACHE,
                 settings_lock=state.settings_lock,
                 get_settings=lambda: state.settings,
-                validate_settings=validate_and_fixup,
-                save_settings=lambda value: save_settings(value, services.paths.settings_path),
                 try_begin=lambda: state.try_begin_generation(GENERATE_RATE_LIMIT_SECONDS),
                 finish=state.finish_generation,
                 clear_rate_limit=lambda: setattr(state, 'last_generate_started_at', 0),
@@ -1671,7 +1671,6 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 _sanitize_instructor_default_profile=_sanitize_instructor_default_profile,
                 save_settings=lambda value: save_settings(value, services.paths.settings_path),
                 _build_instructor_defaults_payload=_build_instructor_defaults_payload,
-                _require_json=_require_json,
                 repository=services.repository,
                 _sanitize_session_id_list=_sanitize_session_id_list,
                 pick_csv_file_win32=pick_csv_file_win32,
@@ -1694,7 +1693,6 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 _sanitize_instructor_default_profile=_sanitize_instructor_default_profile,
                 import_instructors=import_instructors,
                 repository=services.repository,
-                _require_json=_require_json,
                 _operator_name=_operator_name,
                 resolve_from_root=resolve_from_root,
             )
@@ -1858,6 +1856,13 @@ def create_app(services: ApplicationServices | None = None) -> FastAPI:
 
     application = FastAPI(lifespan=lifespan)
     application.state.services = services
+
+    @application.exception_handler(InvalidRequest)
+    async def invalid_request(request: Request, exc: InvalidRequest):
+        payload = {"ok": False, "error": str(exc)}
+        if request.url.path == "/api/generate":
+            payload["error_kind"] = "invalid_input"
+        return JSONResponse(payload, status_code=400, headers=NO_CACHE)
 
     xai_static_dir = services.paths.ui_dir / "xai_dashboard" / "static"
     application.mount(
