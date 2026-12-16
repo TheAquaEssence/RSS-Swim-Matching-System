@@ -177,6 +177,22 @@ class TestCompatibilityPass:
         matches = compatibility_pass(swimmers, instructors, scorer, data_loader)
         assert matches[0]['instructor_id'] == 200
 
+    @pytest.mark.parametrize("note", ["never i100 test", "avoid I100 TEST", "no  I100 Test "])
+    def test_notes_exclusion_ignores_case(self, scorer, note):
+        """An avoid/never request blocks the instructor regardless of letter case."""
+        swimmer = _make_swimmer(1)
+        swimmer.notes = note
+        matches = compatibility_pass([swimmer], [_make_instructor(100)], scorer, MockDataLoader())
+        assert matches == []
+
+    @pytest.mark.parametrize("member", [0, 1])
+    def test_pair_notes_exclusion_from_either_member(self, scorer, member):
+        """Either pair member's exclusion blocks the instructor for the whole pair."""
+        swimmers = [_make_swimmer(1, pair_id=10), _make_swimmer(2, pair_id=10)]
+        swimmers[member].notes = "never i100 test"
+        matches = compatibility_pass(swimmers, [_make_instructor(100)], scorer, MockDataLoader())
+        assert matches == []
+
     def test_baby_constraint(self, scorer):
         """Baby swimmer must go to baby-capable instructor."""
         swimmers = [_make_swimmer(1, age=1.5)]
