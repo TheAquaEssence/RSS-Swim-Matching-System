@@ -11,10 +11,10 @@ from fastapi.responses import JSONResponse
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool
 
 
-PROFILE_FIELDS = {'first_name', 'last_name', 'age', 'skill_level', 'swimmer_type_id',
-                  'has_special_needs'}
+REQUIRED_FIELDS = {'swimmer_id', 'first_name', 'last_name', 'age', 'skill_level', 'has_special_needs'}
 OPTIONAL_TEXT = ('notes', 'special_needs_details')
-EDITABLE = PROFILE_FIELDS.union(OPTIONAL_TEXT)
+OPTIONAL_FIELDS = ('swimmer_type_id', *OPTIONAL_TEXT)
+EDITABLE = (REQUIRED_FIELDS - {'swimmer_id'}).union(OPTIONAL_FIELDS)
 
 
 def create_swimmers_router(services, save_settings, require_json):
@@ -31,9 +31,9 @@ def create_swimmers_router(services, save_settings, require_json):
     def load():
         path = path_for('swimmers')
         frame = DataLoader('')._read_csv(str(path), 'swimmers')
-        if 'swimmer_id' not in frame or not PROFILE_FIELDS.issubset(frame.columns):
+        if not REQUIRED_FIELDS.issubset(frame.columns):
             raise ValueError('Import a Jackrabbit bundle or select an internal swimmer CSV before editing')
-        for field in OPTIONAL_TEXT:
+        for field in OPTIONAL_FIELDS:
             if field not in frame:
                 frame[field] = ''
         ids = frame['swimmer_id'].str.strip()

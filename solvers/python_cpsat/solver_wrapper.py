@@ -217,7 +217,7 @@ def main(argv=None):
 
             logger.info("Resolved solver input paths", extra={"event": "wrapper_inputs_resolved"})
 
-            from dataclasses import replace
+            from dataclasses import asdict, replace
             from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
             partial = prepare_partial_roster(
                 classes_path, swimmers_path, instructors_path, historical_path, job_dir,
@@ -430,7 +430,18 @@ def main(argv=None):
                     unassigned_diagnostics=unassigned_diagnostics,
                 )
 
-            from core.profiles.profile_reader import write_profiles_json
+            from core.profiles.profile_reader import build_swimmer_profile, write_profiles_json
+
+            review_profiles = {}
+            if partial.swimmers:
+                type_names = {key: value.swimmer_type_name for key, value in loader.swimmer_types.items()}
+                for swimmer in partial.swimmers:
+                    sid = swimmer.swimmer_id
+                    row = partial.review_rows.get(sid)
+                    # A missing record has only its booked ID and unknown values.
+                    profile = build_swimmer_profile(row, type_names) if row is not None else asdict(swimmer)
+                    review_profiles[sid] = {**profile, **partial.diagnostics[sid]}
+
             profiles_path = os.path.join(job_dir, 'profiles.json')
             write_profiles_json(
                 output_path=profiles_path,
@@ -439,19 +450,8 @@ def main(argv=None):
                 colors_path=resolve(ref.get('personality_colors', '')),
                 styles_path=resolve(ref.get('instructor_styles', '')),
                 types_path=resolve(ref.get('swimmer_types', '')),
+                review_profiles=review_profiles,
             )
-            if partial.swimmers:
-                with open(profiles_path, encoding='utf-8') as handle:
-                    profiles = json.load(handle)
-                for swimmer in partial.swimmers:
-                    profiles['swimmers'][swimmer.swimmer_id] = {
-                        'swimmer_id': swimmer.swimmer_id, 'name': swimmer.name,
-                        'age': swimmer.age, 'skill_level': swimmer.skill_level,
-                        'has_special_needs': swimmer.has_special_needs,
-                        **partial.diagnostics[swimmer.swimmer_id],
-                    }
-                with open(profiles_path, 'w', encoding='utf-8') as handle:
-                    json.dump(profiles, handle)
 
             total_assigned = sum(
                 2 if m['type'] == 'pair' else 1

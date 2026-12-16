@@ -34,6 +34,8 @@ class PartialRoster:
     diagnostics: dict = field(default_factory=dict)
     groups: dict = field(default_factory=dict)
     excluded_instructors: list = field(default_factory=list)
+    # Private profile data stays separate from unassigned results and reports.
+    review_rows: dict = field(default_factory=dict, repr=False)
 
 
 _INSTRUCTOR_NAMES = ("first_name", "last_name")
@@ -205,8 +207,11 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
                 'reason': 'Missing information: registered class membership',
                 'missing_information': {sid: ['registered_class']},
             }
+    review_fields = ['swimmer_id', *swimmer_fields, 'swimmer_type_id', 'notes', 'special_needs_details']
     for sid in sorted(blocked):
         result.swimmers.append(profiles.get(sid) or ReviewSwimmer(sid, sid))
+        if sid in by_id:
+            result.review_rows[sid] = {key: by_id[sid].get(key, '') for key in review_fields}
 
     swimmers = swimmers[swimmers['swimmer_id'].isin(membership - blocked)].copy()
     instructors = instructors[instructors['instructor_id'].isin(usable_instructors)].copy()
@@ -227,6 +232,7 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
             history['instructor_id'].isin(instructors['instructor_id'])]
     for key, frame in frames.items():
         path = Path(job_dir) / f'{key}_eligible.csv'
-        frame.to_csv(path, index=False)
+        # Quote carriage returns in free text even on platforms that use LF.
+        frame.to_csv(path, index=False, lineterminator='\r\n' if key == 'swimmers' else None)
         result.paths[key] = str(path)
     return result

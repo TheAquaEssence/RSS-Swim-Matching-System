@@ -56,6 +56,30 @@ def _safe_bool(val: Any) -> bool:
     raise ValueError(f"Invalid boolean value: {val!r}")
 
 
+def build_swimmer_profile(row, type_lookup: dict) -> dict:
+    """Select review fields from one swimmer row, including incomplete profiles."""
+    type_id = coerce_swimmer_type_id(
+        row.get("swimmer_type_id"), type_lookup, allow_invalid_passthrough=True,
+    )
+    sid = _safe_id(row["swimmer_id"])
+    needs = row["has_special_needs"].strip()
+    age = row["age"].strip()
+    return {
+        "swimmer_id": sid,
+        "first_name": str(row["first_name"]),
+        "last_name": str(row["last_name"]),
+        "name": f"{row['first_name']} {row['last_name']}".strip() or sid,
+        "swimmer_type_id": type_id,
+        "swimmer_type_name": type_lookup.get(type_id, f"Type {type_id}") if type_id is not None else None,
+        "skill_level": _safe_int_or_none(row["skill_level"].strip()),
+        "age": float(age) if age else None,
+        "has_special_needs": _safe_bool(needs) if needs else None,
+        "special_needs_details": row.get("special_needs_details", ""),
+        "notes": row.get("notes", ""),
+        "pair_id": _safe_int_or_none(row.get("pair_id")),
+    }
+
+
 def build_profiles(
     swimmers_path: Union[str, Path],
     instructors_path: Union[str, Path],
@@ -83,26 +107,8 @@ def build_profiles(
     swimmers = {}
     type_lookup = {int(key): value for key, value in type_lookup.items()}
     for _, row in swimmers_df.iterrows():
-        type_id = coerce_swimmer_type_id(row.get("swimmer_type_id"), type_lookup)
-        if type_id is None:
-            type_id = _safe_int(row["swimmer_type_id"])
-        sid = _safe_id(row["swimmer_id"])
-        needs = row["has_special_needs"].strip()
-        age = row["age"].strip()
-        swimmers[sid] = {
-            "swimmer_id": sid,
-            "first_name": str(row["first_name"]),
-            "last_name": str(row["last_name"]),
-            "name": f"{row['first_name']} {row['last_name']}",
-            "swimmer_type_id": type_id,
-            "swimmer_type_name": type_lookup.get(type_id, f"Type {type_id}"),
-            "skill_level": _safe_int_or_none(row["skill_level"].strip()),
-            "age": float(age) if age else None,
-            "has_special_needs": _safe_bool(needs) if needs else None,
-            "special_needs_details": row.get("special_needs_details", ""),
-            "notes": row.get("notes", ""),
-            "pair_id": _safe_int_or_none(row.get("pair_id")),
-        }
+        profile = build_swimmer_profile(row, type_lookup)
+        swimmers[profile["swimmer_id"]] = profile
 
     # Build instructor profiles
     instructors_df = pd.read_csv(instructors_path, dtype=str, keep_default_na=False)
@@ -143,6 +149,8 @@ def write_profiles_json(
     colors_path: Optional[Union[str, Path]] = None,
     styles_path: Optional[Union[str, Path]] = None,
     types_path: Optional[Union[str, Path]] = None,
+    *,
+    review_profiles: Optional[dict] = None,
 ) -> str:
     """Build profiles and write them to a JSON file.
 
@@ -161,6 +169,9 @@ def write_profiles_json(
         styles_path=styles_path,
         types_path=types_path,
     )
+
+    if review_profiles:
+        profiles["swimmers"].update(review_profiles)
 
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(profiles, f, indent=2)
