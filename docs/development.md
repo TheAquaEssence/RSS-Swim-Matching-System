@@ -1,5 +1,8 @@
 # Development Guide
 
+This is the canonical contributor guide; other guides link here.
+Windows is the supported packaging platform for version 1.
+
 ## Windows contributor setup
 
 Put Python [3.14](../.python-version) and Node.js 24 with npm on `PATH` to
