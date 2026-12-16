@@ -752,6 +752,10 @@ def preview_instructors_import(
             new_val = row.get(f)
             if f in _IMPORT_NAME_FIELDS:
                 old_val = str(old_val or "").strip()
+            elif f in _QUALIFICATIONS and current["profile_source"] == 1:
+                # The editor submits only the fields offered for review. Stored
+                # placeholders need explicit confirmation even when the CSV says No.
+                old_val = None
             elif f in _IMPORT_BOOL_FIELDS:
                 old_val = 1 if old_val else 0
             if old_val != new_val:

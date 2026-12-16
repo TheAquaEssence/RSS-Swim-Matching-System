@@ -310,3 +310,21 @@ def test_ambiguous_staff_selection_rejected_before_filtering(client):
     assert response.status_code == 400
     assert "duplicate Staff ID" in response.json()["error"]
     assert db.count_instructors() == 0
+
+
+def test_review_can_confirm_qualifications_stored_as_defaults(client):
+    db.apply_instructors_import("instructor_id,first_name,last_name\n101,Ada,Lovelace\n", ["101"])
+    url = "/api/instructors/import/"
+    for accept_all in (False, True):
+        preview = client.post(url + "preview", json={"csv": INTERNAL_CSV}).json()
+        entry, = preview["changed"]
+        fields = {c["field"]: c for c in entry["changes"]}
+        assert fields["can_teach_adapted"] == {"field": "can_teach_adapted", "old": None, "new": 0}
+        if not accept_all:
+            del fields["can_teach_adapted"]
+        response = client.post(url + "apply", json={
+            "csv": preview["csv"], "accepted_ids": [{"instructor_id": "101", "fields": list(fields)}],
+        })
+        assert response.status_code == 200
+        assert db.get_instructor("101")["needs_update"] is (not accept_all)
+    assert not client.post(url + "preview", json={"csv": INTERNAL_CSV}).json()["changed"]
