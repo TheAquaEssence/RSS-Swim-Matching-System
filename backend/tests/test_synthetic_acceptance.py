@@ -1,0 +1,152 @@
+"""Source-app acceptance using only freshly generated synthetic inputs."""
+
+import csv
+from dataclasses import replace
+from importlib.util import find_spec
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend import db, server
+from backend.history_reduction import reduce_database_history
+from backend.services.repository import SqliteRepository
+from core.reference_snapshot import REFERENCE_KEYS
+
+
+@pytest.fixture
+def inputs(tmp_path, monkeypatch):
+    # The SQLite repository selects its database process-wide.
+    monkeypatch.setattr(db, "_db_path", None)
+    root = tmp_path / "synthetic"
+    if find_spec("data_generation.acceptance_fixtures") is not None:
+        from data_generation.acceptance_fixtures import generate
+
+        generate(root, seed=11)
+    return root
+
+
+def _rows(path):
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _snapshot(root):
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def _app(inputs, *, saved=False, classes="classes.csv"):
+    scratch = inputs.parent / "app"
+    paths = replace(
+        server.DEFAULT_BACKEND_PATHS,
+        app_data_root=scratch,
+        jobs_dir=scratch / "jobs",
+        database_path=inputs / "profiles.db" if saved else scratch / "empty.db",
+        settings_path=scratch / "settings.json",
+        writable_resources_dir=scratch / "resources",
+    )
+    files = {key: str(server.APP_ROOT / "data/source" / f"{key}.csv") for key in REFERENCE_KEYS}
+    files.update(
+        classes=str(inputs / classes),
+        swimmers=str(inputs / "swimmers.csv"),
+        instructors=str(inputs / ("available.csv" if saved else "instructors.csv")),
+        historical_pairings=str(inputs / "historical_pairings.csv"),
+    )
+    settings = server.make_default_settings()
+    settings.update(default_files=files.copy(), last_selected_files=files, use_db_instructors=saved)
+    services = server.create_application_services(
+        paths=paths, initial_settings=settings, persist_settings=False
+    )
+    return TestClient(server.create_app(services)), services
+
+
+def _run(inputs, *, saved=False, classes="classes.csv", choice=None):
+    from data_generation.reconcile_fixed_roster import reconcile
+
+    before = _snapshot(inputs)
+    client, services = _app(inputs, saved=saved, classes=classes)
+    response = client.post("/api/generate", json={"assignment_choice": choice} if choice else {})
+    assert response.status_code == 200, response.text
+    job = Path(services.state.last_job_dir)
+    result = response.json()
+    reconcile(inputs, job, classes=classes)
+    reconcile(inputs, job, classes=classes, payload=result)
+    assert _snapshot(inputs) == before
+    return job, {m["class_id"]: m for m in result["matches"]}, result["unassigned"]
+
+
+def test_fixed_bookings_survive_partial_generation(inputs):
+    bookings = _rows(inputs / "classes.csv")
+    assert len(bookings) == 8
+    assert all(row["instructor_id"] == "" for row in bookings)
+    job, matches, unassigned = _run(inputs)
+    assert {cid: (m["instructor_id"], m["match_type"]) for cid, m in matches.items()} == {
+        "001": ("0201", "compatibility"),
+        "002": ("0202", "continuity"),
+        "003": ("0203", "continuity"),
+        "004": ("0204", "compatibility"),
+    }
+    assert "continuity_blocked_by_adapted_capability" in matches["001"]["flag_codes"]
+    assert "non_response_swimmer_type" in matches["003"]["flag_codes"]
+    assert "continuity_capacity_conflict" in matches["004"]["flag_codes"]
+    review = {r["swimmer_id"]: r for r in unassigned}
+    assert set(review) == {"0107", "0108", "0109", "0110", "0111", "0112"}
+    for sid, missing in (("0107", "age"), ("0108", "age"), ("0109", "skill_level"),
+                         ("0110", "has_special_needs")):
+        assert "missing_required_information" in review[sid]["flag_codes"]
+        assert missing in review[sid]["reason"]
+    assert all(review[sid]["reason"] for sid in ("0111", "0112"))
+
+    # Independently corrupt each artifact. Merely counting rows cannot detect swaps.
+    from data_generation.reconcile_fixed_roster import reconcile
+
+    payload = json.loads((job / "result.json").read_text(encoding="utf-8"))
+    payload["unassigned"][0] = payload["unassigned"][1]
+    with pytest.raises(ValueError):
+        reconcile(inputs, job, payload=payload)
+    filled = job / "classes_filled.csv"
+    original = filled.read_bytes()
+    filled.write_bytes(original.replace(b"0112", b"0111"))
+    with pytest.raises(ValueError):
+        reconcile(inputs, job)
+    filled.write_bytes(original)
+    pdf = job / "matching_report.pdf"
+    pdf.write_bytes(pdf.read_bytes()[:100])
+    with pytest.raises(ValueError):
+        reconcile(inputs, job)
+
+
+def test_saved_pool_and_counted_history(inputs):
+    repository = SqliteRepository(inputs / "profiles.db")
+    assert repository.count_instructors() == 5
+    csv_history = (inputs / "historical_pairings.csv").read_text(encoding="utf-8")
+    assert reduce_database_history(repository.load_historical_pairings_csv()) == (csv_history, {})
+    counts = {r["swimmer_id"]: r["num_sessions"] for r in _rows(inputs / "historical_pairings.csv")}
+    assert counts["0105"] == "4" and counts["0106"] == "1"
+    job, matches, _ = _run(inputs, saved=True)
+    assert {r["instructor_id"] for r in _rows(job / "instructors_db.csv")} == {
+        "0201", "0202", "0203", "0204"
+    }
+    assert matches["003"]["instructor_id"] == "0203"
+    assert matches["003"]["match_type"] == "continuity"
+    assert len(matches) == 4
+
+
+def test_keep_and_reassign_check_second_member(inputs, monkeypatch):
+    assigned = _rows(inputs / "keep.csv")
+    assert [r["instructor_id"] for r in assigned if r["instructor_id"]] == ["0201"]
+    monkeypatch.setattr(server, "GENERATE_RATE_LIMIT_SECONDS", 0)
+    client, _ = _app(inputs, classes="unsafe.csv")
+    assert client.post("/api/generate", json={}).status_code == 409
+    rejected = client.post("/api/generate", json={"assignment_choice": "keep"})
+    assert rejected.status_code == 400
+    assert "qualification" in rejected.json()["error"]
+    _, kept, _ = _run(inputs, classes="keep.csv", choice="keep")
+    assert kept["001"]["match_type"] == "pre-assigned"
+    assert kept["001"]["instructor_id"] == "0201"
+    _, reassigned, _ = _run(inputs, classes="unsafe.csv", choice="reassign")
+    assert reassigned["001"]["match_type"] == "compatibility"
+    assert reassigned["001"]["instructor_id"] == "0201"
