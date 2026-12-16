@@ -226,7 +226,7 @@ function renderInstructorEditor() {
 
     const nameTd = document.createElement("td");
     nameTd.className = "instructor-editor-name";
-    nameTd.textContent = `${inst.first_name} ${inst.last_name}`;
+    nameTd.textContent = `${inst.first_name} ${inst.last_name} (${inst.instructor_id})`;
 
     const statusTd = document.createElement("td");
     const { label, cls } = instructorProfileStatusInfo(inst.profile_source);
@@ -575,10 +575,10 @@ function updateInstructorEditorSolverHint() {
       const hint = document.getElementById("instructor-editor-solver-hint");
       if (!hint) return;
       const usingDb = Boolean(s?.use_db_instructors);
-      hint.classList.toggle("hidden", usingDb);
+      hint.classList.remove("hidden");
       hint.textContent = usingDb
-        ? ""
-        : "Heads-up: matching currently uses the selected instructors.csv file. Turn on “Use database instructors” on the main screen to match with these profiles.";
+        ? "This list includes all saved profiles. Only IDs in the selected pool are available for this slot."
+        : "CSV mode uses profiles from the selected file. Turn on “Use saved instructor profiles” in Matching to use these profiles.";
     })
     .catch(() => {});
 }

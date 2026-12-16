@@ -9,6 +9,9 @@ from typing import TYPE_CHECKING, Any, Callable
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend.services.pool_readiness import pool_readiness
+from backend.services.resource_provisioner import DEFAULT_RESOURCE_FILES
+
 if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
 
@@ -140,6 +143,23 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                 else:
                     entry["name"] = (names or {}).get(entry["id"], str(entry["id"]))
         return JSONResponse({"ok": True, **stats}, headers=deps.NO_CACHE)
+
+    @router.get("/api/instructors/pool-readiness")
+    def api_pool_readiness():
+        with deps._settings_lock:
+            settings = deps.settings
+            selected = settings["last_selected_files"].get("instructors", "")
+            default = settings["default_files"].get("instructors", "")
+            using_db = bool(settings.get("use_db_instructors"))
+        result = pool_readiness(
+            selected=selected,
+            using_db=using_db,
+            demo_paths=(default, DEFAULT_RESOURCE_FILES["instructors"]),
+            resolve=deps.resolve_from_root,
+            repository=deps.repository,
+            load_references=_instructor_reference_maps,
+        )
+        return JSONResponse(result, headers=deps.NO_CACHE)
 
     @router.get("/api/instructors/{instructor_id}")
     def api_get_instructor(instructor_id: str):

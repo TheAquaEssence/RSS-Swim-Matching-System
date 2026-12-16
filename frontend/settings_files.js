@@ -3,6 +3,8 @@
 
   let isFilePickerBusy = false;
   let updateGenerateEnabled = null;
+  let poolRequest = 0;
+  let poolSettings = null;
 
   function getRequiredElement(elementId) {
     const element = document.getElementById(elementId);
@@ -78,22 +80,75 @@
       meta.textContent = `Selected file: ${fileName}`;
     }
     browseButton.textContent = selectedPath ? "Change file" : "Select file";
+  }
 
-    if (key !== "instructors") return;
-    const usingDb = Boolean(settings?.use_db_instructors);
-    if (usingDb) {
-      meta.classList.remove("missing");
-      meta.classList.add("valid");
-      meta.textContent = "Saved instructor profiles enabled. Fixed-roster runs use only IDs from the selected instructor pool.";
+  function poolMessage(data) {
+    const saved = data.mode === "database";
+    const selection = saved
+      ? "Select the available pool for this slot with one instructor_id per instructor."
+      : "Select a full-profile CSV for this slot or turn on saved profiles for an ID list.";
+    switch (data.status) {
+      case "no_pool": return selection;
+      case "demo_pool": return `Demo file only. ${selection}`;
+      case "invalid_pool": return `Cannot read a valid pool. Check the header, rows and blank IDs. ${selection}`;
+      case "duplicate_ids": return `Remove duplicate instructor IDs (${data.duplicate_ids.join(", ")}) and recheck the pool.`;
+      case "database_unavailable": return "Saved profiles unavailable. Restore database access and recheck the pool before matching.";
+      case "references_unavailable": return "Check personality colors and instructor styles in Data & settings, then recheck the pool.";
+      case "empty_database": return `Database empty. Import the missing IDs (${data.missing_ids.join(", ")}) in Manage Instructors and complete their profiles.`;
+      case "csv": return "Full-profile CSV mode. The file must supply traits and qualifications. Saved profiles are off.";
+      case "csv_needs_profiles": return "CSV mode requires names, colors, styles and qualifications. Turn on saved profiles for this ID list or select a full-profile CSV.";
+      case "complete":
+      case "needs_completion": {
+        const group = (ids, label) => `${ids.length} ${label}${ids.length ? ` (${ids.join(", ")})` : ""}`;
+        const summary = [
+          `${data.selected_ids.length} selected`,
+          group(data.complete_ids, "complete"),
+          group(data.missing_ids, "missing"),
+          group(data.incomplete_ids, "incomplete"),
+        ].join(" · ");
+        return data.status === "complete" ? summary :
+          `${summary}. In Manage Instructors, import missing IDs and complete names, colors, styles and qualifications. Only complete profiles can teach.`;
+      }
+      default: throw new Error("Unknown pool status");
     }
-    document.getElementById("instructorsStylesColorsEditButton")?.classList.toggle("hidden", usingDb || !selectedPath);
+  }
+
+  function showPoolError(message) {
+    const meta = getRequiredElement("instructorsFileMeta");
+    meta.classList.remove("valid");
+    meta.classList.add("missing");
+    meta.textContent = message;
+  }
+
+  async function refreshPoolReadiness(settings = poolSettings) {
+    if (!settings) return;
+    poolSettings = settings;
+    const request = ++poolRequest;
+    const selected = settings.last_selected_files?.instructors;
+    const usingDb = Boolean(settings.use_db_instructors);
+    const meta = getRequiredElement("instructorsFileMeta");
+    const toggle = getRequiredElement("useDbInstructorsToggle");
+    toggle.checked = usingDb;
+    const prefix = selected ? `${getFileNameFromPath(selected)} · ` : "";
+    meta.classList.remove("missing", "valid");
+    meta.textContent = `${prefix}Checking instructor pool…`;
+    getRequiredElement("instructorsBrowseButton").textContent = selected ? "Change file" : "Select file";
+    document.getElementById("instructorsStylesColorsEditButton")?.classList.toggle("hidden", usingDb || !selected);
     document.getElementById("instructorsDbEditorHint")?.classList.toggle("hidden", !usingDb);
-    const toggle = document.getElementById("useDbInstructorsToggle");
-    if (toggle) toggle.checked = usingDb;
-    const browse = document.getElementById("instructorsBrowseButton");
-    const reset = document.getElementById("instructorsResetButton");
-    if (browse) browse.disabled = usingDb;
-    if (reset) reset.disabled = usingDb;
+    try {
+      const response = await fetch("/api/instructors/pool-readiness", { cache: "no-store" });
+      const data = await response.json();
+      if (request !== poolRequest) return;
+      if (!response.ok || !data.ok || data.mode !== (usingDb ? "database" : "csv")) {
+        throw new Error("Could not verify pool");
+      }
+      meta.textContent = prefix + poolMessage(data);
+      if (data.status === "complete") meta.classList.add("valid");
+      else if (data.status !== "csv") meta.classList.add("missing");
+    } catch {
+      if (request !== poolRequest) return;
+      showPoolError(`${prefix}Could not check instructor profiles. Recheck the pool before matching.`);
+    }
   }
 
   async function loadReferenceTableOptions(purpose, labelField) {
@@ -112,13 +167,14 @@
     renderOneFile(settings, "classes", "classesFileMeta", "classesBrowseButton");
     renderOneFile(settings, "swimmers", "swimmersFileMeta", "swimmersBrowseButton");
     renderOneFile(settings, 'historical_pairings', 'historyFileMeta', 'historyBrowseButton');
-    renderOneFile(settings, "instructors", "instructorsFileMeta", "instructorsBrowseButton");
+    const poolCheck = refreshPoolReadiness(settings);
     renderOneFile(settings, "swimmer_type_color_rankings", "swimmerTypeColorRankingsFileMeta", "swimmerTypeColorRankingsBrowseButton");
     renderOneFile(settings, "swimmer_type_style_rankings", "swimmerTypeStyleRankingsFileMeta", "swimmerTypeStyleRankingsBrowseButton");
     renderOneFile(settings, "personality_colors", "personalityColorsFileMeta", "personalityColorsBrowseButton");
     renderOneFile(settings, "instructor_styles", "instructorStylesFileMeta", "instructorStylesBrowseButton");
     renderOneFile(settings, "swimmer_types", "swimmerTypesFileMeta", "swimmerTypesBrowseButton");
     await window.AquaInstructorDefaults.loadInstructorDefaults(settings);
+    await poolCheck;
     updateGenerateEnabled(settings);
     return settings;
   }
@@ -155,6 +211,8 @@
     wireAction("/api/clear_file", "swimmers", "swimmersResetButton");
     wireBrowse("instructors", "instructorsBrowseButton");
     wireAction("/api/clear_file", "instructors", "instructorsResetButton");
+    document.getElementById("instructorsRecheckButton")?.addEventListener("click", () => refreshPoolReadiness());
+    document.getElementById("instructor-editor-modal")?.addEventListener("close", () => refreshPoolReadiness());
 
     for (const [purpose, browseId, resetId] of [
       ["swimmer_type_color_rankings", "swimmerTypeColorRankingsBrowseButton", "swimmerTypeColorRankingsResetButton"],
@@ -174,6 +232,8 @@
     toggle.addEventListener("change", async () => {
       const enabled = toggle.checked;
       toggle.disabled = true;
+      ++poolRequest;
+      let saved = false;
       try {
         const response = await fetch("/api/settings/use_db_instructors", {
           method: "POST",
@@ -184,15 +244,17 @@
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data?.ok) {
           toggle.checked = !enabled;
-          const meta = document.getElementById("instructorsFileMeta");
-          if (meta) {
-            meta.classList.remove("valid");
-            meta.classList.add("missing");
-            meta.textContent = data?.error || "Could not update the instructors source.";
-          }
+          showPoolError(enabled && response.status === 400
+            ? "Database empty. CSV mode is still on. Import profiles in Manage Instructors and try again."
+            : "Could not switch instructor sources. Check database access and try again.");
+          document.getElementById("instructorsDbEditorHint")?.classList.remove("hidden");
           return;
         }
+        saved = true;
         await refreshUiFromHost();
+      } catch {
+        toggle.checked = saved ? enabled : !enabled;
+        showPoolError("Cannot confirm the current instructor source. Reload before matching.");
       } finally {
         toggle.disabled = false;
       }
