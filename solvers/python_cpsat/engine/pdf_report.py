@@ -374,21 +374,22 @@ def generate_pdf_report(
             flag_codes = list(diagnostic.get('flag_codes', []))
             reason = (
                 'Below auto-assignment threshold'
-                if flag_codes
+                if 'below_min_auto_assign_score' in flag_codes
                 else 'Manual assignment required'
             )
             review = _flag_titles(flag_codes)
             if review:
                 reason = f"{reason}: {review}"
+            reason = diagnostic.get('reason', reason)
             best = diagnostic.get('best_available_instructor_name', '')
             best_score = diagnostic.get('best_available_score')
             if best and best_score not in (None, ''):
                 best = f"{best} ({_format_percent(best_score)})"
             unassigned_rows.append([
                 _p(s.name if hasattr(s, 'name') else str(getattr(s, 'swimmer_id', '?')), small_cell),
-                str(getattr(s, 'skill_level', '?')),
-                f"{s.age:.1f}" if hasattr(s, 'age') else '?',
-                'Yes' if getattr(s, 'has_special_needs', False) else 'No',
+                str(s.skill_level) if getattr(s, 'skill_level', None) is not None else '?',
+                f"{s.age:.1f}" if getattr(s, 'age', None) is not None else '?',
+                '?' if getattr(s, 'has_special_needs', None) is None else ('Yes' if s.has_special_needs else 'No'),
                 _p(reason, small_cell),
                 _p(best, small_cell),
             ])

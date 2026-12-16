@@ -246,7 +246,7 @@ def validate_and_fixup(settings: dict) -> None:
         current = settings["last_selected_files"][k]
         if current and file_exists_from_root(current):
             continue
-        if k == "classes":
+        if k in {"classes", "historical_pairings"}:
             settings["last_selected_files"][k] = ""
         else:
             default = settings["default_files"][k]
@@ -1595,6 +1595,11 @@ from backend.routers.jackrabbit_import import (  # noqa: E402
 )
 
 def _include_dependency_routers(application: FastAPI, services: ApplicationServices) -> None:
+    from backend.routers.swimmers import create_swimmers_router
+
+    application.include_router(create_swimmers_router(
+        services, lambda value: save_settings(value, services.paths.settings_path), _require_json,
+    ))
     state = services.state
     application.include_router(
         create_jackrabbit_import_router(
@@ -1624,6 +1629,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 save_settings=lambda value: save_settings(value, services.paths.settings_path),
                 try_begin=lambda: state.try_begin_generation(GENERATE_RATE_LIMIT_SECONDS),
                 finish=state.finish_generation,
+                clear_rate_limit=lambda: setattr(state, 'last_generate_started_at', 0),
                 create_service=lambda: create_generation_service(services),
             )
         )
@@ -1765,9 +1771,10 @@ def create_application_services(
     if persist_settings:
         save_settings(current_settings, paths.settings_path)
     configured_token = launch_token if launch_token is not None else launch_token_from_environment()
+    from backend.services.result_recovery import recover_result
     return ApplicationServices(
         paths=paths,
-        state=ApplicationState(settings=current_settings),
+        state=ApplicationState(settings=current_settings, last_job_dir=recover_result(paths.jobs_dir)),
         logger=get_logger(),
         repository=SqliteRepository(paths.database_path),
         launch_auth=LaunchTokenAuth.configured(configured_token),

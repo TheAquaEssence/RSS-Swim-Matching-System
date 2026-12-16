@@ -31,6 +31,8 @@ def _read_records(log_root: Path, component: str):
 
 
 def _request_payload(job_id: str, tmp_path: Path):
+    classes = tmp_path / "classes.csv"
+    classes.write_text("class_id\n", encoding="utf-8")
     swimmers = tmp_path / "swimmers.csv"
     instructors = tmp_path / "instructors.csv"
     swimmers.write_text("swimmer_id,first_name,last_name\n1,Alice,Smith\n", encoding="utf-8")
@@ -39,7 +41,7 @@ def _request_payload(job_id: str, tmp_path: Path):
         "job_id": job_id,
         "app_root": str(tmp_path),
         "data": {
-            "classes": "",
+            "classes": str(classes),
             "swimmers": str(swimmers),
             "instructors": str(instructors),
             "historical_pairings": "",

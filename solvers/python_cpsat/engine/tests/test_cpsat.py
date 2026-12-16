@@ -291,8 +291,8 @@ class TestTimeBudget:
 
 class TestMinimumAutoAssignScore:
 
-    def test_default_min_auto_assign_score_is_50(self):
-        assert _resolve_min_auto_assign_score() == 50.0
+    def test_default_min_auto_assign_score_is_zero(self):
+        assert _resolve_min_auto_assign_score() == 0.0
 
     def test_min_auto_assign_score_override(self):
         assert _resolve_min_auto_assign_score({'min_auto_assign_score': 35}) == 35.0

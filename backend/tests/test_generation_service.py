@@ -81,7 +81,7 @@ def test_generation_service_reports_missing_input_without_fastapi(tmp_path):
 
 def test_generation_service_runs_solver_persists_job_and_returns_payload(tmp_path):
     classes = tmp_path / "classes.csv"
-    classes.write_text("class_id\n1\n", encoding="utf-8")
+    classes.write_text("class_id,day_of_week,start_time,end_time\n1,Monday,09:00,09:30\n", encoding="utf-8")
     last_jobs: list[str] = []
     saved_sessions: list[tuple[list[dict], str]] = []
 
@@ -127,5 +127,5 @@ def test_generation_service_runs_solver_persists_job_and_returns_payload(tmp_pat
     }
     assert result.job_id == "job_service_test"
     assert last_jobs == [str(tmp_path / "jobs" / "job_service_test")]
-    assert saved_sessions and saved_sessions[0][0] == []
+    assert saved_sessions == []  # Trial results must not become teaching history.
     assert (tmp_path / "jobs" / "job_service_test" / "request.json").is_file()

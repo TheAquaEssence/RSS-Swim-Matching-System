@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import hashlib
 import json
 import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -86,7 +88,10 @@ class GenerationService:
         )
         warnings: list[str] = []
 
-        self._use_database_instructors(settings_snapshot, job_dir, warnings)
+        try:
+            self._use_database_instructors(settings_snapshot, job_dir, warnings)
+        except (OSError, ValueError) as exc:
+            return self._failure(f"Could not prepare this run's instructor pool: {exc}", 400, job_id=job_id)
 
         failure = self._validate_inputs(settings_snapshot, job_id)
         if failure:
@@ -103,6 +108,39 @@ class GenerationService:
             return failure
         if warnings:
             logger.warning("Partner CSV import warnings: %s", "; ".join(warnings))
+
+        try:
+            if self._selected_path(settings_snapshot, 'classes'):
+                from core.roster_scope import validate_single_slot
+                from solvers.python_cpsat.engine.data_loader import DataLoader
+
+                path = self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'classes'))
+                frame = DataLoader('')._read_csv(str(path), 'classes')
+                rows = frame.to_dict('records')
+                validate_single_slot(rows)
+                from backend.services.assignment_choice import existing_assignments, apply_choice
+                assignments = existing_assignments(rows)
+                fingerprint = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+                choice = settings_snapshot.get('assignment_choice')
+                previous = settings_snapshot.get('assignment_fingerprint')
+                if previous and previous != fingerprint:
+                    choice = None
+                if assignments and choice not in ('keep', 'reassign'):
+                    return GenerationResult({'ok': False, 'error_kind': 'assignment_choice_required',
+                        'error': 'Existing instructors were found. Keep these assignments or reassign them?',
+                        'existing_assignments': assignments, 'assignment_fingerprint': fingerprint}, status_code=409, job_id=job_id)
+                if assignments:
+                    apply_choice(frame, assignments, choice)
+                    if choice == 'keep':
+                        from backend.services.assignment_choice import validate_kept
+                        validate_kept(frame,
+                            self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'swimmers')),
+                            self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'instructors')))
+                    chosen_path = job_dir / 'classes_chosen.csv'
+                    frame.to_csv(chosen_path, index=False)
+                    settings_snapshot['last_selected_files']['classes'] = str(chosen_path)
+        except (OSError, ValueError) as exc:
+            return self._failure(f'Invalid fixed roster: {exc}', 400, job_id=job_id)
 
         failure = self._prepare_historical_pairings(
             settings_snapshot,
@@ -148,7 +186,6 @@ class GenerationService:
 
         self._annotate_result(result_payload, settings_snapshot)
         self._ensure_profiles(request_path, job_dir)
-        self.deps.set_last_job_dir(str(job_dir))
 
         if not result_payload["ok"]:
             return self._failure(
@@ -158,11 +195,15 @@ class GenerationService:
                 job_id=job_id,
             )
 
+        self.deps.set_last_job_dir(str(job_dir))
+        from backend.services.result_recovery import remember_result
         try:
-            run_label = f"Solver run {time.strftime('%Y-%m-%d')}"
-            self.deps.db_save_session(result_payload.get("matches", []), label=run_label)
-        except Exception:
-            pass
+            remember_result(job_dir)
+        except OSError:
+            warnings.append('Results are available now, but last-result recovery could not be saved.')
+
+        # Generated proposals are not evidence of completed teaching. Do not
+        # automatically promote a trial run to continuity history.
 
         if warnings:
             existing = result_payload.get("warnings")
@@ -196,11 +237,36 @@ class GenerationService:
     ) -> None:
         if not settings_snapshot.get("use_db_instructors"):
             return
+        fixed_roster = self._is_fixed_roster(settings_snapshot)
+        pool = None
+        if fixed_roster:
+            selected = self._selected_path(settings_snapshot, "instructors")
+            if not selected:
+                raise ValueError("Select an instructor pool for this run")
+            pool_text = read_tabular_file_text(self.deps.resolve_from_root(selected))
+            pool_reader = csv.DictReader(io.StringIO(pool_text))
+            if 'instructor_id' not in (pool_reader.fieldnames or []):
+                raise ValueError("The selected pool must contain instructor_id")
+            pool_rows = list(pool_reader)
+            pool = {r['instructor_id'].strip(): r for r in pool_rows}
+            if len(pool) != len(pool_rows):
+                raise ValueError("The selected instructor pool contains duplicate IDs")
+            if '' in pool:
+                raise ValueError("The selected instructor pool has a missing ID")
         try:
             count = self.deps.db_count_instructors()
             if count > 0:
                 path = job_dir / "instructors_db.csv"
-                path.write_text(self.deps.db_export_instructors_csv(), encoding="utf-8")
+                exported = self.deps.db_export_instructors_csv()
+                if pool is not None:
+                    reader = csv.DictReader(io.StringIO(exported))
+                    profiles = {r['instructor_id']: r for r in reader}
+                    output = io.StringIO()
+                    writer = csv.DictWriter(output, fieldnames=reader.fieldnames, extrasaction='ignore')
+                    writer.writeheader()
+                    writer.writerows(profiles.get(iid, row) for iid, row in pool.items())
+                    exported = output.getvalue()
+                path.write_text(exported, encoding="utf-8")
                 settings_snapshot["last_selected_files"]["instructors"] = str(path)
                 self.deps.logger.info(
                     "Using instructors from DB",
@@ -212,11 +278,21 @@ class GenerationService:
                     "falling back to the selected instructors file."
                 )
         except Exception as exc:
+            if fixed_roster:
+                raise ValueError("Could not load saved profiles for the selected pool") from exc
             self.deps.logger.warning("DB instructors failed, falling back to file: %s", exc)
             warnings.append(
                 f"Could not read instructors from the database ({exc}) — "
                 "falling back to the selected instructors file."
             )
+
+    def _is_fixed_roster(self, settings_snapshot: dict) -> bool:
+        selected = self._selected_path(settings_snapshot, 'classes')
+        if not selected:
+            return False
+        text = read_tabular_file_text(self.deps.resolve_from_root(selected))
+        headers = next(csv.reader(io.StringIO(text)), [])
+        return 'swimmer_1_id' in headers or 'swimmer_2_id' in headers
 
     def _validate_inputs(self, settings_snapshot: dict, job_id: str) -> GenerationResult | None:
         for key in ("classes", "swimmers", "instructors"):
@@ -233,6 +309,8 @@ class GenerationService:
                     job_id=job_id,
                 )
             if problem == "empty":
+                if key in {'swimmers', 'instructors'} and self._is_fixed_roster(settings_snapshot):
+                    continue
                 return self._failure(
                     f"The selected {key} file has no data rows: {path.name}",
                     400,
@@ -297,84 +375,20 @@ class GenerationService:
         warnings: list[str],
         job_id: str,
     ) -> GenerationResult | None:
-        database_path = job_dir / "historical_pairings_db.csv"
+        from backend.history_reduction import reduce_database_history
         try:
-            csv_text = self.deps.db_load_historical_csv(session_ids=selected_session_ids)
-            swimmer_ids = instructor_ids = None
-            for key, column in (("swimmers", "swimmer_id"), ("instructors", "instructor_id")):
-                raw_path = self._selected_path(settings_snapshot, key)
-                if not raw_path:
-                    continue
-                path = self.deps.resolve_from_root(raw_path)
-                if not path.exists():
-                    continue
-                ids = self.deps.read_csv_id_set(path, column)
-                if key == "swimmers":
-                    swimmer_ids = ids
-                else:
-                    instructor_ids = ids
-            csv_text, kept, skipped = self.deps.filter_historical_pairings(
-                csv_text,
-                swimmer_ids,
-                instructor_ids,
-            )
-            if skipped:
-                total = kept + skipped
-                if kept == 0 and selected_session_ids:
-                    return self._failure(
-                        (
-                            f"All {total:,} historical pairings from the selected sessions "
-                            "reference swimmers or instructors that aren't in your selected "
-                            "swimmer/instructor files. Choose matching files, or deselect "
-                            "those sessions to run without history."
-                        ),
-                        400,
-                        job_id=job_id,
-                    )
-                if kept == 0:
-                    warnings.append(
-                        f"No usable history: none of the {total:,} historical pairings in "
-                        "the database involve the swimmers or instructors in your selected "
-                        "files, so this run used no history. If you expected continuity "
-                        "matches, make sure the swimmers file and the imported history come "
-                        "from the same Jackrabbit roster."
-                    )
-                else:
-                    warnings.append(
-                        f"History connected: {kept:,} past pairing(s) found for this "
-                        f"roster ({skipped:,} database records for other swimmers or "
-                        "instructors were not needed)."
-                    )
-                self.deps.logger.warning(
-                    "Filtered historical pairings with unknown IDs",
-                    extra={
-                        "event": "historical_pairings_filtered",
-                        "kept": kept,
-                        "skipped": skipped,
-                    },
-                )
-            database_path.write_text(csv_text, encoding="utf-8")
-            settings_snapshot["last_selected_files"]["historical_pairings"] = str(database_path)
-            self.deps.logger.info(
-                "Using historical pairings from DB",
-                extra={
-                    "event": "historical_pairings_from_db",
-                    "rows": kept,
-                    "session_ids": selected_session_ids,
-                },
-            )
-        except Exception as exc:
-            self.deps.logger.warning("DB historical pairings failed, falling back to file: %s", exc)
-
-        if not database_path.exists() and self.deps.should_default_to_empty_historical(settings_snapshot):
-            empty_path = job_dir / "historical_pairings_empty.csv"
-            self.deps.write_empty_historical_pairings(empty_path)
-            settings_snapshot["last_selected_files"]["historical_pairings"] = str(empty_path)
-            self.deps.logger.info(
-                "Using empty historical pairings input",
-                extra={"event": "historical_pairings_defaulted_empty"},
-            )
-        return None
+            selected = self._selected_path(settings_snapshot, 'historical_pairings')
+            csv_text = (read_tabular_file_text(self.deps.resolve_from_root(selected)) if selected
+                        else 'swimmer_id,instructor_id,session,num_sessions\n')
+            csv_text, reviews = reduce_database_history(csv_text)
+            path = job_dir / 'historical_pairings_current.csv'
+            path.write_text(csv_text, encoding='utf-8')
+            (job_dir / 'history_review.json').write_text(json.dumps(reviews), encoding='utf-8')
+            warnings.extend(f'Swimmer {sid}: {reason}' for sid, reason in reviews.items())
+            settings_snapshot['last_selected_files']['historical_pairings'] = str(path)
+            return None
+        except (OSError, ValueError) as exc:
+            return self._failure(f'Could not read historical pairings for this run: {exc}', 400, job_id=job_id)
 
     def _normalize_inputs(
         self,
@@ -406,6 +420,9 @@ class GenerationService:
                     )
 
         instructors = self._selected_path(settings_snapshot, "instructors")
+        if self._is_fixed_roster(settings_snapshot):
+            # The worker partitions incomplete profiles without inventing defaults.
+            return None
         colors = self._selected_path(settings_snapshot, "personality_colors")
         styles = self._selected_path(settings_snapshot, "instructor_styles")
         if instructors and colors and styles:
@@ -472,6 +489,8 @@ class GenerationService:
 
     @staticmethod
     def _selected_path(settings_snapshot: dict, key: str) -> str:
+        if key == 'historical_pairings':
+            return settings_snapshot['last_selected_files'].get(key, '')
         return (
             settings_snapshot["last_selected_files"].get(key)
             or settings_snapshot["default_files"].get(key, "")

@@ -40,8 +40,10 @@ CPSAT = {
     'num_workers': 0,                # 0 = use all available cores
     'log_search_progress': False,    # Set True for debugging
     'score_scale_factor': 100,       # Multiply float scores by this for integer conversion
-    'min_auto_assign_score': 50.0,     # Below this, leave unassigned for manual review
+    'min_auto_assign_score': 0.0,     # Legal low-scoring matches remain assignable
 }
+
+COMPATIBILITY_REVIEW_THRESHOLD = 50.0
 
 
 # =============================================================================

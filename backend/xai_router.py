@@ -154,20 +154,25 @@ def create_xai_router(
             return JSONResponse({"ok": False, "error": "Profile data missing"}, status_code=404)
 
         engine = _engine(dm)
-        current_breakdown = engine.score_swimmer_instructor(swimmer, instructor)
+        profiles = [swimmer]
+        if match.get('type') == 'pair':
+            profiles.append(dm.get_swimmer(match.get('swimmer_2_id')))
+        current_breakdown = engine.score_group(profiles, instructor)
         current_breakdown["instructor_id"] = instr_id
         current_breakdown["instructor_name"] = instructor.get("name", "")
 
         alternatives = []
         for other in dm.all_instructors():
             other_id = other["instructor_id"]
-            if other_id == instr_id:
+            if str(other_id) == str(instr_id):
                 continue
-            scores = engine.score_swimmer_instructor(swimmer, other)
+            scores = engine.score_group(profiles, other)
             scores["instructor_id"] = other_id
             scores["instructor_name"] = other.get("name", "")
-            blocked = engine.check_constraints(swimmer, other)
-            scores["why_not"] = ", ".join(blocked) if blocked else "lower score or capacity"
+            blocked = engine.replacement_blocks(profiles, other)
+            scores['eligible'] = not blocked
+            scores['blocked_by'] = blocked
+            scores["why_not"] = "Not eligible: " + ", ".join(blocked) if blocked else "Available qualified replacement (compatibility comparison)"
             alternatives.append(scores)
 
         alternatives.sort(key=lambda x: x["score"], reverse=True)

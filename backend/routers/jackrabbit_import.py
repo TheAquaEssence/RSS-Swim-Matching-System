@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from backend.jackrabbit_roster import build_fixed_roster
 
 from backend.jackrabbit_bundle import (
     BUNDLE_FORMAT_VERSION,
@@ -161,6 +162,8 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             )
             _require_converted_rows(CLASSES_FILE, classes_csv)
             _require_converted_rows(STUDENTS_FILE, swimmers_csv)
+            roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE])
+            classes_csv = roster.classes_csv
             supplemented_staff_csv, supplementation_warnings, supplemented_count = (
                 _supplement_staff_from_classes(
                     bundle.files[STAFF_FILE],
@@ -181,6 +184,18 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             classes_path.write_text(classes_csv, encoding="utf-8", newline="")
             swimmers_path.write_text(swimmers_csv, encoding="utf-8", newline="")
             instructors_path.write_text(instructors_csv, encoding="utf-8", newline="")
+            history_path = import_dir / 'historical_pairings.csv'
+            history_rows = csv.DictReader(io.StringIO(roster.history_csv))
+            history_output = io.StringIO()
+            history_writer = csv.DictWriter(history_output, fieldnames=['swimmer_id', 'instructor_id', 'session', 'num_sessions'])
+            history_writer.writeheader()
+            seen_history = set()
+            for row in history_rows:
+                key = tuple(row.get(field, '').strip() for field in ('swimmer_id', 'instructor_id', 'session'))
+                if all(key) and key not in seen_history:
+                    seen_history.add(key)
+                    history_writer.writerow(dict(zip(['swimmer_id', 'instructor_id', 'session', 'num_sessions'], (*key, 1))))
+            history_path.write_text(history_output.getvalue(), encoding='utf-8')
 
             preview = deps.repository.preview_instructors_import(instructors_csv)
             new_instructor_ids = [str(row["instructor_id"]) for row in preview.get("new", [])]
@@ -191,7 +206,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             )
 
             pairing_result = {"imported": 0, "skipped": 0, "sessions": []}
-            pairings_csv = bundle.files.get(PAIRINGS_FILE, "")
+            pairings_csv = roster.history_csv
             if bundle.row_counts.get(PAIRINGS_FILE, 0):
                 pairing_result = deps.repository.import_jackrabbit_pairings_csv(
                     pairings_csv,
@@ -203,6 +218,8 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 settings["last_selected_files"]["classes"] = str(classes_path)
                 settings["last_selected_files"]["swimmers"] = str(swimmers_path)
                 settings["last_selected_files"]["instructors"] = str(instructors_path)
+                settings['last_selected_files']['historical_pairings'] = str(history_path)
+                settings['deselected_session_ids'] = [s['id'] for s in deps.repository.list_sessions_with_counts()]
                 settings["use_db_instructors"] = deps.repository.count_instructors() > 0
                 deps.validate_settings(settings)
                 deps.save_settings(settings)
@@ -210,6 +227,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             warnings = (
                 list(bundle.warnings)
                 + class_warnings
+                + roster.warnings
                 + swimmer_warnings
                 + supplementation_warnings
                 + instructor_warnings
