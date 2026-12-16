@@ -75,7 +75,7 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
         try:
             result = deps.create_service().generate(
                 snapshot,
-                selected_session_ids=body.get("selected_session_ids"),
+                selected_session_ids=selected_session_ids,
                 request_id=getattr(request.state, "request_id", None),
             )
             if result.job_id:
