@@ -1,5 +1,7 @@
 import csv
 import io
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -113,3 +115,58 @@ def test_failed_settings_save_preserves_source_and_selection(tmp_path, monkeypat
     assert result.status_code == 400
     assert services.state.settings['last_selected_files']['swimmers'] == original
     assert not list((tmp_path / 'data' / 'run_edits').glob('*.csv'))
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node required for renderer workflow")
+def test_swimmer_save_waits_for_source_refresh():
+    """Close works as soon as the editor reports a save, even if rechecking failed."""
+    frontend = Path(__file__).resolve().parents[2] / "frontend"
+    script = r"""
+    const assert = require("node:assert/strict");
+    class Element {
+      children = [];
+      append(...nodes) { this.children.push(...nodes); }
+      replaceChildren() { this.children = []; }
+      add(option) { this.value ??= option.value; }
+      addEventListener(type, handler) { this[type] = handler; }
+      setAttribute() {}
+      showModal() { this.open = true; }
+      close() { this.open = false; }
+    }
+    const edit = new Element();
+    global.document = {body: new Element(), createElement: () => new Element(), getElementById: () => edit};
+    global.Option = class { constructor(text, value) { this.value = value; } };
+    const swimmer = {swimmer_id: "007", first_name: "Example"};
+    global.fetch = async (_, options) => {
+      if (options.body) Object.assign(swimmer, JSON.parse(options.body).changes);
+      return {ok: true, json: async () => ({swimmers: [swimmer], types: []})};
+    };
+    require("./swimmer_editor.js");
+    const [dialog] = document.body.children;
+    const [, , status, form] = dialog.children;
+    const [, fields, save, close] = form.children;
+    (async () => {
+      for (const fail of [false, true]) {
+        let finish;
+        global.window = {AquaSettingsFiles: {refreshUiFromHost: () => new Promise((resolve, reject) => {
+          finish = () => fail ? reject(new Error("offline")) : resolve();
+        })}};
+        await edit.click();
+        const name = fields.children[0].children[0];
+        name.value += "a";
+        name.input();
+        const saving = form.submit({preventDefault() {}});
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(close.disabled, true);
+        assert.equal(save.disabled, true);
+        assert.doesNotMatch(status.textContent, /Saved/);
+        finish();
+        await saving;
+        assert.match(status.textContent, fail ? /Saved.*Recheck sources/ : /Saved.*Run matching again/);
+        assert.equal(close.disabled, false);
+        close.click();
+        assert.equal(dialog.open, false);
+      }
+    })();
+    """
+    subprocess.run(["node", "-e", script], cwd=frontend, check=True)

@@ -116,6 +116,7 @@
       return;
     }
     busy = true;
+    close.disabled = true;
     save.disabled = true;
     select.disabled = true;
     controls.forEach(c => { c.disabled = true; });
@@ -125,13 +126,19 @@
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({version: data.version, swimmer_id: selectedId, changes}),
       });
-      renderList(selectedId);
-      status.textContent = "Saved for this run. Run matching again to use these details.";
       dialog.scrollTop = 0;
-      await window.AquaSettingsFiles.refreshUiFromHost();
+      status.textContent = "Checking updated sources…";
+      try {
+        await window.AquaSettingsFiles.refreshUiFromHost();
+        status.textContent = "Saved for this run. Run matching again to use these details.";
+      } catch {
+        status.textContent = "Saved for this run. Recheck sources before matching.";
+      }
+      renderList(selectedId);
     } catch (error) { status.textContent = error.message; }
     finally {
       busy = false;
+      close.disabled = false;
       save.disabled = false;
       select.disabled = false;
       controls.forEach(c => { c.disabled = false; });
