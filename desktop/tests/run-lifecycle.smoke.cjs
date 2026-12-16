@@ -29,6 +29,30 @@ const assert = require('node:assert/strict');
     await page.locator('#historyBrowseButton').waitFor();
     await page.locator('#historyClearButton').click();
     await page.waitForFunction(() => document.getElementById('historyFileMeta').textContent === 'No file selected');
+    // A newer job can lack an optional export. A rejected job has no exports.
+    await page.evaluate(async () => {
+      const result = await (await fetch('/api/latest_generation_result')).json();
+      delete result.result_files.pdf;
+      renderResults(result);
+    });
+    assert.equal(await page.locator('#reopenPdfButton').evaluate(btn => btn.onclick === null), true);
+    assert.equal(await page.locator('#downloadFilledClassesButton').evaluate(btn => !!btn.onclick), true);
+    await page.evaluate(() => {
+      localStorage.setItem('aqua_last_pdf_url', '/jobs/old/matching_report.pdf');
+      localStorage.setItem('aqua_last_filled_classes_url', '/jobs/old/classes_filled.csv');
+    });
+    await page.route('**/api/latest_generation_result', route =>
+      route.fulfill({json: {ok: true, has_result: false}}));
+    const stale = [];
+    page.on('request', request => {
+      if (request.url().includes('/jobs/old/')) stale.push(request.url());
+    });
+    await page.reload();
+    await page.waitForFunction(() => !!window.AquaHistory);
+    assert.deepEqual(stale, []);
+    for (const id of ['reopenPdfButton', 'downloadFilledClassesButton']) {
+      assert.equal(await page.locator('#' + id).evaluate(btn => btn.onclick === null && btn.classList.contains('hidden')), true);
+    }
     assert.deepEqual(errors, []);
     console.log('Rendered lifecycle checks passed: assignment dialog, cancel, reassign, result reload, history controls.');
   } finally { await browser.close(); }
