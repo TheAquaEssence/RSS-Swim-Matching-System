@@ -3,13 +3,36 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from backend.services.solver_runner import build_solver_command
+import pytest
+
+from backend.services.solver_runner import build_solver_command, parse_and_validate_solver_result
 from backend.solver_worker import SOLVER_WORKER_ARGUMENT, run_solver_worker
 
 
 WORKSPACE = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("field,invalid", [
+    ("ok", 1), ("result_files", []), ("matches", {}), ("unassigned", {}),
+])
+def test_live_solver_rejects_invalid_success_fields(field, invalid):
+    result = {"ok": True, "result_files": {}, "matches": [], "unassigned": []}
+    result[field] = invalid
+    with pytest.raises(RuntimeError, match=r"^Solver produced invalid result\.json$"):
+        parse_and_validate_solver_result(json.dumps(result), Mock())
+
+
+def test_live_solver_preserves_reported_input_error():
+    failure = {"ok": False, "error_kind": "invalid_input", "error": "Invalid synthetic roster"}
+    assert parse_and_validate_solver_result(json.dumps(failure), Mock()) == failure
+
+
+@pytest.mark.parametrize("error", [None, 1, "   "])
+def test_live_solver_rejects_invalid_failure_message(error):
+    with pytest.raises(RuntimeError, match=r"^Solver produced invalid result\.json$"):
+        parse_and_validate_solver_result(json.dumps({"ok": False, "error": error}), Mock())
 
 
 def test_source_solver_command_retains_wrapper_script_contract():

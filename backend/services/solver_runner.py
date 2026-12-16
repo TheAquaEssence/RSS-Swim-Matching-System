@@ -11,6 +11,7 @@ import threading
 import time
 from pathlib import Path
 
+from backend.services.result_contract import is_successful_result
 from backend.solver_worker import SOLVER_WORKER_ARGUMENT
 from core.aqua_logging import diagnostic_exception_type
 
@@ -165,26 +166,16 @@ def read_solver_result(result_path: Path, logger) -> str:
 def parse_and_validate_solver_result(result_text: str, logger) -> dict:
     try:
         result = json.loads(result_text)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         logger.error("Invalid JSON in result.json", extra={"event": "solver_result_invalid_json"})
         raise RuntimeError("Solver produced invalid result.json") from exc
 
-    if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
-        raise RuntimeError("Solver produced invalid result.json")
+    if is_successful_result(result):
+        return result
 
-    if result["ok"]:
-        try:
-            if not isinstance(result.get("result_files"), dict):
-                raise ValueError("result_files must be an object")
-            if not isinstance(result.get("matches"), list):
-                raise ValueError("matches must be an array")
-            if not isinstance(result.get("unassigned"), list):
-                raise ValueError("unassigned must be an array")
-        except ValueError as exc:
-            raise RuntimeError("Solver produced invalid result.json") from exc
-    else:
+    if isinstance(result, dict) and result.get("ok") is False:
         error = result.get("error")
-        if not isinstance(error, str) or not error.strip():
-            raise RuntimeError("Solver produced invalid result.json")
+        if isinstance(error, str) and error.strip():
+            return result
 
-    return result
+    raise RuntimeError("Solver produced invalid result.json")

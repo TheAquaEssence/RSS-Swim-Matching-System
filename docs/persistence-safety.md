@@ -18,6 +18,23 @@ backend starts with defaults instead of attempting to merge a partial JSON
 document. This can require the user to select input files again, but does not
 alter those input files.
 
+## Latest result
+
+After successful generation, the app atomically replaces
+`jobs/latest_result.json` with a pointer to the completed job. On restart it
+checks the job ID, location and [retention period](privacy-and-data-retention.md)
+before selecting the result. Startup cleanup handles deletion separately.
+
+Both live reads and recovery require a successful result to have `ok` set to
+`true`, arrays for `matches` and `unassigned`, and an object for `result_files`.
+Recovery also requires a `summary` object and the job's `classes_filled.csv`.
+If the pointer, job or required files are missing or invalid, the latest-result
+API returns HTTP 200 with `has_result` set to `false` and no download links.
+Live generation still reports solver failures.
+
+Reopening a result allows review and export with the original IDs. It leaves
+the selected input files and teaching history unchanged.
+
 ## SQLite database
 
 Schema migrations execute inside explicit SQLite transactions and advance
