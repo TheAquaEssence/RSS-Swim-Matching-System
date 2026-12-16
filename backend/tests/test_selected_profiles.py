@@ -163,3 +163,22 @@ def test_explicit_csv_mode_rejects_defaults_but_allows_complete_rows(tmp_path, m
     assert generate(client).json()["matches"] == []
     select(services, tmp_path, STAFF, database=False)
     assert generate(client).json()["matches"] == []
+
+
+@pytest.mark.parametrize("database", [True, False])
+def test_unknown_trait_excludes_only_affected_instructor(tmp_path, monkeypatch, database):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    if database:
+        services.repository.update_instructor("00301", {"primary_color_id": 999})
+    else:
+        profiles = PROFILE.replace(",3,4,", ",999,4,") + PROFILE.replace("00301", "00302")
+        select(services, tmp_path, HEADER + profiles, database=False)
+    report = client.get("/api/settings").json()["source_readiness"]
+    assert report["status"] == "partial"
+    assert report["pool"]["usable"] == report["pool"]["excluded"] == 1
+    assert generate(client, "keep").status_code == 400
+    result = generate(client)
+    assert result.is_success
+    assert [m["instructor_id"] for m in result.json()["matches"]] == ["00302"]
+    excluded, = result.json()["excluded_instructors"]
+    assert excluded["instructor_id"] == "00301" and "primary_color_id" in excluded["missing_fields"]

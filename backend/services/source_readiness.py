@@ -117,6 +117,10 @@ def _preview_pool(path, using_db, repository, directory):
     return destination
 
 
+def instructor_reference_paths(settings, resolve):
+    return resolve(selected_path(settings, "personality_colors")), resolve(selected_path(settings, "instructor_styles"))
+
+
 def _check_slot(paths, settings, resolve, repository, directory):
     reader = DataLoader("")
     classes = _preview_csv(paths["classes"], "classes", directory, is_partner_classes_csv, import_classes)
@@ -130,7 +134,10 @@ def _check_slot(paths, settings, resolve, repository, directory):
     using_db = settings.get("use_db_instructors", False)
     swimmers = _preview_csv(paths["swimmers"], "swimmers", directory, is_partner_students_csv, import_students)
     pool = _preview_pool(paths["instructors"], using_db, repository, directory)
-    partial = prepare_partial_roster(classes, swimmers, pool, None, directory, require_fixed_roster=True)
+    partial = prepare_partial_roster(
+        classes, swimmers, pool, None, directory,
+        reference_paths=instructor_reference_paths(settings, resolve), require_fixed_roster=True,
+    )
     usable = len(reader._read_csv(partial.paths["instructors"], "instructors"))
     excluded = len(partial.excluded_instructors)
     groups = list(partial.groups.values())

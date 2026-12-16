@@ -93,8 +93,9 @@ Check the counts and IDs beside the file name before generating.
   **Manage instructors**, then enable saved profiles in Matching.
 - **Incomplete** means the ID exists but needs attention. Match the ID beside
   the name, click **Edit**, and verify both names, both colors, both styles
-  and baby, adult and adapted teaching qualifications. Save and close the
-  editor to refresh the pool. Gaps in qualified staffing can leave groups
+  and baby, adult and adapted teaching qualifications. A color or style missing
+  from the selected reference tables also makes a profile incomplete. Save and
+  close the editor to refresh the pool. Gaps in qualified staffing can leave groups
   unassigned.
 - Fix duplicate or blank IDs in the source and choose **Recheck pool**.
   If the database is unavailable, restore access and recheck before matching.

@@ -23,7 +23,7 @@ from backend.csv_import import (
 from backend.spreadsheet_import import read_tabular_file_text
 from backend.services.instructor_pool import prepare_instructor_pool
 from backend.services.source_readiness import (
-    read_history, read_source_text, selected_path, selected_sources,
+    instructor_reference_paths, read_history, read_source_text, selected_path, selected_sources,
     synthetic_source, validate_sources,
 )
 from backend.services.result_files import expose_result_files
@@ -165,7 +165,8 @@ class GenerationService:
                         from backend.services.assignment_choice import validate_kept
                         validate_kept(frame,
                             self.deps.resolve_from_root(selected_path(settings_snapshot, 'swimmers')),
-                            self.deps.resolve_from_root(selected_path(settings_snapshot, 'instructors')))
+                            self.deps.resolve_from_root(selected_path(settings_snapshot, 'instructors')),
+                            instructor_reference_paths(settings_snapshot, self.deps.resolve_from_root))
                 # Freeze the rows seen during assignment review for this job.
                 chosen_path = job_dir / 'classes_chosen.csv'
                 frame.to_csv(chosen_path, index=False)

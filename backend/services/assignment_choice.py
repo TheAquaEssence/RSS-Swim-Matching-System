@@ -7,10 +7,10 @@ from solvers.python_cpsat.engine.config import AGE_THRESHOLDS, DATA_VALIDATION
 from solvers.python_cpsat.engine.data_loader import (
     DataLoader, _coerce_bool, _require_columns, _required_float, _required_id,
 )
-from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
+from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids, missing_instructor_fields
 
 
-def validate_kept(frame, swimmers_path, instructors_path):
+def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
     reader = DataLoader('')
 
     def profiles(path, label, key):
@@ -26,6 +26,7 @@ def validate_kept(frame, swimmers_path, instructors_path):
 
     swimmers = profiles(swimmers_path, "swimmers", "swimmer_id")
     instructors = profiles(instructors_path, "instructors", "instructor_id")
+    trait_ids = instructor_trait_ids(*reference_paths)
     occupied = set()
     for row in frame.to_dict('records'):
         iid = row.get('instructor_id', '').strip()
@@ -35,7 +36,7 @@ def validate_kept(frame, swimmers_path, instructors_path):
         if not instructor or iid in occupied:
             raise InputValidationError(f'Cannot keep instructor {iid}: absent from the pool or assigned to more than one group')
         occupied.add(iid)
-        if missing_instructor_fields(instructor):
+        if missing_instructor_fields(instructor, trait_ids):
             raise InputValidationError(f'Cannot keep instructor {iid}: complete their profile first, or choose Reassign')
         ids = [row.get(k, '').strip() for k in ('swimmer_1_id', 'swimmer_2_id') if row.get(k, '').strip()]
         if not ids:

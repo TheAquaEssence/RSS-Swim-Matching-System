@@ -43,12 +43,29 @@ _TRAITS = ("primary_color_id", "secondary_color_id", "primary_style_id", "second
 _QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
 
 
-def missing_instructor_fields(row):
+def instructor_trait_ids(colors, styles):
+    """Use the selected tables for preview and the frozen tables for matching."""
+    reader = DataLoader("")
+    result = {}
+    for trait, path in (("color", colors), ("style", styles)):
+        key = f"{trait}_id"
+        frame = reader._read_csv(path, f"instructor {trait} reference")
+        _require_columns(frame, {key}, f"instructor {trait} reference")
+        _reject_duplicate_keys(frame, [key], f"instructor {trait} reference")
+        if frame.empty:
+            raise InputValidationError(f"Select a nonempty instructor {trait} reference table")
+        result[trait] = {_required_int(value, key, n, minimum=1) for n, value in enumerate(frame[key], 2)}
+    return result
+
+
+def missing_instructor_fields(row, trait_ids):
     """Use the same completion checks for Keep and worker eligibility."""
-    missing = [f for f in _INSTRUCTOR_NAMES if not str(row.get(f, "")).strip()]
+    missing = [f for f in _INSTRUCTOR_NAMES if not str(row.get(f) or "").strip()]
     for field in _TRAITS:
         try:
-            _required_int(row.get(field), field, 0, minimum=1)
+            value = _required_int(row.get(field), field, 0, minimum=1)
+            if value not in trait_ids[field.split("_")[1]]:
+                missing.append(field)
         except ValueError:
             missing.append(field)
     for field in _QUALIFICATIONS:
@@ -127,7 +144,7 @@ def _validate_pair(cid, first, second):
 
 
 def prepare_partial_roster(classes_path, swimmers_path, instructors_path, historical_path, job_dir,
-                           *, require_fixed_roster=False):
+                           *, reference_paths, require_fixed_roster=False):
     result = PartialRoster(dict(classes=classes_path, swimmers=swimmers_path,
                                 instructors=instructors_path, history=historical_path))
     reader = DataLoader('')
@@ -155,9 +172,10 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
                 for number, (sid, row) in enumerate(by_id.items(), 2)}
     missing = {sid: [f for f in swimmer_fields if not str(row[f]).strip()]
                for sid, row in by_id.items()}
+    trait_ids = instructor_trait_ids(*reference_paths)
     usable_instructors = []
     for row in instructors.to_dict('records'):
-        fields = missing_instructor_fields(row)
+        fields = missing_instructor_fields(row, trait_ids)
         if fields:
             result.excluded_instructors.append({
                 'instructor_id': row['instructor_id'], 'missing_fields': fields,

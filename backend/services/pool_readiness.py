@@ -9,23 +9,10 @@ from backend.services.instructor_pool import (
     DuplicateInstructorID, available_for_slot, read_instructor_pool,
 )
 from backend.services.source_readiness import synthetic_source
+from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
 
 
 _QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
-
-
-def _complete(profile: dict, references: dict) -> bool:
-    return (
-        profile.get("profile_source") == 0
-        and profile.get("used_default_profile") == 0
-        and all((profile.get(field) or "").strip() for field in ("first_name", "last_name"))
-        and all(
-            profile.get(f"{position}_{trait}_id") in references[f"{trait}_names"]
-            for position in ("primary", "secondary")
-            for trait in ("color", "style")
-        )
-        and all(profile.get(field) in (0, 1) for field in _QUALIFICATIONS)
-    )
 
 
 def pool_readiness(
@@ -85,11 +72,12 @@ def pool_readiness(
     references = load_references()
     if not references["color_names"] or not references["style_names"]:
         return dict(result, status="references_unavailable")
+    trait_ids = {"color": references["color_names"], "style": references["style_names"]}
     for instructor_id in selected_ids:
         profile = profiles.get(instructor_id)
         if profile is None:
             result["missing_ids"].append(instructor_id)
-        elif _complete(profile, references):
+        elif not missing_instructor_fields(profile, trait_ids):
             result["complete_ids"].append(instructor_id)
         else:
             result["incomplete_ids"].append(instructor_id)

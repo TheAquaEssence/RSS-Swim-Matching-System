@@ -221,6 +221,7 @@ def main(argv=None):
             from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
             partial = prepare_partial_roster(
                 classes_path, swimmers_path, instructors_path, historical_path, job_dir,
+                reference_paths=(Path(source_dir) / "personality_colors.csv", Path(source_dir) / "instructor_styles.csv"),
                 require_fixed_roster=config.get("require_fixed_roster", False),
             )
             classes_path = partial.paths['classes']
