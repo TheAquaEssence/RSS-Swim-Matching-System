@@ -4,7 +4,7 @@
   let isFilePickerBusy = false;
   let updateGenerateEnabled = null;
   let poolRequest = 0;
-  let poolSettings = null;
+  let sourceRequest = 0;
 
   function getRequiredElement(elementId) {
     const element = document.getElementById(elementId);
@@ -76,8 +76,8 @@
         meta.textContent = "No file selected";
       }
     } else {
-      meta.classList.add("valid");
-      meta.textContent = `Selected file: ${fileName}`;
+      const source = settings.source_readiness?.sources?.[key];
+      meta.textContent = `${source?.synthetic ? "Synthetic demo" : "Selected file"}: ${fileName}`;
     }
     browseButton.textContent = selectedPath ? "Change file" : "Select file";
   }
@@ -120,16 +120,15 @@
     meta.textContent = message;
   }
 
-  async function refreshPoolReadiness(settings = poolSettings) {
-    if (!settings) return;
-    poolSettings = settings;
+  async function refreshPoolReadiness(settings) {
     const request = ++poolRequest;
     const selected = settings.last_selected_files?.instructors;
     const usingDb = Boolean(settings.use_db_instructors);
     const meta = getRequiredElement("instructorsFileMeta");
     const toggle = getRequiredElement("useDbInstructorsToggle");
     toggle.checked = usingDb;
-    const prefix = selected ? `${getFileNameFromPath(selected)} · ` : "";
+    const label = settings.source_readiness?.sources?.instructors?.synthetic ? "Synthetic demo · " : "";
+    const prefix = selected ? `${label}${getFileNameFromPath(selected)} · ` : "";
     meta.classList.remove("missing", "valid");
     meta.textContent = `${prefix}Checking instructor pool…`;
     getRequiredElement("instructorsBrowseButton").textContent = selected ? "Change file" : "Select file";
@@ -163,7 +162,10 @@
   }
 
   async function refreshUiFromHost(existingSettings = null) {
+    const request = ++sourceRequest;
+    updateGenerateEnabled(null);
     const settings = existingSettings ?? await getSettingsFromHost();
+    if (request !== sourceRequest) return settings;
     renderOneFile(settings, "classes", "classesFileMeta", "classesBrowseButton");
     renderOneFile(settings, "swimmers", "swimmersFileMeta", "swimmersBrowseButton");
     renderOneFile(settings, 'historical_pairings', 'historyFileMeta', 'historyBrowseButton');
@@ -175,7 +177,7 @@
     renderOneFile(settings, "swimmer_types", "swimmerTypesFileMeta", "swimmerTypesBrowseButton");
     await window.AquaInstructorDefaults.loadInstructorDefaults(settings);
     await poolCheck;
-    updateGenerateEnabled(settings);
+    if (request === sourceRequest) updateGenerateEnabled(settings);
     return settings;
   }
 
@@ -203,6 +205,7 @@
   }
 
   function wireFileControls() {
+    document.getElementById("sourcesRecheckButton")?.addEventListener("click", () => refreshUiFromHost());
     wireBrowse("classes", "classesBrowseButton");
     wireBrowse('historical_pairings', 'historyBrowseButton');
     wireAction('/api/clear_file', 'historical_pairings', 'historyClearButton');
@@ -211,8 +214,8 @@
     wireAction("/api/clear_file", "swimmers", "swimmersResetButton");
     wireBrowse("instructors", "instructorsBrowseButton");
     wireAction("/api/clear_file", "instructors", "instructorsResetButton");
-    document.getElementById("instructorsRecheckButton")?.addEventListener("click", () => refreshPoolReadiness());
-    document.getElementById("instructor-editor-modal")?.addEventListener("close", () => refreshPoolReadiness());
+    document.getElementById("instructorsRecheckButton")?.addEventListener("click", () => refreshUiFromHost());
+    document.getElementById("instructor-editor-modal")?.addEventListener("close", () => refreshUiFromHost());
 
     for (const [purpose, browseId, resetId] of [
       ["swimmer_type_color_rankings", "swimmerTypeColorRankingsBrowseButton", "swimmerTypeColorRankingsResetButton"],

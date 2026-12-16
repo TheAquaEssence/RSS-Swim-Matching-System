@@ -21,10 +21,14 @@ from backend.csv_import import (
     is_partner_students_csv,
 )
 from backend.spreadsheet_import import read_tabular_file_text
-from backend.services.instructor_pool import is_demo_source, prepare_instructor_pool
+from backend.services.instructor_pool import prepare_instructor_pool
+from backend.services.source_readiness import (
+    read_history, read_source_text, selected_path, selected_sources,
+    synthetic_source, validate_sources,
+)
 from backend.services.result_files import expose_result_files
 from core.aqua_logging import diagnostic_exception_type, with_log_context
-from core.roster_scope import InputValidationError, validate_csv_shape, validate_single_slot
+from core.roster_scope import InputValidationError, validate_single_slot
 
 
 @dataclass(frozen=True)
@@ -110,16 +114,16 @@ class GenerationService:
         )
         warnings: list[str] = []
 
+        failure = self._validate_inputs(settings_snapshot, job_id)
+        if failure:
+            return failure
+
         try:
             self._use_database_instructors(settings_snapshot, job_dir, warnings)
         except OSError:
             return self._failure("Check that the selected instructor pool is readable", 400, job_id=job_id)
         except ValueError as exc:
             return self._failure(f"Could not prepare this run's instructor pool: {exc}", 400, job_id=job_id)
-
-        failure = self._validate_inputs(settings_snapshot, job_id)
-        if failure:
-            return failure
 
         failure = self._convert_partner_files(
             settings_snapshot,
@@ -132,11 +136,11 @@ class GenerationService:
             return failure
 
         try:
-            if self._selected_path(settings_snapshot, 'classes'):
+            if selected_path(settings_snapshot, 'classes'):
                 from solvers.python_cpsat.engine.data_loader import DataLoader
                 from solvers.python_cpsat.engine.partial_roster import validate_membership
 
-                path = self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'classes'))
+                path = self.deps.resolve_from_root(selected_path(settings_snapshot, 'classes'))
                 frame = DataLoader('')._read_csv(str(path), 'classes')
                 if 'class_id' in frame:
                     frame['class_id'] = frame['class_id'].str.strip()
@@ -144,8 +148,7 @@ class GenerationService:
                 validate_single_slot(rows)
                 from backend.services.assignment_choice import existing_assignments, apply_choice
                 assignments = existing_assignments(rows)
-                if assignments:
-                    # Never ask staff to keep an instructor for an ambiguous group.
+                if assignments or {"swimmer_1_id", "swimmer_2_id"} & set(frame):
                     validate_membership(frame)
                 fingerprint = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
                 choice = settings_snapshot.get('assignment_choice')
@@ -161,8 +164,8 @@ class GenerationService:
                     if choice == 'keep':
                         from backend.services.assignment_choice import validate_kept
                         validate_kept(frame,
-                            self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'swimmers')),
-                            self.deps.resolve_from_root(self._selected_path(settings_snapshot, 'instructors')))
+                            self.deps.resolve_from_root(selected_path(settings_snapshot, 'swimmers')),
+                            self.deps.resolve_from_root(selected_path(settings_snapshot, 'instructors')))
                 # Freeze the rows seen during assignment review for this job.
                 chosen_path = job_dir / 'classes_chosen.csv'
                 frame.to_csv(chosen_path, index=False)
@@ -271,22 +274,12 @@ class GenerationService:
         warnings: list[str],
     ) -> None:
         use_database = settings_snapshot.get("use_db_instructors")
-        classes = self._selected_path(settings_snapshot, "classes")
+        classes = selected_path(settings_snapshot, "classes")
         if classes:
             roster = self.deps.resolve_from_root(classes)
             if not roster.is_file() or (not use_database and not self._is_fixed_roster(settings_snapshot)):
                 return
-            selected = settings_snapshot["last_selected_files"].get("instructors")
-            if not selected:
-                raise ValueError("Select an available instructor pool for this slot")
-            source = self.deps.resolve_from_root(selected)
-            default = settings_snapshot["default_files"].get("instructors")
-            is_default = default and source.resolve() == self.deps.resolve_from_root(default).resolve()
-            if is_demo_source(roster):
-                if use_database or not is_demo_source(source):
-                    raise ValueError("Use the demo instructor CSV with a demo roster")
-            elif is_default or is_demo_source(source):
-                raise ValueError("Select the available instructor pool for this slot instead of the default pool")
+            source = self.deps.resolve_from_root(selected_path(settings_snapshot, "instructors"))
 
         saved_profiles = None
         if use_database:
@@ -312,7 +305,7 @@ class GenerationService:
         settings_snapshot["last_selected_files"]["instructors"] = str(destination)
 
     def _is_fixed_roster(self, settings_snapshot: dict) -> bool:
-        selected = self._selected_path(settings_snapshot, 'classes')
+        selected = selected_path(settings_snapshot, 'classes')
         if not selected:
             return False
         text = read_tabular_file_text(self.deps.resolve_from_root(selected))
@@ -320,27 +313,41 @@ class GenerationService:
         return 'swimmer_1_id' in headers or 'swimmer_2_id' in headers
 
     def _validate_inputs(self, settings_snapshot: dict, job_id: str) -> GenerationResult | None:
-        for key in ("classes", "swimmers", "instructors"):
-            raw_path = self._selected_path(settings_snapshot, key)
-            if not raw_path:
-                continue
-            path = self.deps.resolve_from_root(raw_path)
-            problem = self.deps.input_file_problem(path)
-            if problem == "missing":
+        resolve = self.deps.resolve_from_root
+        paths = selected_sources(settings_snapshot, resolve)
+        for key, path in paths.items():
+            if not path.is_file():
                 return self._failure(
                     f"The selected {key} file no longer exists: {path.name}",
-                    400,
-                    error_kind="missing_input_file",
-                    job_id=job_id,
+                    400, error_kind="missing_input_file", job_id=job_id,
                 )
-            if problem == "empty":
-                if key in {'swimmers', 'instructors'} and self._is_fixed_roster(settings_snapshot):
-                    continue
+
+        if "classes" in paths:
+            try:
+                fixed = self._is_fixed_roster(settings_snapshot)
+            except (OSError, ValueError, csv.Error):
+                return self._failure("Check the selected classes file's format and encoding.", 400, job_id=job_id)
+            if fixed or synthetic_source(paths["classes"]) or settings_snapshot.get("use_db_instructors"):
+                validate_sources(paths, settings_snapshot, resolve)
+            else:
+                # An unlinked export must still fail the worker's required
+                # membership check. Do not pass demo data even for validation.
+                for key, path in paths.items():
+                    if synthetic_source(path):
+                        settings_snapshot["last_selected_files"][key] = ""
+        else:
+            fixed = False
+
+        for key, path in paths.items():
+            if key == "historical_pairings" or not selected_path(settings_snapshot, key):
+                continue
+            if fixed and key in {"swimmers", "instructors"}:
+                # Header-only profiles/pools still yield reviewable bookings.
+                continue
+            if self.deps.input_file_problem(path) == "empty":
                 return self._failure(
                     f"The selected {key} file has no data rows: {path.name}",
-                    400,
-                    error_kind="empty_input_file",
-                    job_id=job_id,
+                    400, error_kind="empty_input_file", job_id=job_id,
                 )
         return None
 
@@ -362,19 +369,15 @@ class GenerationService:
             ("instructors", is_partner_instructors_csv, import_instructors, "instructors_converted.csv"),
         )
         for key, detect, importer, output_name in conversions:
-            raw_path = self._selected_path(settings_snapshot, key)
+            raw_path = selected_path(settings_snapshot, key)
             if not raw_path:
                 continue
             path = self.deps.resolve_from_root(raw_path)
-            if not path.exists():
-                continue
+            if not path.is_file():
+                return self._failure(f"The selected {key} file is missing. Select it again.", 400,
+                                     error_kind="missing_input_file", job_id=job_id)
             try:
-                if key == "swimmers" and path.suffix.lower() == ".csv":
-                    # Preserve quoted line breaks in descriptions and requests.
-                    raw_text = path.read_text(encoding="utf-8-sig", newline="")
-                else:
-                    raw_text = read_tabular_file_text(path)
-                validate_csv_shape(io.StringIO(raw_text, newline=""), key)
+                raw_text = read_source_text(path, key)
                 if not detect(raw_text):
                     if key in {"swimmers", "instructors"}:
                         review_inputs[key] = raw_text
@@ -441,13 +444,9 @@ class GenerationService:
         warnings: list[str],
         job_id: str,
     ) -> GenerationResult | None:
-        from backend.history_reduction import reduce_database_history
         try:
-            selected = self._selected_path(settings_snapshot, 'historical_pairings')
-            csv_text = (read_tabular_file_text(self.deps.resolve_from_root(selected)) if selected
-                        else 'swimmer_id,instructor_id,session,num_sessions\n')
-            validate_csv_shape(io.StringIO(csv_text, newline=""), "historical pairings")
-            csv_text, reviews = reduce_database_history(csv_text)
+            selected = selected_path(settings_snapshot, "historical_pairings")
+            csv_text, reviews = read_history(self.deps.resolve_from_root(selected) if selected else None)
             path = job_dir / 'historical_pairings_current.csv'
             path.write_text(csv_text, encoding='utf-8')
             (job_dir / 'history_review.json').write_text(json.dumps(reviews), encoding='utf-8')
@@ -467,8 +466,8 @@ class GenerationService:
         default_profile: dict,
         job_id: str,
     ) -> GenerationResult | None:
-        swimmers = self._selected_path(settings_snapshot, "swimmers")
-        swimmer_types = self._selected_path(settings_snapshot, "swimmer_types")
+        swimmers = selected_path(settings_snapshot, "swimmers")
+        swimmer_types = selected_path(settings_snapshot, "swimmer_types")
         if swimmers and swimmer_types:
             swimmers_path = self.deps.resolve_from_root(swimmers)
             types_path = self.deps.resolve_from_root(swimmer_types)
@@ -489,12 +488,12 @@ class GenerationService:
                         job_id=job_id,
                     )
 
-        instructors = self._selected_path(settings_snapshot, "instructors")
+        instructors = selected_path(settings_snapshot, "instructors")
         if self._is_fixed_roster(settings_snapshot):
             # The worker partitions incomplete profiles without inventing defaults.
             return None
-        colors = self._selected_path(settings_snapshot, "personality_colors")
-        styles = self._selected_path(settings_snapshot, "instructor_styles")
+        colors = selected_path(settings_snapshot, "personality_colors")
+        styles = selected_path(settings_snapshot, "instructor_styles")
         if instructors and colors and styles:
             instructors_path = self.deps.resolve_from_root(instructors)
             colors_path = self.deps.resolve_from_root(colors)
@@ -524,15 +523,15 @@ class GenerationService:
         return None
 
     def _annotate_result(self, result_payload: dict, settings_snapshot: dict) -> None:
-        swimmers = self._selected_path(settings_snapshot, "swimmers")
-        swimmer_types = self._selected_path(settings_snapshot, "swimmer_types")
+        swimmers = selected_path(settings_snapshot, "swimmers")
+        swimmer_types = selected_path(settings_snapshot, "swimmer_types")
         if swimmers and swimmer_types:
             swimmers_path = self.deps.resolve_from_root(swimmers)
             types_path = self.deps.resolve_from_root(swimmer_types)
             if swimmers_path.exists() and types_path.exists():
                 self.deps.annotate_non_response_flags(result_payload, swimmers_path, types_path)
 
-        instructors = self._selected_path(settings_snapshot, "instructors")
+        instructors = selected_path(settings_snapshot, "instructors")
         if instructors:
             instructors_path = self.deps.resolve_from_root(instructors)
             if instructors_path.exists():
@@ -556,15 +555,6 @@ class GenerationService:
             )
         except Exception:
             pass
-
-    @staticmethod
-    def _selected_path(settings_snapshot: dict, key: str) -> str:
-        if key == 'historical_pairings':
-            return settings_snapshot['last_selected_files'].get(key, '')
-        return (
-            settings_snapshot["last_selected_files"].get(key)
-            or settings_snapshot["default_files"].get(key, "")
-        )
 
     @staticmethod
     def _failure(

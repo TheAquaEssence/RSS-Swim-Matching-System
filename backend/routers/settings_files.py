@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, Callable
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.services.source_readiness import source_readiness
+
 if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
 
@@ -26,6 +28,7 @@ class SettingsFilesDependencies:
     repository: "SqliteRepository"
     _sanitize_session_id_list: Callable[[Any], list[int]]
     pick_csv_file_win32: Callable[[], str]
+    resolve_from_root: Callable[[str], Path]
 
     @property
     def settings(self) -> dict:
@@ -41,8 +44,11 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
     @router.get("/api/settings")
     def get_settings():
         with deps._settings_lock:
-            deps.validate_and_fixup(deps.settings)
             response_payload = json.loads(json.dumps(deps.settings))
+        deps.validate_and_fixup(response_payload)
+        response_payload["source_readiness"] = source_readiness(
+            response_payload, deps.resolve_from_root, deps.repository,
+        )
         response_payload["app_default_instructor_profile"] = deps.make_default_settings()["default_instructor_profile"]
         return JSONResponse(response_payload, headers=deps.NO_CACHE)
 

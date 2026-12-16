@@ -58,6 +58,7 @@ from backend.services import solver_runner
 from backend.services.generation_service import GenerationDependencies, GenerationService
 from backend.services.repository import SqliteRepository
 from backend.services.resource_provisioner import provision_default_resource_files
+from backend.services.source_readiness import RUN_SOURCES, selected_path, synthetic_source
 from backend.services.storage import StorageService, read_csv_file, write_csv_file
 from backend.application import ApplicationServices, ApplicationState, BackendPaths
 from core.aqua_logging import (
@@ -248,15 +249,12 @@ def file_exists_from_root(p: str) -> bool:
 def validate_and_fixup(settings: dict) -> None:
     for k in KNOWN_KEYS:
         settings["default_files"].setdefault(k, "")
-        settings["last_selected_files"].setdefault(k, settings["default_files"][k])
-
-    for k in KNOWN_KEYS:
-        current = settings["last_selected_files"][k]
-        if current and file_exists_from_root(current):
+        if k in RUN_SOURCES:
+            # Keep absent, cleared and vanished inputs distinct from an explicit reset.
+            settings["last_selected_files"].setdefault(k, "")
             continue
-        if k in {"classes", "historical_pairings"}:
-            settings["last_selected_files"][k] = ""
-        else:
+        current = settings["last_selected_files"].get(k)
+        if not current or not file_exists_from_root(current):
             default = settings["default_files"][k]
             settings["last_selected_files"][k] = (
                 default if default and file_exists_from_root(default) else ""
@@ -274,6 +272,9 @@ def load_settings(settings_path: Path | None = None) -> dict:
     settings = make_default_settings()
     try:
         parsed = _storage(settings_path).read_settings_payload()
+        # Only a fresh installation starts with preselected demo files.
+        for key in RUN_SOURCES:
+            settings["last_selected_files"][key] = ""
         for k in KNOWN_KEYS:
             if k in (parsed.get("default_files") or {}):
                 settings["default_files"][k] = _migrate_bundled_default_path(
@@ -308,7 +309,7 @@ def get_setting_path(key: str, state: ApplicationState | None = None) -> Path | 
     state = state or application_services.state
     with state.settings_lock:
         current_settings = state.settings
-        p = current_settings["last_selected_files"].get(key) or current_settings["default_files"].get(key, "")
+        p = selected_path(current_settings, key)
     if not p:
         return None
     resolved = resolve_from_root(p)
@@ -326,10 +327,7 @@ def get_writable_setting_path(key: str, state: ApplicationState | None = None) -
     state = state or application_services.state
     with state.settings_lock:
         current_settings = state.settings
-        raw_path = (
-            current_settings["last_selected_files"].get(key)
-            or current_settings["default_files"].get(key, "")
-        )
+        raw_path = selected_path(current_settings, key)
         if not raw_path:
             return None
         source = resolve_from_root(raw_path)
@@ -863,7 +861,7 @@ def filter_historical_pairings_csv(
 
 def build_request_json(settings: dict, job_id: str) -> str:
     def get(k):
-        return settings["last_selected_files"].get(k) or settings["default_files"].get(k, "")
+        return selected_path(settings, k)
 
     payload = {
         "job_id": job_id,
@@ -1605,10 +1603,26 @@ from backend.routers.jackrabbit_import import (  # noqa: E402
 def _include_dependency_routers(application: FastAPI, services: ApplicationServices) -> None:
     from backend.routers.swimmers import create_swimmers_router
 
-    application.include_router(create_swimmers_router(
-        services, lambda value: save_settings(value, services.paths.settings_path), _require_json,
-    ))
     state = services.state
+
+    def save_swimmer_edit(settings):
+        # The editor saves a new copy under run_edits. Keep demo copies
+        # identifiable after restart, even if a different roster is picked.
+        original = state.settings["last_selected_files"]["swimmers"]
+        if not synthetic_source(resolve_from_root(original)):
+            return save_settings(settings, services.paths.settings_path)
+        edit = Path(settings["last_selected_files"]["swimmers"])
+        demo = edit.parent / "demo" / edit.name
+        demo.parent.mkdir(exist_ok=True)
+        edit.rename(demo)
+        settings["last_selected_files"]["swimmers"] = str(demo)
+        try:
+            save_settings(settings, services.paths.settings_path)
+        except Exception:
+            demo.unlink(missing_ok=True)
+            raise
+
+    application.include_router(create_swimmers_router(services, save_swimmer_edit, _require_json))
     application.include_router(
         create_jackrabbit_import_router(
             JackrabbitImportDependencies(
@@ -1657,6 +1671,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 repository=services.repository,
                 _sanitize_session_id_list=_sanitize_session_id_list,
                 pick_csv_file_win32=pick_csv_file_win32,
+                resolve_from_root=resolve_from_root,
             )
         )
     )

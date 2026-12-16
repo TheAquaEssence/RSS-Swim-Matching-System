@@ -8,17 +8,20 @@ bundle contract version 1.
 ## 1. What The App Does
 
 Aqua Essence assigns instructors to fixed booked swimmer groups for one
-30-minute time slot. Instructor assignments start blank, and the available
-instructor pool is supplied by staff. The app does not change swimmer groups
+30-minute time slot. Staff supply the available instructor pool and choose
+whether to keep or reassign existing instructors. The app does not change swimmer groups
 or schedule shifts. See the [product contract](docs/product-contract.md).
 
 The current candidate's internal file workflow uses:
 
-- `classes.csv` to identify fixed roster rows and their swimmer IDs, with blank instructor assignments
+- `classes.csv` to identify fixed roster rows and their swimmer IDs, with optional existing assignments
 - `swimmers.csv` to provide the profiles referenced by those roster rows
 - `instructors.csv` to identify available instructors and, in CSV mode, supply their profiles
 
-The app can also read Jackrabbit partner exports directly from `.csv`, `.xlsx`, and `.xlsm` files. If you pick a partner export, Aqua Essence converts it to the internal format automatically when you generate a solution.
+For Jackrabbit bookings, import the export bundle with active enrollment links.
+A standalone class export or a student's class name cannot establish membership.
+The app can convert supported student and staff exports from `.csv`, `.xlsx`
+and `.xlsm` files. Supply a fixed roster separately when using those files.
 
 If you use Excel workbooks, the app reads the first worksheet in the file. If your export is not on the first sheet, save it as CSV first or move the export to the first sheet.
 
@@ -42,7 +45,7 @@ class export already supplies a fixed roster in this format.
 
 | File | Required | Purpose | Typical Source |
 | --- | --- | --- | --- |
-| `classes.csv` | Yes | Fixed swimmer/pair roster rows for one slot, with blank instructor assignments | Prepared internal roster |
+| `classes.csv` | Yes | Fixed swimmer/pair roster rows for one slot, with optional existing assignments | Prepared internal roster |
 | `swimmers.csv` | Yes, currently | Profiles for the swimmers already booked in the roster | Enriched student data |
 | `instructors.csv` | Yes | Lists only the instructors available for this slot | Selected IDs with saved profiles, or a full-profile CSV |
 
@@ -115,7 +118,27 @@ Notes:
 - The last completed result is also restored if its files remain available and
   valid. Recovery does not add those assignments to teaching history.
 
-### Step 4: Click `Generate matching`
+### Step 4: Check readiness and click `Generate matching`
+
+**Selected file** identifies a choice. Check the status above the files and the
+booking review below them. Choose **Recheck sources** after changing a file
+outside the app. This check leaves the files and previous results unchanged.
+
+- **Check sources** means matching is blocked. Supply one 30-minute slot and
+  unique booking membership. Internal rosters need `class_id`, `day_of_week`,
+  `start_time`, `end_time`, `swimmer_1_id` and optionally `swimmer_2_id`.
+- **Review gaps** allows a partial run. Review the class and swimmer IDs beside
+  each reason. A blank booking, missing swimmer record or missing name, age,
+  current RSS level or adapted-teaching answer leaves the group unassigned.
+  Both members of a pair stay together. You can correct profiles first or
+  generate and review the unassigned groups. An unknown survey type is allowed.
+- **Sources checked** means the source checks passed. The number of usable
+  instructor profiles does not guarantee a qualified instructor for every group.
+
+Keep **Synthetic demo** files together and use CSV instructor profiles for the
+demo. Select your own roster, swimmers and available pool for a live run. If a
+selected file disappears, select it again. For optional history you can also
+choose **Use no history**.
 
 When you click **Generate matching**, Aqua Essence:
 
@@ -123,7 +146,7 @@ When you click **Generate matching**, Aqua Essence:
 2. Detects whether each selected file is already in the internal format or is a Jackrabbit partner export.
 3. Converts partner exports automatically when needed.
 4. Normalizes swimmer and instructor data before solving.
-5. Runs the selected solver.
+5. Runs matching in an isolated worker.
 6. Opens the **Results** workspace.
 
 ### Step 5: Review the outputs
@@ -391,19 +414,15 @@ manual cleanup, and public-release rules.
 
 ### `Generate matching` is disabled
 
-Make sure all three core files are selected:
-
-- `classes.csv`
-- `swimmers.csv`
-- `instructors.csv`
+Read **Run readiness** in Matching. Check all three core files, even when
+using saved instructor profiles. Replace missing or mixed demo files, clear
+unwanted history in **Data & settings**, then choose **Recheck sources**.
 
 ### A swimmer was not rostered into the expected class
 
-Check:
-
-- the students export contains `Current Classes`
-- the class name in the students file matches the classes file exactly
-- the class exists and is active in the selected classes file
+Check the active enrollment links in the bundle or the swimmer IDs on the
+internal roster. Preserve leading zeroes. Class names alone cannot link
+bookings. Correct membership in the source and import it again.
 
 ### Special-needs routing looks wrong
 
