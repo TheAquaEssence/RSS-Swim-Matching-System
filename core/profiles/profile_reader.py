@@ -87,6 +87,8 @@ def build_profiles(
         if type_id is None:
             type_id = _safe_int(row["swimmer_type_id"])
         sid = _safe_id(row["swimmer_id"])
+        needs = row["has_special_needs"].strip()
+        age = row["age"].strip()
         swimmers[sid] = {
             "swimmer_id": sid,
             "first_name": str(row["first_name"]),
@@ -94,11 +96,12 @@ def build_profiles(
             "name": f"{row['first_name']} {row['last_name']}",
             "swimmer_type_id": type_id,
             "swimmer_type_name": type_lookup.get(type_id, f"Type {type_id}"),
-            "skill_level": _safe_int(row["skill_level"]),
-            "age": float(row["age"]),
-            "has_special_needs": _safe_bool(row["has_special_needs"]),
-            "notes": str(row["notes"]) if not pd.isna(row["notes"]) else "",
-            "pair_id": _safe_int_or_none(row["pair_id"]),
+            "skill_level": _safe_int_or_none(row["skill_level"].strip()),
+            "age": float(age) if age else None,
+            "has_special_needs": _safe_bool(needs) if needs else None,
+            "special_needs_details": row.get("special_needs_details", ""),
+            "notes": row.get("notes", ""),
+            "pair_id": _safe_int_or_none(row.get("pair_id")),
         }
 
     # Build instructor profiles

@@ -11,8 +11,10 @@ from fastapi.responses import JSONResponse
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool
 
 
-EDITABLE = {'first_name', 'last_name', 'age', 'skill_level', 'swimmer_type_id',
-            'has_special_needs', 'notes'}
+PROFILE_FIELDS = {'first_name', 'last_name', 'age', 'skill_level', 'swimmer_type_id',
+                  'has_special_needs'}
+OPTIONAL_TEXT = ('notes', 'special_needs_details')
+EDITABLE = PROFILE_FIELDS.union(OPTIONAL_TEXT)
 
 
 def create_swimmers_router(services, save_settings, require_json):
@@ -29,8 +31,11 @@ def create_swimmers_router(services, save_settings, require_json):
     def load():
         path = path_for('swimmers')
         frame = DataLoader('')._read_csv(str(path), 'swimmers')
-        if 'swimmer_id' not in frame or not EDITABLE - {'notes'} <= set(frame.columns):
+        if 'swimmer_id' not in frame or not PROFILE_FIELDS.issubset(frame.columns):
             raise ValueError('Import a Jackrabbit bundle or select an internal swimmer CSV before editing')
+        for field in OPTIONAL_TEXT:
+            if field not in frame:
+                frame[field] = ''
         ids = frame['swimmer_id'].str.strip()
         if ids.duplicated().any() or (ids == '').any():
             raise ValueError('Swimmer IDs must be present and unique before editing')
@@ -82,8 +87,11 @@ def create_swimmers_router(services, save_settings, require_json):
                     if len(index) != 1:
                         raise ValueError('The swimmer is not in the selected run')
                     for field, value in changes.items():
-                        value = value.strip()
-                        if len(value) > (10000 if field == 'notes' else 200):
+                        if '\x00' in value:
+                            raise ValueError(f'{field} contains an invalid character')
+                        if field != 'special_needs_details':
+                            value = value.strip()
+                        if len(value) > (10000 if field in OPTIONAL_TEXT else 200):
                             raise ValueError(f'{field} is too long')
                         if field == 'age' and value:
                             age = float(value)
@@ -92,7 +100,7 @@ def create_swimmers_router(services, save_settings, require_json):
                         if field == 'skill_level' and value and (not value.isascii() or not value.isdigit() or not 1 <= int(value) <= 12):
                             raise ValueError('RSS level must be an integer from 1 to 12, or unknown')
                         if field == 'has_special_needs' and value not in ('', '0', '1'):
-                            raise ValueError('Special needs must be unknown, yes or no')
+                            raise ValueError('Requires adapted teaching must be unknown, yes or no')
                         if field == 'swimmer_type_id' and value not in {o['id'] for o in options}:
                             raise ValueError('Select a swimmer type from the reference list')
                         frame.loc[index[0], field] = value
@@ -101,10 +109,11 @@ def create_swimmers_router(services, save_settings, require_json):
                     directory = services.paths.app_data_root / 'data' / 'run_edits'
                     directory.mkdir(parents=True, exist_ok=True)
                     destination = directory / f'swimmers_{secrets.token_hex(16)}.csv'
-                    frame.to_csv(destination, index=False)
                     settings = json.loads(json.dumps(state.settings))
                     settings['last_selected_files']['swimmers'] = str(destination)
                     try:
+                        # Quote embedded carriage returns as well as line feeds.
+                        frame.to_csv(destination, index=False, lineterminator='\r\n')
                         save_settings(settings)
                     except Exception:
                         destination.unlink(missing_ok=True)

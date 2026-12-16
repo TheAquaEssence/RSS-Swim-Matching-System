@@ -158,11 +158,17 @@ After import, review every warning:
 - A fixed group with missing required information stays together and unassigned
   while complete groups are matched. Review the reason in the results or export.
   The manager can optionally use **Edit swimmers** beside the swimmer file to
-  correct names, age, current RSS level, survey type, adapted needs and notes.
-  Leave unknown age/level blank and choose Unknown for unresolved adapted needs.
-  Save each swimmer, then run matching again. Saving selects a new source copy
-  without overwriting the imported file. Existing results do not change until
-  matching is rerun. A new import does not reuse these edits.
+  correct names, age, current RSS level and survey type. Leave unknown age
+  or level blank.
+- Set **Requires adapted teaching** to **Yes**, **No** or **Unknown**.
+  Choose **Unknown** if the requirement is unresolved. Enter relevant guidance
+  in **Adapted teaching details**. Editing this text leaves the requirement
+  unchanged. Use **Instructor requests** for preferences and exclusions.
+  Review the results to confirm how requests were handled.
+- Save each swimmer, then run matching again. Saving selects a new source copy
+  without overwriting the imported file. Select a swimmer’s name in the results
+  to review the profile saved for that run. Existing results do not change
+  until matching is rerun. A new import does not reuse these edits.
 - The editor preserves IDs and pair membership. Missing swimmer records or
   enrollment links still require a corrected import. Non-RSS baby-program
   levels are not yet supported; do not invent an RSS level for them.

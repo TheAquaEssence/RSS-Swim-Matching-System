@@ -7,7 +7,7 @@
   heading.id = "swimmer-editor-title";
   heading.textContent = "Swimmer information for this run";
   const help = document.createElement("p");
-  help.textContent = "Enter survey information and missing details. Groups stay fixed. A new import starts fresh; saving here does not change existing matching results. Run matching again to use your edits.";
+  help.textContent = "Set “Requires adapted teaching” separately from the details. Only instructor requests are checked for preferences and exclusions. Groups stay fixed. Run matching again to use edits. A new import starts fresh.";
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const form = document.createElement("form");
@@ -31,6 +31,17 @@
   let busy = false;
   let selectedId;
   const controls = new Map();
+  const initialValues = new Map();
+  const fieldLabels = {
+    first_name: "First name",
+    last_name: "Last name",
+    age: "Age in years (blank if unknown)",
+    skill_level: "Current RSS level (blank if unknown)",
+    swimmer_type_id: "Swimmer type from survey",
+    has_special_needs: "Requires adapted teaching",
+    special_needs_details: "Adapted teaching details (optional)",
+    notes: "Instructor requests (optional)",
+  };
 
   async function request(options) {
     const response = await fetch("/api/swimmers/current", {cache: "no-store", ...options});
@@ -41,11 +52,12 @@
   function renderFields() {
     fields.replaceChildren();
     controls.clear();
+    initialValues.clear();
     selectedId = select.value;
     const row = data.swimmers.find(s => s.swimmer_id === selectedId);
     save.disabled = !row;
     if (!row) return;
-    for (const [key, title] of Object.entries({first_name: "First name", last_name: "Last name", age: "Age in years (blank if unknown)", skill_level: "Current RSS level (blank if unknown)", swimmer_type_id: "Swimmer type from survey", has_special_needs: "Requires adapted teaching", notes: "Notes"})) {
+    for (const [key, title] of Object.entries(fieldLabels)) {
       const label = document.createElement("label");
       label.textContent = title;
       let control;
@@ -54,7 +66,9 @@
         const options = key === "swimmer_type_id" ? data.types.map(t => [t.id, t.name]) : [["", "Unknown"], ["1", "Yes"], ["0", "No"]];
         options.forEach(([value, text]) => control.add(new Option(text, value)));
       } else {
-        control = document.createElement(key === "notes" ? "textarea" : "input");
+        const freeText = key === "notes" || key === "special_needs_details";
+        control = document.createElement(freeText ? "textarea" : "input");
+        if (freeText) control.maxLength = 10000;
         if (key === "age" || key === "skill_level") {
           control.type = "number";
           control.min = key === "age" ? "0" : "1";
@@ -65,6 +79,7 @@
       control.value = row[key] ?? "";
       if (key === "swimmer_type_id" && !control.value) control.value = "8";
       control.addEventListener("input", () => { dirty = true; });
+      initialValues.set(key, control.value);
       controls.set(key, control);
       label.append(control);
       fields.append(label);
@@ -90,12 +105,26 @@
   form.addEventListener("submit", async e => {
     e.preventDefault();
     if (busy) return;
+    // Leave untouched CSV text intact even when a textarea normalizes line endings.
+    const changes = {};
+    controls.forEach((control, key) => {
+      if (control.value !== initialValues.get(key)) changes[key] = control.value;
+    });
+    if (!Object.keys(changes).length) {
+      status.textContent = "No changes to save.";
+      dirty = false;
+      return;
+    }
     busy = true;
     save.disabled = true;
     select.disabled = true;
     controls.forEach(c => { c.disabled = true; });
     try {
-      data = await request({method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({version: data.version, swimmer_id: selectedId, changes: Object.fromEntries([...controls].map(([k, c]) => [k, c.value]))})});
+      data = await request({
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({version: data.version, swimmer_id: selectedId, changes}),
+      });
       renderList(selectedId);
       status.textContent = "Saved for this run. Run matching again to use these details.";
       dialog.scrollTop = 0;
