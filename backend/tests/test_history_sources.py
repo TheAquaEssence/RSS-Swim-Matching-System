@@ -182,3 +182,59 @@ def test_full_fixture_csv_and_database_agree_with_partial_pairs(tmp_path, monkey
         assert any(m["match_type"] == "continuity" for m in result.json()["matches"])
     assert reductions[0] == reductions[1]
     assert services.repository.load_historical_pairings_csv() == original
+
+
+def test_session_order_survives_review_and_recovery(tmp_path, monkeypatch):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    imported = store(client, PAIRS + "00101,00302,Winter,2\n")
+    assert imported.status_code == 200
+    ids = sorted(imported.json()["ids"])
+    assert len(ids) == 2
+    before = services.repository.load_historical_pairings_csv()
+    settings = services.paths.settings_path.read_bytes()
+
+    def generate(selection, **options):
+        return client.post(
+            "/api/generate",
+            json={
+                "history_source": "database",
+                "selected_session_ids": selection,
+                **options,
+            },
+        )
+
+    for invalid in (None, [ids[0], ids[0]], [ids[0], True]):
+        response = generate(invalid)
+        assert response.status_code == 400
+        assert "selected_session_ids" in response.json()["error"]
+    assert not list(services.paths.jobs_dir.glob("job_*"))
+
+    review = generate(ids[::-1])
+    assert review.status_code == 409
+    result = generate(
+        ids,
+        assignment_choice="reassign",
+        assignment_fingerprint=review.json()["assignment_fingerprint"],
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["history"]["session_ids"] == ids
+    job = Path(services.state.last_job_dir)
+    assert "00101,00302,Fall,9" in (job / "historical_pairings_current.csv").read_text()
+    assert services.paths.settings_path.read_bytes() == settings
+
+    def reopen():
+        restarted = server.create_application_services(paths=services.paths)
+        assert restarted.repository.load_historical_pairings_csv() == before
+        assert restarted.state.settings["last_selected_files"] == json.loads(settings)[
+            "last_selected_files"
+        ]
+        latest = TestClient(server.create_app(restarted)).get("/api/latest_generation_result")
+        assert latest.status_code == 200
+        return latest.json()
+
+    assert reopen()["history"] == result.json()["history"]
+    path = job / "result.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    del payload["unassigned"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert reopen() == {"ok": True, "has_result": False}
