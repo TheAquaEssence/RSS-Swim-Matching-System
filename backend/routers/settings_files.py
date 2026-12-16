@@ -29,6 +29,7 @@ class SettingsFilesDependencies:
     _sanitize_session_id_list: Callable[[Any], list[int]]
     pick_csv_file_win32: Callable[[], str]
     resolve_from_root: Callable[[str], Path]
+    app_data_root: Path
 
     @property
     def settings(self) -> dict:
@@ -47,7 +48,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             response_payload = json.loads(json.dumps(deps.settings))
         deps.validate_and_fixup(response_payload)
         response_payload["source_readiness"] = source_readiness(
-            response_payload, deps.resolve_from_root, deps.repository,
+            response_payload, deps.resolve_from_root, deps.repository, deps.app_data_root,
         )
         response_payload["app_default_instructor_profile"] = deps.make_default_settings()["default_instructor_profile"]
         return JSONResponse(response_payload, headers=deps.NO_CACHE)

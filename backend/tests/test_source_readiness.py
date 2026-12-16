@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
+from backend.services import source_readiness
 from backend.jackrabbit_bundle import STUDENTS_FILE
 from backend.tests.test_jackrabbit_bundle import _post_bundle, _test_services, make_bundle
 from backend.tests.test_partial_run import complete_profile, mixed_files
@@ -50,6 +51,29 @@ def readiness(client):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     return response.json().get("source_readiness", {})
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_preview_uses_private_scratch_and_removes_it(slot, monkeypatch, invalid):
+    client, services, files = slot
+    if invalid:
+        Path(files["classes"]).write_text(HEADER + PAIR + PAIR, encoding="utf-8")
+    check = Mock(wraps=source_readiness._check_slot)
+    monkeypatch.setattr(source_readiness, "_check_slot", check)
+    assert readiness(client)["status"] == ("blocked" if invalid else "ready")
+    scratch = check.call_args.args[-1]
+    assert scratch.is_relative_to(services.paths.app_data_root)
+    assert not scratch.exists()
+
+
+def test_generated_pool_is_demo_in_both_previews(slot, tmp_path):
+    client, _, files = slot
+    generated = tmp_path / "data" / "generated" / "instructors.csv"
+    generated.parent.mkdir(parents=True)
+    shutil.copyfile(files["instructors"], generated)
+    files["instructors"] = str(generated)
+    assert readiness(client)["status"] == "blocked"
+    assert client.get("/api/instructors/pool-readiness").json()["status"] == "demo_pool"
 
 
 def test_preview_is_read_only_and_preserves_groups(slot, tmp_path):

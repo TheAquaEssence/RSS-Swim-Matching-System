@@ -6,8 +6,9 @@ from typing import Callable
 from backend.instructor_source_schema import STYLE_COLOR_PROFILE_COLUMNS
 from backend.services.repository import SqliteRepository
 from backend.services.instructor_pool import (
-    DuplicateInstructorID, available_for_slot, is_demo_source, read_instructor_pool,
+    DuplicateInstructorID, available_for_slot, read_instructor_pool,
 )
+from backend.services.source_readiness import synthetic_source
 
 
 _QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
@@ -49,7 +50,7 @@ def pool_readiness(
         return dict(result, status="no_pool")
     try:
         path = resolve(selected).resolve()
-        if is_demo_source(path) or any(path == resolve(demo).resolve() for demo in demo_paths if demo):
+        if synthetic_source(path) or any(path == resolve(demo).resolve() for demo in demo_paths if demo):
             return dict(result, status="demo_pool")
         rows = read_instructor_pool(path, [])
     except DuplicateInstructorID as exc:

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from backend.csv_import import import_classes, import_students, is_partner_classes_csv, is_partner_students_csv
 from backend.history_reduction import reduce_database_history
 from backend.services.assignment_choice import existing_assignments
-from backend.services.instructor_pool import is_demo_source, prepare_instructor_pool
+from backend.services.instructor_pool import prepare_instructor_pool
 from backend.spreadsheet_import import read_tabular_file_text
 from core.roster_scope import InputValidationError, validate_csv_shape, validate_single_slot
 from solvers.python_cpsat.engine.data_loader import DataLoader
@@ -25,11 +25,9 @@ def selected_path(settings, key):
 
 
 def synthetic_source(path: Path) -> bool:
-    # Include generated samples and the app's copies of edited demo swimmers.
-    return is_demo_source(path) or any(
-        parent.parts[-2:] in {("data", "generated"), ("run_edits", "demo")}
-        for parent in path.resolve().parents
-    )
+    """Recognize bundled, provisioned, generated and edited demo inputs."""
+    markers = {("examples", "demo"), ("data", "app_samples"), ("data", "generated"), ("run_edits", "demo")}
+    return any(parent.parts[-2:] in markers for parent in path.resolve().parents)
 
 
 def selected_sources(settings, resolve):
@@ -160,7 +158,7 @@ def _check_slot(paths, settings, resolve, repository, directory):
     }
 
 
-def source_readiness(settings, resolve, repository):
+def source_readiness(settings, resolve, repository, app_data_root: Path):
     """Return IDs and actionable corrections only. Never expose raw conversion warnings."""
     report = {"status": "blocked", "can_generate": False, "error_kind": "invalid_input"}
     try:
@@ -178,7 +176,12 @@ def source_readiness(settings, resolve, repository):
             raise InputValidationError("Select a fixed class roster for this slot.")
         # The shared converters and partial roster writer need paths. Keep
         # their scratch files private and discard them on every exit.
-        with TemporaryDirectory() as scratch:
+        root = app_data_root.resolve()
+        imports = (root / "data" / "imports").resolve()
+        if not imports.is_relative_to(root):
+            raise InputValidationError("Check the application data directory before previewing files.")
+        imports.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=imports, prefix="readiness-") as scratch:
             summary = _check_slot(paths, settings, resolve, repository, Path(scratch))
         read_history(paths.get("historical_pairings"))
         return {"sources": report["sources"], **summary}

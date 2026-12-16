@@ -9,12 +9,6 @@ from backend.spreadsheet_import import read_tabular_file_text
 from core.roster_scope import validate_csv_shape
 
 
-def is_demo_source(path: Path) -> bool:
-    """Recognize both installed resource copies and source-tree examples."""
-    return any(parent.parts[-2:] in {("examples", "demo"), ("data", "app_samples")}
-               for parent in path.resolve().parents)
-
-
 class DuplicateInstructorID(ValueError):
     def __init__(self, iid: str, number: int):
         super().__init__(f"The instructor pool contains duplicate instructor_id on row {number}")

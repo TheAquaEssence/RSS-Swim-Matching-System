@@ -1659,6 +1659,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
     application.include_router(
         create_settings_files_router(
             SettingsFilesDependencies(
+                app_data_root=services.paths.app_data_root,
                 NO_CACHE=NO_CACHE,
                 _settings_lock=state.settings_lock,
                 get_settings=lambda: state.settings,
