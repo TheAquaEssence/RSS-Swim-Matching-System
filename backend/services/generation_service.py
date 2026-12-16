@@ -22,6 +22,7 @@ from backend.csv_import import (
 )
 from backend.spreadsheet_import import read_tabular_file_text
 from backend.services.result_files import expose_result_files
+from core.aqua_logging import diagnostic_exception_type, with_log_context
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,16 @@ class GenerationService:
         request_id: str | None = None,
     ) -> GenerationResult:
         job_id = self.deps.generate_job_id()
+        with with_log_context(job_id=job_id, request_id=request_id):
+            return self._generate(settings_snapshot, selected_session_ids, request_id, job_id)
+
+    def _generate(
+        self,
+        settings_snapshot: dict,
+        selected_session_ids: list[int] | None,
+        request_id: str | None,
+        job_id: str,
+    ) -> GenerationResult:
         job_dir = self.deps.jobs_dir / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
         logger = self.deps.logger
@@ -106,8 +117,6 @@ class GenerationService:
         )
         if failure:
             return failure
-        if warnings:
-            logger.warning("Partner CSV import warnings: %s", "; ".join(warnings))
 
         try:
             if self._selected_path(settings_snapshot, 'classes'):
@@ -273,6 +282,10 @@ class GenerationService:
                     extra={"event": "instructors_from_db", "rows": count},
                 )
             else:
+                self.deps.logger.warning(
+                    "Instructor database empty, falling back to file",
+                    extra={"event": "instructor_database_empty"},
+                )
                 warnings.append(
                     "Database instructors enabled but the database is empty — "
                     "falling back to the selected instructors file."
@@ -280,7 +293,10 @@ class GenerationService:
         except Exception as exc:
             if fixed_roster:
                 raise ValueError("Could not load saved profiles for the selected pool") from exc
-            self.deps.logger.warning("DB instructors failed, falling back to file: %s", exc)
+            self.deps.logger.warning(
+                "DB instructors failed, falling back to file",
+                extra={"event": "instructor_database_failed", "exception_type": diagnostic_exception_type(exc)},
+            )
             warnings.append(
                 f"Could not read instructors from the database ({exc}) — "
                 "falling back to the selected instructors file."
@@ -351,15 +367,33 @@ class GenerationService:
                     )
                 else:
                     converted, import_warnings = importer(raw_text)
-                warnings.extend(import_warnings or [])
+                if import_warnings:
+                    # Converter messages contain operator-only field values.
+                    warnings.extend(import_warnings)
+                    self.deps.logger.warning(
+                        "Partner CSV import warnings",
+                        extra={
+                            "event": "partner_import_warnings",
+                            "input_kind": key,
+                            "warning_count": len(import_warnings),
+                        },
+                    )
                 destination = job_dir / output_name
                 destination.write_text(converted, encoding="utf-8")
                 settings_snapshot["last_selected_files"][key] = str(destination)
-            except ValueError as exc:
-                return self._failure(f"Invalid {key} file: {exc}", 400, job_id=job_id)
-            except OSError as exc:
-                return self._failure(f"Could not read {key} file: {exc}", 400, job_id=job_id)
             except Exception as exc:
+                self.deps.logger.error(
+                    "Partner CSV import failed",
+                    extra={
+                        "event": "partner_import_failed",
+                        "input_kind": key,
+                        "exception_type": diagnostic_exception_type(exc),
+                    },
+                )
+                if isinstance(exc, ValueError):
+                    return self._failure(f"Invalid {key} file: {exc}", 400, job_id=job_id)
+                if isinstance(exc, OSError):
+                    return self._failure(f"Could not read {key} file: {exc}", 400, job_id=job_id)
                 return self._failure(
                     f"Unexpected error processing {key} file: {exc}",
                     500,

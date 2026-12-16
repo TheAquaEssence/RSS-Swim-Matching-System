@@ -11,7 +11,6 @@ import json
 import os
 import sys
 import time
-import traceback
 from pathlib import Path
 
 # Add workspace root to sys.path so core/ and solvers/ are importable.
@@ -69,7 +68,12 @@ from core.flags import (
     get_highest_severity,
     get_primary_review_action,
 )
-from core.aqua_logging import configure_component_logger, install_uncaught_exception_logging, with_log_context
+from core.aqua_logging import (
+    configure_component_logger,
+    diagnostic_exception_type,
+    install_uncaught_exception_logging,
+    with_log_context,
+)
 from solvers.python_cpsat.engine.data_loader import DataLoader
 from solvers.python_cpsat.engine.phase1_continuity import continuity_pass
 from solvers.python_cpsat.engine.phase2_cpsat import compatibility_pass, diagnose_unassigned_swimmers
@@ -547,9 +551,7 @@ def main(argv=None):
                 "Solver wrapper failed",
                 extra={
                     "event": "wrapper_failed",
-                    "exception_type": type(e).__name__,
-                    "exception": str(e),
-                    "stacktrace": "".join(traceback.format_exception(type(e), e, e.__traceback__)),
+                    "exception_type": diagnostic_exception_type(e),
                     "duration_ms": round((time.perf_counter() - started) * 1000, 2),
                 },
             )
