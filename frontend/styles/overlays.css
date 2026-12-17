@@ -51,7 +51,7 @@
 }
 
 .drawer-header.swimmer-theme .drawer-title {
-  color: #60a5fa;
+  color: var(--primary);
 }
 
 .drawer-header.instructor-theme {
@@ -59,7 +59,7 @@
 }
 
 .drawer-header.instructor-theme .drawer-title {
-  color: #4ade80;
+  color: var(--success);
 }
 
 .drawer-header.review-theme {
@@ -578,7 +578,6 @@ html[data-theme="light"] .drawer-close:hover {
   background: rgba(166, 176, 195, 0.12);
   color: var(--muted);
   text-decoration: line-through;
-  opacity: 0.7;
 }
 
 /* Notes box */
@@ -698,6 +697,8 @@ html[data-theme="light"] .flag-urgent .flag-card-severity {
 /* Clickable profile links in the results table */
 .profile-link {
   display: inline-block;
+  min-height: 24px;
+  min-width: 24px;
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -722,7 +723,7 @@ html[data-theme="light"] .flag-urgent .flag-card-severity {
 }
 
 .profile-link.swimmer-link:hover {
-  color: #60a5fa;
+  color: var(--primary);
 }
 
 .profile-link.instructor-link {
@@ -730,7 +731,7 @@ html[data-theme="light"] .flag-urgent .flag-card-severity {
 }
 
 .profile-link.instructor-link:hover {
-  color: #4ade80;
+  color: var(--success);
 }
 
 /* Error state inside drawer */

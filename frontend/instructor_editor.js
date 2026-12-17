@@ -56,6 +56,8 @@ function buildCapabilityToggles(inst) {
     btn.className = `cap-badge cap-toggle ${cls}`;
     btn.classList.toggle("cap-toggle-off", !enabled);
     btn.textContent = label;
+    btn.setAttribute("aria-label", `${label} for ${inst.first_name} ${inst.last_name} (${inst.instructor_id})`);
+    btn.setAttribute("aria-pressed", String(enabled));
     btn.title = `Turn ${label} ${enabled ? "off" : "on"}`;
     btn.addEventListener("click", async () => {
       btn.disabled = true;
@@ -244,6 +246,7 @@ function renderInstructorEditor() {
     editBtn.className = "button button-ghost";
     editBtn.style.cssText = "padding:4px 10px;font-size:12px";
     editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit ${nameTd.textContent}`);
     editBtn.addEventListener("click", () => openInstructorEditForm(inst));
     editTd.appendChild(editBtn);
 

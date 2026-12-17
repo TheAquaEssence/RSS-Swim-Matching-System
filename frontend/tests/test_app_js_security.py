@@ -211,7 +211,7 @@ def test_stage_five_workspace_navigation_manages_focus_title_and_motion():
 
     assert 'role="status" aria-live="polite" aria-atomic="true"' in html
     assert 'id="hostStatusDot" aria-hidden="true"' in html
-    assert 'for="classesBrowseButton"' in html
+    assert 'aria-labelledby="classesBrowseButton classesLabel"' in html
     assert 'documentTitle: "Matching | Aqua Essence"' in source
     assert "document.title = config.documentTitle;" in source
     assert "function preferredScrollBehavior()" in source

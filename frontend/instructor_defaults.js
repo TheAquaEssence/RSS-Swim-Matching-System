@@ -197,9 +197,10 @@
     if (meta) meta.textContent = message;
   }
 
-  function buildInlineSelect(options, selectedValue, onChange) {
+  function buildInlineSelect(label, options, selectedValue, onChange) {
     const select = document.createElement("select");
     select.className = "instructor-style-color-editor-select";
+    select.setAttribute("aria-label", label);
     const normalizedOptions = Array.isArray(options) ? options : [];
     normalizedOptions.forEach((option) => {
       const element = document.createElement("option");
@@ -250,29 +251,19 @@
         positionCell.textContent = row.position || "Instructor";
         tr.appendChild(positionCell);
 
-        const primaryColorCell = document.createElement("td");
-        primaryColorCell.appendChild(buildInlineSelect(instructorStyleColorEditorState.colors, row.primary_color_id, (value) => {
-          row.primary_color_id = value;
-        }));
-        tr.appendChild(primaryColorCell);
-
-        const secondaryColorCell = document.createElement("td");
-        secondaryColorCell.appendChild(buildInlineSelect(instructorStyleColorEditorState.colors, row.secondary_color_id, (value) => {
-          row.secondary_color_id = value;
-        }));
-        tr.appendChild(secondaryColorCell);
-
-        const primaryStyleCell = document.createElement("td");
-        primaryStyleCell.appendChild(buildInlineSelect(instructorStyleColorEditorState.styles, row.primary_style_id, (value) => {
-          row.primary_style_id = value;
-        }));
-        tr.appendChild(primaryStyleCell);
-
-        const secondaryStyleCell = document.createElement("td");
-        secondaryStyleCell.appendChild(buildInlineSelect(instructorStyleColorEditorState.styles, row.secondary_style_id, (value) => {
-          row.secondary_style_id = value;
-        }));
-        tr.appendChild(secondaryStyleCell);
+        const { colors, styles } = instructorStyleColorEditorState;
+        for (const [label, options, field] of [
+          ["Primary color", colors, "primary_color_id"],
+          ["Secondary color", colors, "secondary_color_id"],
+          ["Primary style", styles, "primary_style_id"],
+          ["Secondary style", styles, "secondary_style_id"],
+        ]) {
+          const cell = document.createElement("td");
+          cell.appendChild(buildInlineSelect(`${label} for ${nameWrapper.textContent}`, options, row[field], value => {
+            row[field] = value;
+          }));
+          tr.appendChild(cell);
+        }
 
         body.appendChild(tr);
       });

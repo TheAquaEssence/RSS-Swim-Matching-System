@@ -332,15 +332,11 @@ function renderResults(result) {
 
   tbody.innerHTML = "";
   const matches = result.matches ?? [];
-  let needsReviewIndex = 0;
   matches.forEach((m, index) => {
     const row = document.createElement("tr");
     row.classList.add("review-clickable");
     row.dataset.reviewKind = "match";
     row.dataset.reviewIndex = String(index);
-    row.tabIndex = 0;
-    row.setAttribute("role", "button");
-    row.setAttribute("aria-label", `Open review details for ${window.AquaProfileDrawer.matchSwimmerNames(m) || "match"}`);
     const flags = window.AquaProfileDrawer.normalizeFlags(m);
     const severity = window.AquaProfileDrawer.getHighestFlagSeverity(flags, m.review_severity);
     row.dataset.reviewSeverity = severity;
@@ -375,7 +371,6 @@ function renderResults(result) {
 
     if (typeof m.confidence === "number" && m.confidence < 50) {
       row.classList.add("needs-review");
-      row.style.setProperty("--row-index", needsReviewIndex++);
     }
 
     tbody.appendChild(row);
@@ -395,9 +390,6 @@ function renderResults(result) {
         row.dataset.reviewKind = "unassigned";
         row.dataset.reviewIndex = String(index);
         if (u.reason_code) row.dataset.reasonCode = u.reason_code;
-        row.tabIndex = 0;
-        row.setAttribute("role", "button");
-        row.setAttribute("aria-label", `Open review details for ${u.swimmer_name ?? "unassigned swimmer"}`);
         const flags = window.AquaProfileDrawer.normalizeFlags(u);
         const severity = window.AquaProfileDrawer.getHighestFlagSeverity(flags, u.review_severity);
         row.dataset.reviewSeverity = severity;

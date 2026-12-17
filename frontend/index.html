@@ -64,7 +64,7 @@
     </aside>
 
     <section class="app-workspace">
-      <header class="app-header">
+      <header class="app-header" role="banner">
         <div class="workspace-context">
           <span class="workspace-eyebrow" id="workspaceContextEyebrow">Operator workspace</span>
           <strong id="workspaceContextTitle">Swimmer matching</strong>
@@ -111,56 +111,66 @@
 
       <div class="file-row">
         <div class="file-row-left">
-          <label class="file-label" for="jackrabbitImportButton">Jackrabbit export</label>
+          <span class="file-label" id="jackrabbitLabel">Jackrabbit export</span>
           <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Import one bundle from the Jackrabbit Exporter to select all run sources.</div>
         </div>
         <div class="file-row-right">
-          <button class="button button-primary" id="jackrabbitImportButton" type="button">Import export</button>
-          <input type="file" id="jackrabbitImportFileInput" accept=".json,application/json" aria-describedby="jackrabbitImportStatus" hidden />
+          <button class="button button-primary" id="jackrabbitImportButton" type="button"
+            aria-labelledby="jackrabbitImportButton jackrabbitLabel">Import export</button>
+          <input type="file" id="jackrabbitImportFileInput" aria-labelledby="jackrabbitLabel" accept=".json,application/json" aria-describedby="jackrabbitImportStatus" hidden />
         </div>
       </div>
 
       <div class="file-row">
         <div class="file-row-left">
-          <label class="file-label" for="classesBrowseButton">classes.csv</label>
+          <span class="file-label" id="classesLabel">classes.csv</span>
           <div class="file-meta" id="classesFileMeta">Selected file: no file selected</div>
         </div>
 
         <div class="file-row-right">
-          <button class="button button-secondary" id="classesBrowseButton" type="button">Select file</button>
-          <button class="button button-ghost" id="classesClearButton" type="button">Clear</button>
+          <button class="button button-secondary" id="classesBrowseButton" type="button"
+            aria-labelledby="classesBrowseButton classesLabel">Select file</button>
+          <button class="button button-ghost" id="classesClearButton" type="button"
+            aria-labelledby="classesClearButton classesLabel">Clear</button>
         </div>
 
       </div>
 
       <div class="file-row">
         <div class="file-row-left">
-          <label class="file-label" for="swimmersBrowseButton">swimmers.csv</label>
+          <span class="file-label" id="swimmersLabel">swimmers.csv</span>
           <div class="file-meta" id="swimmersFileMeta">Selected file: (loading...)</div>
         </div>
         <div class="file-row-right">
-          <button class="button button-secondary" id="swimmersEditButton" type="button">Edit swimmers</button>
-          <button class="button button-secondary" id="swimmersBrowseButton" type="button">Select file</button>
-          <button class="button button-ghost" id="swimmersResetButton" type="button">Clear</button>
+          <button class="button button-secondary" id="swimmersEditButton" type="button"
+            aria-labelledby="swimmersEditButton swimmersLabel">Edit swimmers</button>
+          <button class="button button-secondary" id="swimmersBrowseButton" type="button"
+            aria-labelledby="swimmersBrowseButton swimmersLabel">Select file</button>
+          <button class="button button-ghost" id="swimmersResetButton" type="button"
+            aria-labelledby="swimmersResetButton swimmersLabel">Clear</button>
         </div>
       </div>
 
       <div class="file-row">
         <div class="file-row-left">
-          <label class="file-label" for="instructorsBrowseButton">Available instructors for this slot</label>
+          <span class="file-label" id="instructorsLabel">Available instructors for this slot</span>
           <div class="file-meta" id="instructorsFileMeta" role="status" aria-live="polite">Checking instructor pool…</div>
           <label class="use-db-instructors-toggle">
             <input type="checkbox" id="useDbInstructorsToggle" aria-describedby="instructorsFileMeta" />
             <span>Use saved instructor profiles</span>
           </label>
-          <button class="link-button" id="instructorsRecheckButton" type="button">Recheck pool</button>
+          <button class="link-button" id="instructorsRecheckButton" type="button"
+            aria-labelledby="instructorsRecheckButton instructorsLabel">Recheck pool</button>
         </div>
         <div class="file-row-right">
           <span class="file-meta hidden" id="instructorsDbEditorHint">
             <button class="link-button" id="instructorsDbEditorHintLink" type="button">Manage Instructors</button></span>
-          <button class="button button-secondary hidden" id="instructorsStylesColorsEditButton" type="button">Edit styles and colors</button>
-          <button class="button button-secondary" id="instructorsBrowseButton" type="button">Select file</button>
-          <button class="button button-ghost" id="instructorsResetButton" type="button">Clear</button>
+          <button class="button button-secondary hidden" id="instructorsStylesColorsEditButton" type="button"
+            aria-labelledby="instructorsStylesColorsEditButton instructorsLabel">Edit styles and colors</button>
+          <button class="button button-secondary" id="instructorsBrowseButton" type="button"
+            aria-labelledby="instructorsBrowseButton instructorsLabel">Select file</button>
+          <button class="button button-ghost" id="instructorsResetButton" type="button"
+            aria-labelledby="instructorsResetButton instructorsLabel">Clear</button>
         </div>
       </div>
 
@@ -292,21 +302,23 @@
           <p id="historyMode" role="status" aria-live="polite"></p>
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label">History CSV for this run</span>
+              <span class="file-label" id="historyLabel">History CSV for this run</span>
               <div class="file-meta" id="historyFileMeta"></div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="historyBrowseButton" type="button">Select file</button>
+              <button class="button button-secondary" id="historyBrowseButton" type="button"
+                aria-labelledby="historyBrowseButton historyLabel">Select file</button>
               <button class="button button-ghost" id="historyClearButton" type="button">Use no history</button>
             </div>
           </div>
            <div class="file-row" id="historicalDbRow">
             <div class="file-row-left">
-              <span class="file-label">Database sessions</span>
+              <span class="file-label" id="sessionsLabel">Database sessions</span>
               <div class="file-meta" id="historicalDbMeta">Choose sessions to use stored history.</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="historicalSessionsToggle" type="button"
+                aria-labelledby="historicalSessionsToggle sessionsLabel"
                 aria-expanded="false" aria-controls="historicalSessionsPanel">Use database</button>
             </div>
           </div>
@@ -318,20 +330,23 @@
             <div class="session-selector-search-row">
               <input id="historicalSessionSearch" class="session-selector-search" type="search"
                 placeholder="Search sessions…" autocomplete="off" aria-label="Search historical sessions" />
-              <button class="button button-ghost" id="historicalSelectAll"  type="button">Select all matches</button>
-              <button class="button button-ghost" id="historicalSelectNone" type="button">Clear matches</button>
+              <button class="button button-ghost" id="historicalSelectAll" type="button"
+                aria-labelledby="historicalSelectAll sessionsLabel">Select all matches</button>
+              <button class="button button-ghost" id="historicalSelectNone" type="button"
+                aria-labelledby="historicalSelectNone sessionsLabel">Clear matches</button>
             </div>
             <div id="historicalSessionsList" class="session-selector-list"></div>
           </div>
 
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label">Save history to the database</span>
-              <div class="file-meta" id="jackrabbitImportMeta">Import a teaching history CSV without selecting it for matching. Only import confirmed teaching records.</div>
+              <span class="file-label" id="historyImportLabel">Save history to the database</span>
+              <div class="file-meta" id="jackrabbitImportMeta" role="status">Import a teaching history CSV without selecting it for matching. Only import confirmed teaching records.</div>
             </div>
             <div class="file-row-right">
-              <input type="file" id="jackrabbitPairingsFileInput" accept=".csv" style="display:none" />
-              <button class="button button-secondary" id="jackrabbitPairingsImportButton" type="button">Import CSV</button>
+              <input type="file" id="jackrabbitPairingsFileInput" aria-labelledby="historyImportLabel" accept=".csv" style="display:none" />
+              <button class="button button-secondary" id="jackrabbitPairingsImportButton" type="button"
+                aria-labelledby="jackrabbitPairingsImportButton historyImportLabel">Import CSV</button>
             </div>
           </div>
 
@@ -345,65 +360,76 @@
 
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="swimmerTypeColorRankingsBrowseButton">swimmer_type_color_rankings.csv</label>
+              <span class="file-label" id="swimmerTypeColorRankingsLabel">swimmer_type_color_rankings.csv</span>
               <div class="file-meta" id="swimmerTypeColorRankingsFileMeta">Selected file: (loading...)</div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="swimmerTypeColorRankingsEditButton" type="button">Edit rankings</button>
-              <button class="button button-secondary" id="swimmerTypeColorRankingsBrowseButton" type="button">Select
-                file</button>
-              <button class="button button-ghost" id="swimmerTypeColorRankingsResetButton" type="button">Reset</button>
+              <button class="button button-secondary" id="swimmerTypeColorRankingsEditButton" type="button"
+                aria-labelledby="swimmerTypeColorRankingsEditButton swimmerTypeColorRankingsLabel">Edit rankings</button>
+              <button class="button button-secondary" id="swimmerTypeColorRankingsBrowseButton" type="button"
+                aria-labelledby="swimmerTypeColorRankingsBrowseButton swimmerTypeColorRankingsLabel">Select file</button>
+              <button class="button button-ghost" id="swimmerTypeColorRankingsResetButton" type="button"
+                aria-labelledby="swimmerTypeColorRankingsResetButton swimmerTypeColorRankingsLabel">Reset</button>
             </div>
           </div>
 
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="swimmerTypeStyleRankingsBrowseButton">swimmer_type_style_rankings.csv</label>
+              <span class="file-label" id="swimmerTypeStyleRankingsLabel">swimmer_type_style_rankings.csv</span>
               <div class="file-meta" id="swimmerTypeStyleRankingsFileMeta">Selected file: (loading...)</div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="swimmerTypeStyleRankingsEditButton" type="button">Edit rankings</button>
-              <button class="button button-secondary" id="swimmerTypeStyleRankingsBrowseButton" type="button">Select
-                file</button>
-              <button class="button button-ghost" id="swimmerTypeStyleRankingsResetButton" type="button">Reset</button>
+              <button class="button button-secondary" id="swimmerTypeStyleRankingsEditButton" type="button"
+                aria-labelledby="swimmerTypeStyleRankingsEditButton swimmerTypeStyleRankingsLabel">Edit rankings</button>
+              <button class="button button-secondary" id="swimmerTypeStyleRankingsBrowseButton" type="button"
+                aria-labelledby="swimmerTypeStyleRankingsBrowseButton swimmerTypeStyleRankingsLabel">Select file</button>
+              <button class="button button-ghost" id="swimmerTypeStyleRankingsResetButton" type="button"
+                aria-labelledby="swimmerTypeStyleRankingsResetButton swimmerTypeStyleRankingsLabel">Reset</button>
             </div>
           </div>
 
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="personalityColorsBrowseButton">personality_colors.csv</label>
+              <span class="file-label" id="personalityColorsLabel">personality_colors.csv</span>
               <div class="file-meta" id="personalityColorsFileMeta">Selected file: (loading...)</div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="personalityColorsManageButton" type="button">Add / edit</button>
-              <button class="button button-secondary" id="personalityColorsBrowseButton" type="button">Select
-                file</button>
-              <button class="button button-ghost" id="personalityColorsResetButton" type="button">Reset</button>
+              <button class="button button-secondary" id="personalityColorsManageButton" type="button"
+                aria-labelledby="personalityColorsManageButton personalityColorsLabel">Add / edit</button>
+              <button class="button button-secondary" id="personalityColorsBrowseButton" type="button"
+                aria-labelledby="personalityColorsBrowseButton personalityColorsLabel">Select file</button>
+              <button class="button button-ghost" id="personalityColorsResetButton" type="button"
+                aria-labelledby="personalityColorsResetButton personalityColorsLabel">Reset</button>
             </div>
           </div>
 
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="instructorStylesBrowseButton">instructor_styles.csv</label>
+              <span class="file-label" id="instructorStylesLabel">instructor_styles.csv</span>
               <div class="file-meta" id="instructorStylesFileMeta">Selected file: (loading...)</div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="instructorStylesManageButton" type="button">Add / edit</button>
-              <button class="button button-secondary" id="instructorStylesBrowseButton" type="button">Select
-                file</button>
-              <button class="button button-ghost" id="instructorStylesResetButton" type="button">Reset</button>
+              <button class="button button-secondary" id="instructorStylesManageButton" type="button"
+                aria-labelledby="instructorStylesManageButton instructorStylesLabel">Add / edit</button>
+              <button class="button button-secondary" id="instructorStylesBrowseButton" type="button"
+                aria-labelledby="instructorStylesBrowseButton instructorStylesLabel">Select file</button>
+              <button class="button button-ghost" id="instructorStylesResetButton" type="button"
+                aria-labelledby="instructorStylesResetButton instructorStylesLabel">Reset</button>
             </div>
           </div>
 
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="swimmerTypesBrowseButton">swimmer_types.csv</label>
+              <span class="file-label" id="swimmerTypesLabel">swimmer_types.csv</span>
               <div class="file-meta" id="swimmerTypesFileMeta">Selected file: (loading...)</div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="swimmerTypesManageButton" type="button">Add / edit</button>
-              <button class="button button-secondary" id="swimmerTypesBrowseButton" type="button">Select file</button>
-              <button class="button button-ghost" id="swimmerTypesResetButton" type="button">Reset</button>
+              <button class="button button-secondary" id="swimmerTypesManageButton" type="button"
+                aria-labelledby="swimmerTypesManageButton swimmerTypesLabel">Add / edit</button>
+              <button class="button button-secondary" id="swimmerTypesBrowseButton" type="button"
+                aria-labelledby="swimmerTypesBrowseButton swimmerTypesLabel">Select file</button>
+              <button class="button button-ghost" id="swimmerTypesResetButton" type="button"
+                aria-labelledby="swimmerTypesResetButton swimmerTypesLabel">Reset</button>
             </div>
           </div>
 
@@ -416,7 +442,7 @@
             </div>
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label">Instructor profiles</label>
+              <span class="file-label">Instructor profiles</span>
               <div class="file-meta">View and edit profiles, capabilities, and styles stored in the database.</div>
             </div>
             <div class="file-row-right">
@@ -426,11 +452,12 @@
 
           <div class="file-row">
             <div class="file-row-left">
-              <label class="file-label" for="defaultInstructorEditButton">Default instructor profile</label>
+              <span class="file-label" id="defaultInstructorLabel">Default instructor profile</span>
               <div class="file-meta" id="instructorDefaultsMeta">Loading default instructor profile...</div>
             </div>
             <div class="file-row-right">
-              <button class="button button-secondary" id="defaultInstructorEditButton" type="button">Edit</button>
+              <button class="button button-secondary" id="defaultInstructorEditButton" type="button"
+                aria-labelledby="defaultInstructorEditButton defaultInstructorLabel">Edit</button>
             </div>
           </div>
           </section>
@@ -444,14 +471,14 @@
 
   <!-- Profile side drawer -->
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
-  <aside id="profile-drawer" class="profile-drawer" role="dialog" aria-modal="true"
-    aria-labelledby="drawer-title" aria-hidden="true">
+  <div id="profile-drawer" class="profile-drawer" role="dialog" aria-modal="true"
+    aria-labelledby="drawer-title" aria-hidden="true" inert>
     <div class="drawer-header" id="drawer-header">
       <span class="drawer-title" id="drawer-title">Profile</span>
       <button class="drawer-close" id="drawer-close" type="button" aria-label="Close profile">&times;</button>
     </div>
     <div class="drawer-content" id="drawer-content"></div>
-  </aside>
+  </div>
 
   <dialog id="rankings-editor-modal" class="rankings-editor-modal"
     aria-labelledby="rankings-editor-title">
@@ -475,7 +502,7 @@
 
     <div class="rankings-editor-add-row">
       <input id="rankings-editor-new-item-name" class="rankings-editor-input" type="text"
-        placeholder="Add a new item" />
+        aria-label="Add a new item" placeholder="Add a new item" />
       <button class="button button-secondary" id="rankings-editor-add-button" type="button">Add</button>
     </div>
 
@@ -647,9 +674,11 @@
       <div class="instructor-editor-toolbar-actions">
         <button class="button button-ghost" id="instructor-editor-incomplete-toggle" type="button">Incomplete only</button>
         <button class="button button-ghost" id="instructor-editor-stats-toggle" type="button">Staffing overview</button>
-        <input type="file" id="instructor-import-file-input" accept=".csv,.xlsx,.xlsm" style="display:none" />
-        <button class="button button-secondary" id="instructor-editor-import-btn" type="button">Import CSV</button>
-        <button class="button button-secondary" id="instructor-editor-export-btn" type="button">Export CSV</button>
+        <input type="file" id="instructor-import-file-input" aria-label="Instructor import file" accept=".csv,.xlsx,.xlsm" style="display:none" />
+        <button class="button button-secondary" id="instructor-editor-import-btn" type="button"
+          aria-labelledby="instructor-editor-import-btn instructor-editor-title">Import CSV</button>
+        <button class="button button-secondary" id="instructor-editor-export-btn" type="button"
+          aria-labelledby="instructor-editor-export-btn instructor-editor-title">Export CSV</button>
       </div>
     </div>
 
@@ -658,7 +687,8 @@
     <div class="instructor-editor-solver-hint hidden" id="instructor-editor-solver-hint"></div>
     <div class="instructor-import-status hidden" id="instructor-import-status">
       <span id="instructor-import-status-text"></span>
-      <button class="button button-ghost instructor-import-undo-btn hidden" id="instructor-import-undo-btn" type="button">Undo</button>
+      <button class="button button-ghost instructor-import-undo-btn hidden" id="instructor-import-undo-btn" type="button"
+        aria-labelledby="instructor-import-undo-btn instructor-editor-title">Undo</button>
     </div>
     <div id="instructor-editor-error" class="rankings-editor-error hidden"></div>
 
@@ -669,7 +699,7 @@
             <th class="instructor-sort-header" data-sort-key="name" role="button" tabindex="0">Name<span class="instructor-sort-arrow" aria-hidden="true"></span></th>
             <th class="instructor-sort-header" data-sort-key="status" role="button" tabindex="0">Profile status<span class="instructor-sort-arrow" aria-hidden="true"></span></th>
             <th>Capabilities</th>
-            <th></th>
+            <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody id="instructor-editor-body"></tbody>
@@ -757,7 +787,7 @@
     <div id="instructor-import-review-error" class="rankings-editor-error hidden"></div>
 
     <div class="instructor-import-review-toolbar">
-      <input id="instructor-import-review-search" class="rankings-editor-input instructor-import-review-search"
+      <input id="instructor-import-review-search" aria-label="Filter by name or ID" class="rankings-editor-input instructor-import-review-search"
         type="text" placeholder="Filter by name or ID&hellip;" autocomplete="off" />
       <button class="button button-ghost" id="instructor-import-accept-all" type="button">Accept all</button>
       <button class="button button-ghost" id="instructor-import-skip-all" type="button">Skip all</button>

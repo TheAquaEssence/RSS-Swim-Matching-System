@@ -15,7 +15,7 @@
   --border: rgba(255, 255, 255, 0.10);
 
   --primary: #7aa7ff;     /* soft bright blue */
-  --primary-strong: #4f86ff;  /* hover fill */
+  --primary-strong: #2f60db;  /* white text on filled controls */
   --danger: #ff6b7a;      /* soft coral-red */
   --warning: #ffc857;     /* review amber */
   --success: #3ddc97;     /* mint green */
@@ -30,10 +30,10 @@ html[data-theme="light"] {
   --muted: #556070;       /* muted slate */
   --border: rgba(20, 24, 33, 0.12);
 
-  --primary: #3b6cff;     /* clean blue */
-  --primary-strong: #2f5fe6;  /* hover fill */
-  --danger: #d9384e;      /* richer red */
-  --warning: #a56700;     /* accessible amber */
+  --primary: #244fc1;     /* clean blue */
+  --primary-strong: #2f5fe6;  /* white text on filled controls */
+  --danger: #ab203d;      /* richer red */
+  --warning: #7c4f00;     /* accessible amber */
   --success: #006722;     /* deep green */
 }
 
@@ -210,7 +210,6 @@ body {
   background: color-mix(in srgb, var(--primary-strong) 25%, rgba(255,255,255,0.04));
   border-color: color-mix(in srgb, var(--primary) 18%, var(--border));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent);
-  filter: brightness(1.2);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -360,7 +359,6 @@ html[data-theme="light"] .card {
   background: color-mix(in srgb, var(--primary-strong) 25%, rgba(255,255,255,0.06));
   border-color: color-mix(in srgb, var(--primary) 18%, var(--border));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent);
-  filter: brightness(1.03);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -454,7 +452,7 @@ html[data-theme="light"] .card {
 }
 
 html[data-theme="light"] .output {
-  background: rgba(20, 24, 33, 0.72);
+  background: #353a43;
   border-color: rgba(255, 255, 255, 0.12);
   color: #eef3fb;
 }
