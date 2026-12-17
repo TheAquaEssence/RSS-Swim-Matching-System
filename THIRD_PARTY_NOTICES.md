@@ -26,7 +26,7 @@ MIT-licensed under the repository's `LICENSE` file.
 | Python transitive | `numpy` | `2.5.1` | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | [source](https://pypi.org/project/numpy/2.5.1/) | `licenses/python/numpy-2.5.1/` |
 | Python direct | `ortools` | `9.15.6755` | Apache-2.0 | [source](https://pypi.org/project/ortools/9.15.6755/) | `licenses/python/ortools-9.15.6755/` |
 | Python direct | `pandas` | `2.3.3` | BSD-3-Clause | [source](https://pypi.org/project/pandas/2.3.3/) | `licenses/python/pandas-2.3.3/` |
-| Python transitive | `pillow` | `12.3.0` | MIT-CMU | [source](https://pypi.org/project/pillow/12.3.0/) | `licenses/python/pillow-12.3.0/` |
+| Python transitive | `pillow` | `13.0.0` | MIT-CMU | [source](https://pypi.org/project/pillow/13.0.0/) | `licenses/python/pillow-13.0.0/` |
 | Python transitive | `protobuf` | `6.33.6` | BSD-3-Clause | [source](https://pypi.org/project/protobuf/6.33.6/) | `licenses/python/protobuf-6.33.6/` |
 | Python transitive | `pydantic` | `2.13.4` | MIT | [source](https://pypi.org/project/pydantic/2.13.4/) | `licenses/python/pydantic-2.13.4/` |
 | Python transitive | `pydantic-core` | `2.46.4` | MIT | [source](https://pypi.org/project/pydantic-core/2.46.4/) | `licenses/python/pydantic-core-2.46.4/` |

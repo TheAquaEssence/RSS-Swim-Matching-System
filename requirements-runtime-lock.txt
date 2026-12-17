@@ -18,7 +18,7 @@ markupsafe==3.0.3
 numpy==2.5.1
 ortools==9.15.6755
 pandas==2.3.3
-pillow==12.3.0
+pillow==13.0.0
 protobuf==6.33.6
 pydantic==2.13.4
 pydantic-core==2.46.4

@@ -8,8 +8,8 @@ All notable user-visible changes are recorded here. Versioning follows
 - Explain unassigned fixed bookings in review and exports, with reasons for
   missing information, qualifications, blocking requests, capacity and competing
   assignments.
-- Upgrade `python-multipart`, pytest, Electron and desktop build dependencies to
-  patched versions.
+- Upgrade Pillow, `python-multipart`, pytest, Electron and desktop build
+  dependencies to patched versions.
 
 ## 0.2.0 — 2026-08-14
 
