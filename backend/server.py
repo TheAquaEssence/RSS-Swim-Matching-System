@@ -657,8 +657,11 @@ def _pick_csv_file_on_thread() -> str:
         )
         root.destroy()
         return path or ""
-    except Exception:
-        pass
+    except Exception as exc:
+        get_logger().debug(
+            "Tkinter file picker failed",
+            extra={"event": "file_picker_tkinter_failed", "exception_type": diagnostic_exception_type(exc)},
+        )
 
     try:
         import ctypes
@@ -714,7 +717,11 @@ def _pick_csv_file_on_thread() -> str:
             return ""
         finally:
             ctypes.windll.ole32.CoUninitialize()
-    except Exception:
+    except Exception as exc:
+        get_logger().debug(
+            "Windows file picker failed",
+            extra={"event": "file_picker_win32_failed", "exception_type": diagnostic_exception_type(exc)},
+        )
         return ""
 
 
