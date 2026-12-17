@@ -143,17 +143,18 @@ for this release. No additional manager approval stage was requested.
 
 ## Release posture
 
-- Installer artifacts are unsigned until code-signing capability is available.
-  Release documentation must warn that unsigned builds can trigger Windows
-  SmartScreen. Signing is tracked in
+- Public releases may ship unsigned until code-signing capability is available
+  (owner decision, 17 December 2026). Their release notes must say that the
+  installer is unsigned and that Windows SmartScreen can warn about or block it.
+  Signing is tracked in
   [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82).
 - Public releases require clean-machine install/uninstall validation, privacy
   review, matching tag/application versions, and published SHA-256 checksums.
   The [release workflow](versioning.md) checks the versions and publishes the
   checksums. The privacy review stays blocked until
   [#77](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/77) closes.
-- Automatic updates and code signing are not blockers for internal validation,
-  but their status must be explicit in public release notes.
+- Automatic updates and code signing do not block internal validation. Public
+  release notes must state the status of both.
 ## Current-run swimmer completion
 
 The manager can edit swimmer names, age, current RSS level, survey type,
