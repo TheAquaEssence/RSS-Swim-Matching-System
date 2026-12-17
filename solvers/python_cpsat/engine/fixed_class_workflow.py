@@ -257,7 +257,7 @@ def compatibility_pass_fixed_rosters(
     solver.parameters.log_search_progress = CPSAT["log_search_progress"]
     status = solver.Solve(model)
     if status not in [cp_model.OPTIMAL, cp_model.FEASIBLE]:
-        return []
+        raise RuntimeError("Fixed-roster optimization did not return a feasible proposal")
 
     matches: List[Dict] = []
     for class_obj, swimmer in unmatched_individual_classes:

@@ -14,23 +14,25 @@ SLOT = "class_id,day_of_week,start_time,end_time,instructor_id"
 HEADER = SLOT + ",swimmer_1_id,swimmer_2_id\n"
 PAIR = "001,Mon,09:00,09:30,,011,012\n"
 SINGLE = "002,Mon,09:00,09:30,,013,\n"
+COACH = "031,Sample,Coach,1,2,1,2,0,0,0\n"
 
 
 def generate(tmp_path, classes=HEADER + PAIR, *, level="5", age="10", needs="0",
-             notes="", choice="reassign", history=""):
+             notes="", choice="reassign", history="", first_age="8", first_notes="",
+             third_needs="0", coaches=COACH):
     services = _test_services(tmp_path)
     files = {
         "classes": classes,
         "swimmers": (
             "swimmer_id,first_name,last_name,age,skill_level,has_special_needs,notes,swimmer_type_id\n"
-            "011,First,Sample,8,4,0,,1\n"
+            f"011,First,Sample,{first_age},4,0,{first_notes},1\n"
             f"012,Second,Sample,{age},{level},{needs},{notes},1\n"
-            "013,Third,Sample,8,4,0,,1\n"
+            f"013,Third,Sample,8,4,{third_needs},,1\n"
         ),
         "instructors": (
             "instructor_id,first_name,last_name,primary_color_id,secondary_color_id,"
             "primary_style_id,secondary_style_id,can_teach_babies,can_teach_adults,can_teach_adapted\n"
-            "031,Sample,Coach,1,2,1,2,0,0,0\n"
+            + coaches
         ),
         "historical_pairings": "swimmer_id,instructor_id,session,num_sessions\n" + history,
     }
@@ -98,11 +100,98 @@ def test_blank_level_retains_partial_pair_and_matches_other_booking(tmp_path):
     assert response.status_code == 200
     body = response.json()
     assert [(m["class_id"], m["swimmer_id"]) for m in body["matches"]] == [("002", "013")]
-    assert body["unassigned_groups"][0]["missing_information"] == {"012": ["skill_level"]}
+    group = _explained_group(response, "001", ["011", "012"], "missing_required_information")
+    assert group["missing_information"] == {"012": ["skill_level"]}
     path = next(Path(tmp_path).glob("jobs/*/classes_filled.csv"))
     with path.open(encoding="utf-8", newline="") as handle:
         rows = {r["class_id"]: r for r in csv.DictReader(handle)}
     assert [rows["001"][key] for key in ("swimmer_1_id", "swimmer_2_id", "instructor_id")] == ["011", "012", ""]
+
+
+def _explained_group(response, class_id, ids, code):
+    assert response.status_code == 200
+    result = response.json()
+    assert result["ok"] is True
+    group, = result["unassigned_groups"]
+    assert group["class_id"] == class_id and group["ids"] == ids
+    assert group.get("reason_code") == code
+    assert group["reason"]
+    booked_rows = [row for row in result["unassigned"] if row.get("class_id") == class_id]
+    assert [row["swimmer_id"] for row in booked_rows] == ids
+    # Only a swimmer with no registered class may be listed outside the booking.
+    for row in result["unassigned"]:
+        if row.get("class_id") != class_id:
+            assert not row.get("class_id")
+            assert row["missing_information"] == {row["swimmer_id"]: ["registered_class"]}
+    matched = {m[key] for m in result["matches"] for key in ("swimmer_id", "swimmer_1_id", "swimmer_2_id") if m.get(key)}
+    assert matched.isdisjoint(row["swimmer_id"] for row in result["unassigned"])
+    for row in booked_rows:
+        for key in ("class_id", "reason_code", "reason", "reason_details"):
+            assert row[key] == group[key]
+    return group
+
+
+def test_unassigned_capacity_when_all_usable_instructors_are_occupied(tmp_path):
+    response = generate(
+        tmp_path, HEADER + PAIR + SINGLE,
+        coaches=COACH + "032,Missing,Coach,1,2,1,2,0,0,\n",
+    )
+    group = _explained_group(response, "002", ["013"], "capacity_shortage")
+    assert group["reason"] == "All usable instructors are assigned to other bookings."
+    assert response.json()["excluded_instructors"][0]["instructor_id"] == "032"
+    assert "missing_required_information" not in group["flag_codes"]
+
+
+@pytest.mark.parametrize(("first_age", "age", "coaches", "requirements"), [
+    ("16", "18", COACH, ["adult"]),
+    ("3", "2", "031,Sample,Coach,1,2,1,2,1,0,0\n"
+     "032,Other,Coach,1,2,1,2,0,0,1\n", ["baby", "adapted"]),
+], ids=["second-swimmer", "combined"])
+def test_unassigned_qualification_checks_the_whole_pair(tmp_path, first_age, age, coaches, requirements):
+    response = generate(
+        tmp_path, first_age=first_age, age=age, coaches=coaches,
+        needs="1" if len(requirements) > 1 else "0", first_notes="avoid Sample Coach",
+    )
+    assert response.json()["matches"] == []
+    group = _explained_group(response, "001", ["011", "012"], "qualification_failure")
+    assert group["reason_details"]["requirements"] == [
+        {"qualification": requirement, "swimmer_id": "012"} for requirement in requirements
+    ]
+
+
+@pytest.mark.parametrize(("first_notes", "notes", "blocking_id"), [
+    ("avoid Sample Coach", "prefer Sample Coach", "011"),
+    ("prefer Sample Coach", "never Sample Coach", "012"),
+], ids=["first-swimmer", "second-swimmer"])
+def test_unassigned_request_only_counts_blocking_exclusions(tmp_path, first_notes, notes, blocking_id):
+    response = generate(tmp_path, first_notes=first_notes, notes=notes)
+    group = _explained_group(response, "001", ["011", "012"], "request_exclusion")
+    assert group["reason_details"]["blocking_swimmer_ids"] == [blocking_id]
+    assert "Sample Coach" not in group["reason"]
+    assert response.json()["matches"] == []
+
+
+@pytest.mark.parametrize(("choice", "history", "match_type", "label"), [
+    ("keep", "", "pre-assigned", "kept"),
+    ("reassign", "011,031,Past,2\n012,031,Past,2\n", "continuity", "preserved for continuity"),
+    ("reassign", "", "compatibility", "newly matched"),
+], ids=["kept", "continuity", "new"])
+def test_unassigned_competition_identifies_the_occupied_eligible_subset(tmp_path, choice, history, match_type, label):
+    pair = PAIR.replace("001", "007")
+    if choice == "keep":
+        pair = pair.replace(",,", ",031,")
+    response = generate(
+        tmp_path, HEADER + pair + SINGLE, needs="1", third_needs="1", choice=choice,
+        history=history, coaches="031,Sample,Coach,1,2,1,2,0,0,1\n"
+        "032,Other,Coach,1,2,1,2,0,0,0\n",
+    )
+    group = _explained_group(response, "002", ["013"], "competing_assignment")
+    assert group["reason_details"]["competing_assignments"] == [
+        {"class_id": "007", "match_type": match_type},
+    ]
+    assert f"007 ({label})" in group["reason"]
+    match, = response.json()["matches"]
+    assert (match["class_id"], match["instructor_id"], match["match_type"]) == ("007", "031", match_type)
 
 
 def test_unexpected_worker_error_is_private(tmp_path, monkeypatch):
@@ -114,6 +203,20 @@ def test_unexpected_worker_error_is_private(tmp_path, monkeypatch):
     assert response.status_code == 500
     assert response.json()["error_kind"] == "solver_failed"
     assert "private-marker" not in response.text
+
+
+def test_fixed_solver_without_feasible_result_reports_failure(tmp_path, monkeypatch):
+    from solvers.python_cpsat import solver_wrapper
+    from solvers.python_cpsat.engine.fixed_class_workflow import cp_model
+
+    monkeypatch.setattr(cp_model.CpSolver, "Solve", lambda *_: cp_model.UNKNOWN)
+    monkeypatch.setattr(solver_wrapper, "install_uncaught_exception_logging", lambda *_: None)
+    monkeypatch.setattr(server, "run_solver", lambda _, request, result:
+                        solver_wrapper.main([str(request), str(result)]))
+    response = generate(tmp_path)
+    assert response.status_code == 500
+    assert response.json()["error_kind"] == "solver_failed"
+    assert not list(tmp_path.glob("jobs/*/classes_filled.csv"))
 
 
 def test_combined_result_rejects_swapped_bookings(tmp_path, monkeypatch):

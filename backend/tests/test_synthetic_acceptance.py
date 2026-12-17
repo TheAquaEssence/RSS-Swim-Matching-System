@@ -12,16 +12,16 @@ from backend import db, server
 from backend.history_reduction import reduce_database_history
 from backend.services.repository import SqliteRepository
 from core.reference_snapshot import REFERENCE_KEYS
-from data_generation.acceptance_fixtures import generate
+from data_generation.acceptance_fixtures import UNASSIGNED_CASES, generate
 from data_generation.reconcile_fixed_roster import reconcile
 
 
 @pytest.fixture
-def inputs(tmp_path, monkeypatch):
+def inputs(tmp_path, monkeypatch, request):
     # The SQLite repository selects its database process-wide.
     monkeypatch.setattr(db, "_db_path", None)
     root = tmp_path / "synthetic"
-    generate(root, seed=11)
+    generate(root, seed=11, unassigned_case=getattr(request, "param", None))
     return root
 
 
@@ -96,7 +96,7 @@ def test_fixed_bookings_survive_partial_generation(inputs):
     ):
         assert "missing_required_information" in review[sid]["flag_codes"]
         assert missing in review[sid]["reason"]
-    assert all(review[sid]["reason"] for sid in ("0111", "0112"))
+    assert all(review[sid]["reason_code"] == "capacity_shortage" for sid in ("0111", "0112"))
 
     # Independently corrupt each artifact. Merely counting rows cannot detect swaps.
     payload = json.loads((job / "result.json").read_text(encoding="utf-8"))
@@ -145,6 +145,52 @@ def test_fixed_bookings_survive_partial_generation(inputs):
     pdf.write_bytes(pdf.read_bytes()[:100])
     with pytest.raises(ValueError):
         reconcile(inputs, job)
+
+
+@pytest.mark.parametrize(
+    ("inputs", "expected"),
+    [(None, "capacity_shortage"), *((case, case) for case in UNASSIGNED_CASES)],
+    indirect=["inputs"],
+)
+def test_unassigned_booking_reason_survives_exports_and_restart(inputs, expected):
+    job, _, unassigned = _run(inputs)
+    saved = json.loads((job / "result.json").read_text(encoding="utf-8"))
+    booking = next(group for group in saved["unassigned_groups"] if group["class_id"] == "008")
+    assert booking["reason_code"] == expected
+    assert booking["ids"] == ["0111", "0112"]
+
+    client, _ = _app(inputs)
+    recovered = client.get("/api/latest_generation_result").json()
+    assert recovered["has_result"] is True
+    assert recovered["unassigned_groups"] == saved["unassigned_groups"]
+    for row in recovered["unassigned"]:
+        original = next(item for item in unassigned if item["swimmer_id"] == row["swimmer_id"])
+        for key in ("class_id", "reason", "reason_code", "reason_details"):
+            assert row[key] == original[key]
+
+
+def test_unassigned_diagnosis_preserves_proposal_and_export_membership(inputs, monkeypatch):
+    from solvers.python_cpsat import solver_wrapper
+
+    job, matches, unassigned = _run(inputs)
+    monkeypatch.setattr(solver_wrapper, "install_uncaught_exception_logging", lambda *_: None)
+    monkeypatch.setattr(server, "run_solver", lambda _, request, result:
+                        solver_wrapper.main([str(request), str(result)]))
+    monkeypatch.setattr(solver_wrapper, "diagnose_fixed_booking",
+                        lambda *args, **kwargs: {"reason": "", "flag_codes": []})
+    client, services = _app(inputs)
+    without_diagnosis = client.post("/api/generate", json={}).json()
+    assert without_diagnosis["matches"] == list(matches.values())
+    assert {"individual", "pair"} == {m["type"] for m in matches.values()}
+    assert [(s["class_id"], s["swimmer_id"]) for s in unassigned] == [
+        (s["class_id"], s["swimmer_id"]) for s in without_diagnosis["unassigned"]
+    ]
+    rows = _rows(job / "classes_filled.csv")
+    baseline = _rows(Path(services.state.last_job_dir) / "classes_filled.csv")
+    membership = ("class_id", "swimmer_1_id", "swimmer_2_id", "instructor_id")
+    assert [tuple(row[key] for key in membership) for row in rows] == [
+        tuple(row[key] for key in membership) for row in baseline
+    ]
 
 
 def test_saved_pool_and_counted_history(inputs):

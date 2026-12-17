@@ -143,6 +143,16 @@ def _validate_pair(cid, first, second):
             )
 
 
+def _missing_information(reason, fields):
+    return {
+        "flag_codes": ["missing_required_information"],
+        "reason_code": "missing_required_information",
+        "reason": reason,
+        "reason_details": {"missing_information": fields},
+        "missing_information": fields,
+    }
+
+
 def prepare_partial_roster(classes_path, swimmers_path, instructors_path, historical_path, job_dir,
                            *, reference_paths, require_fixed_roster=False):
     result = PartialRoster(dict(classes=classes_path, swimmers=swimmers_path,
@@ -198,33 +208,31 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
         if details:
             reason = 'Missing information: ' + '; '.join(
                 f'{sid}: {", ".join(fields)}' for sid, fields in details.items())
-            diagnostic = {'flag_codes': ['missing_required_information'], 'reason': reason,
-                          'missing_information': details, 'class_id': cid}
+            diagnostic = {"class_id": cid, **_missing_information(reason, details)}
             result.groups[cid] = {'ids': ids, **diagnostic}
             for sid in ids:
                 blocked.add(sid)
                 result.diagnostics[sid] = diagnostic
             for f in ('swimmer_1_id', 'swimmer_2_id'):
                 classes.loc[index, f] = ''
-        elif instructors.empty:
+        elif not usable_instructors:
             # Retain membership for strict pair validation, even with no staff.
-            diagnostic = {
-                "class_id": cid,
-                "flag_codes": ["missing_required_information"],
-                "reason": "No available instructors. Select an instructor pool for this slot.",
-                "missing_information": {"class": ["available_instructors"]},
-            }
+            if instructors.empty:
+                reason = "No available instructors. Select an instructor pool for this slot."
+                fields = {"class": ["available_instructors"]}
+            else:
+                reason = "No supplied instructor has a complete profile. Review the missing instructor fields."
+                fields = {item["instructor_id"]: item["missing_fields"] for item in result.excluded_instructors}
+            diagnostic = {"class_id": cid, **_missing_information(reason, fields)}
             result.groups[cid] = {"ids": ids, **diagnostic}
             for sid in ids:
                 result.diagnostics[sid] = diagnostic
     for sid in by_id:
         if sid not in membership:
             blocked.add(sid)
-            result.diagnostics[sid] = {
-                'flag_codes': ['missing_required_information'],
-                'reason': 'Missing information: registered class membership',
-                'missing_information': {sid: ['registered_class']},
-            }
+            result.diagnostics[sid] = _missing_information(
+                "Missing information: registered class membership", {sid: ["registered_class"]},
+            )
     review_fields = ['swimmer_id', *swimmer_fields, 'swimmer_type_id', 'notes', 'special_needs_details']
     for sid in sorted(blocked):
         result.swimmers.append(profiles.get(sid) or ReviewSwimmer(sid, sid))

@@ -17,7 +17,8 @@ python -m pytest -q backend/tests/test_synthetic_acceptance.py data_generation/t
 The tests create fresh fixtures and call the source app's generation endpoint
 with its solver worker. They compare the API response, job JSON, filled CSV
 and PDF with the input bookings, check that input bytes stay unchanged and
-reject deliberately inconsistent results. They also compare two generations
+reject deliberately inconsistent results. They also check that restarting the
+app preserves all four unassigned causes and compare two fixture generations
 using the same seed. The seed controls available instructor row order.
 
 ## Inspect a run
@@ -48,7 +49,17 @@ python start.py --data-dir $env:AQUA_APP_DATA_DIR
 | 004 | Swimmer 0106 has one session with 0203 and gets 0204 after the competing claim. |
 | 005 | Both swimmers wait because 0108 lacks an age. |
 | 006, 007 | Missing level and unknown needs status respectively. |
-| 008 | Both swimmers wait because the only available adult-qualified instructor is teaching 002. |
+| 008 | Both swimmers show `capacity_shortage` because all four usable instructors are assigned. |
+
+For each additional cause, generate a fresh fixture with
+`--unassigned-case <code>` and repeat the review. Inspect booking 008 in the
+results, then reopen the app and inspect the restored result and both exports.
+
+| Code | Change to the fixture and expected explanation for 008 |
+| --- | --- |
+| `qualification_failure` | The pool has no adult qualification. Swimmer 0112 needs it. |
+| `request_exclusion` | Swimmer 0112 excludes the only adult-qualified instructor. The reason identifies the swimmer without quoting the request. |
+| `competing_assignment` | A fifth instructor can remain idle. The only eligible instructor is assigned to 002, preserved for continuity. |
 
 After reviewing the run, stop the server with Ctrl+C. In the same shell, check
 the most recent successful job from this fresh directory.
@@ -84,10 +95,11 @@ checker command. Keep must reject 0204 on `unsafe.csv`.
   Descriptions stay in `special_needs_details` and requests stay in `notes`.
 - The PDF prints names. The checker reads the current ReportLab text streams
   and compares unique labels such as `S0102 C001` and `Coach I0201` in the
-  assignment and unassigned tables. Every unassigned JSON row must carry its
-  class ID, and each unstaffed booking must list its original members. The filled
-  CSV carries the slot and both member IDs. This checks synthetic identity and
-  grouping without establishing native PDF ID fields or visual layout.
+  assignment and unassigned tables. It compares the printed reason for each
+  swimmer with the booking's JSON reason and the filled CSV. Each unstaffed
+  booking lists its original members, and the filled CSV carries the slot,
+  both member IDs and `match_reason_code`. PDF checks use synthetic labels to
+  identify rows. Visual layout is verified separately.
 - The checker rejects invalid age or level gaps and unsafe assignments
   independently. This does not certify every app validation path, raw export
   conversion, operator readiness or the packaged Windows application.

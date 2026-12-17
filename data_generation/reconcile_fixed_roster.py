@@ -118,7 +118,10 @@ def _pdf_cells(path):
             raise ValueError("Unreadable report stream") from exc
         limit -= len(page)
         _check(limit >= 0 and inflater.eof, "Invalid report stream length")
-        cells.extend(item.decode("latin1") for item in re.findall(rb"\(((?:[^()\\]|\\.)*)\) Tj", page))
+        cells.extend(
+            re.sub(r"\\([()\\])", r"\1", item.decode("latin1"))
+            for item in re.findall(rb"\(((?:[^()\\]|\\.)*)\) Tj", page)
+        )
     return cells
 
 
@@ -145,9 +148,29 @@ def _check_pdf(path, assigned, unassigned, classes):
     _check(labels == Counter(row[1] for row in expected), "PDF assigned swimmer cells differ")
     review = cells[end:]
     _check(
-        Counter(cell for cell in review if re.match(r"S\d", cell)) == Counter(unassigned),
+        Counter(cell for cell in review if re.match(r"S\d", cell)) == Counter(unassigned.keys()),
         "PDF unassigned swimmer rows differ",
     )
+    positions = [i for i, cell in enumerate(review) if cell in unassigned]
+    for start, stop in zip(positions, positions[1:] + [len(review)]):
+        label = review[start]
+        _check(_printed_in_order(review[start + 1 : stop], unassigned[label]), f"PDF reason differs for {label}")
+
+
+def _printed_in_order(cells, text):
+    """Find text as wrapped lines that a page break may interleave with other cells."""
+    for begin, first in enumerate(cells):
+        if not first or not text.startswith(first):
+            continue
+        remaining = text[len(first):].lstrip()
+        for line in cells[begin + 1 :]:
+            if not remaining:
+                break
+            if line and remaining.startswith(line):
+                remaining = remaining[len(line):].lstrip()
+        if not remaining:
+            return True
+    return False
 
 
 def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
@@ -164,7 +187,7 @@ def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
     _check(matches.keys() <= bookings.keys() == filled.keys(), "Unexpected or missing class")
     _check(groups.keys() == bookings.keys() - matches.keys(), "Missing or unexpected unassigned group")
     _index(payload["matches"], "instructor_id")  # Each instructor has capacity for one booking.
-    assigned, unassigned = [], []
+    assigned, unassigned = [], {}
     for cid, booking in bookings.items():
         row = filled[cid]
         group = _members(booking)
@@ -180,17 +203,25 @@ def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
                 not row["instructor_id"] and not row["instructor_name"] and not row["match_type"],
                 "CSV staffed waiting group",
             )
-            _check(tuple(groups[cid]["ids"]) == group, "Unassigned group changed")
+            diagnostic = groups[cid]
+            _check(tuple(diagnostic["ids"]) == group, "Unassigned group changed")
+            reason = diagnostic["reason"]
+            _check(
+                row["match_reason"] == reason
+                and row.get("match_reason_code") == diagnostic.get("reason_code"),
+                f"CSV reason differs for {cid}",
+            )
             for sid in group:
                 _check(
                     sid in waiting
                     and waiting[sid].get("class_id") == cid
                     and not waiting[sid].get("instructor_id")
                     and waiting[sid]["swimmer_name"] == _name(swimmers[sid])
-                    and waiting[sid]["reason"],
+                    and waiting[sid]["reason"] == reason
+                    and all(waiting[sid].get(key) == diagnostic.get(key) for key in ("reason_code", "reason_details")),
                     f"Missing or misplaced unassigned swimmer {sid}",
                 )
-                unassigned.append(_name(swimmers[sid]))
+                unassigned[_name(swimmers[sid])] = reason
             continue
         match = matches[cid]
         iid = match["instructor_id"]

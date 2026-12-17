@@ -62,3 +62,27 @@ def test_reject_invalid_pair_even_if_unassigned(tmp_path, field, value):
         writer.writerows(rows)
     with pytest.raises(ValueError, match="pair"):
         validate_source(root)
+
+
+def test_pdf_reason_split_across_pages_is_reconciled(tmp_path):
+    from types import SimpleNamespace
+
+    from data_generation.reconcile_fixed_roster import _check_pdf, _pdf_cells
+    from solvers.python_cpsat.engine.pdf_report import generate_pdf_report
+
+    classes = ", ".join(f"{index:03d} (newly matched)" for index in range(1, 151))
+    reason = f"All eligible instructors are assigned elsewhere. Competing classes: {classes}."
+    swimmers = [
+        SimpleNamespace(swimmer_id=sid, name=f"S{sid} Sample", skill_level=4, age=8.0, has_special_needs=False)
+        for sid in ("0111", "0112")
+    ]
+    path = tmp_path / "report.pdf"
+    generate_pdf_report(str(path), [], swimmers, 0, 0, {"008": object()},
+                        unassigned_diagnostics={s.swimmer_id: {"reason": reason} for s in swimmers})
+
+    cells = _pdf_cells(path)
+    review = cells[cells.index("Unassigned Swimmers", cells.index("Match Assignments")):]
+    assert review.count("Reason / Review") > 2  # The table header repeats on a later page.
+    _check_pdf(path, [], {s.name: reason for s in swimmers}, 1)
+    with pytest.raises(ValueError, match="PDF reason differs"):
+        _check_pdf(path, [], {s.name: reason.replace("150", "151") for s in swimmers}, 1)

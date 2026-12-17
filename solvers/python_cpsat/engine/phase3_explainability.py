@@ -415,12 +415,12 @@ def _explain_pair(
 
     if all_positive:
         explanation += "Why this match:\n"
-        for signal in list(set(all_positive))[:4]:
+        for signal in list(dict.fromkeys(all_positive))[:4]:
             explanation += f"  + {signal}\n"
 
     if all_negative:
         explanation += "\nConsiderations:\n"
-        for signal in list(set(all_negative))[:3]:
+        for signal in list(dict.fromkeys(all_negative))[:3]:
             explanation += f"  - {signal}\n"
 
     explanation += f"\n-> {instructor.name} was the optimal choice among available instructors."
@@ -725,6 +725,7 @@ def generate_output_csv(
                 'flag_summary': flag_summary,
                 'review_action': flag_review_action,
                 'review_severity': flag_severity,
+                'match_reason_code': '',
             })
         else:
             diagnostic = (class_diagnostics or {}).get(class_obj.class_id, {})
@@ -750,6 +751,7 @@ def generate_output_csv(
                 'flag_summary': diagnostic.get('reason', ''),
                 'review_action': _get_primary_review_action(codes) if codes else '',
                 'review_severity': _get_highest_severity(codes),
+                'match_reason_code': diagnostic.get('reason_code', ''),
             })
 
     output_rows.sort(

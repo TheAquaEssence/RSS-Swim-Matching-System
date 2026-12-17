@@ -177,6 +177,14 @@ Select a result row to open its review drawer, or select a swimmer or instructor
 name to open profile details. Use the result search and review-status filter to
 narrow a large run.
 
+Both members of an unassigned fixed pair show the same booking reason. Review
+missing information, qualifications and blocking instructor requests first.
+When all usable instructors are teaching elsewhere, the reason identifies
+a capacity shortage. When only the eligible instructors are occupied, the
+reason lists the competing class IDs and how those assignments were made.
+The same explanation appears after reopening a saved result and in the CSV
+and PDF.
+
 ## 5. Jackrabbit Export Requirements
 
 Use **Import export** for the supported Jackrabbit Exporter workflow. Select the
