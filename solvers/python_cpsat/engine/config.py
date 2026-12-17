@@ -1,8 +1,8 @@
 """
 Configuration for CP-SAT v2 Matching System.
 
-Scoring weights live in swim_matching.scoring.config — this file
-contains only CP-SAT solver params, confidence scoring, and thresholds.
+Scoring weights live in core/scoring/config.py. This file holds CP-SAT solver
+params, confidence scoring, thresholds, input limits and note boosts.
 """
 
 # =============================================================================

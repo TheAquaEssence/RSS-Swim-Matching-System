@@ -55,6 +55,11 @@ Record tool versions, skip counts and reasons. Add `-rs` to pytest to show
 skip reasons. See [renderer workflow checks](agents/checks.md#verify-the-change)
 and the [Windows build and packaged smoke guide](../packaging/electron/README.md).
 
+To verify matching end to end, [run the demo headless](../examples/demo/README.md#run-headless)
+through the app API, which dispatches through `solver_wrapper.py`.
+`python -m solvers.python_cpsat.engine` is the legacy per-swimmer CLI and does
+not verify app behavior.
+
 ## Architecture and ownership
 
 - `backend/` owns the FastAPI host, services, persistence, and API routes.
@@ -80,7 +85,9 @@ not in developer instruction files.
 - Read production loader CSVs through `DataLoader._read_csv()`. Preserve string
   IDs, path contracts and artifact allowlists. Use dataclasses for domain objects.
 - Generate job IDs with `f"job_{secrets.token_hex(16)}"`.
-- Keep solver weights and thresholds in
+- Keep scoring weights and normalization bounds in `core/scoring/config.py`.
+  Keep CP-SAT settings, confidence and review thresholds, age and pairing
+  limits, input ranges and note boosts in
   `solvers/python_cpsat/engine/config.py`.
 - Use `Path.is_relative_to()` for containment checks.
 - Keep settings writes atomic through the storage service.

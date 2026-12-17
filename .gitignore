@@ -58,7 +58,6 @@ data/aqua_essence.db
 
 # Build outputs
 backend/build/
-solvers/cpp_exact/build/
 build/
 .dist/
 jobs/
@@ -81,9 +80,6 @@ solvers/python_cpsat/engine/output/
 # Windows batch scripts (solvers use solver_wrapper.py directly)
 *.bat
 
-# Shell scripts
-run_benchmarks.sh
-
 # Environment and secrets
 .env
 .env.*
@@ -99,6 +95,7 @@ logs/
 .pytest_cache/
 .pytest_cache_local/
 pytest-cache-files-*/
+.ruff_cache/
 
 # Temp and debug scratch directories
 _tmp*/
