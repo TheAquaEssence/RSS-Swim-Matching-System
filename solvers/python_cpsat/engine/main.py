@@ -1,4 +1,8 @@
-"""Main orchestration module for the production CP-SAT matching system.
+"""Command-line entry point for the legacy per-swimmer matching pipeline.
+
+The app does not run this module. It dispatches through ``solver_wrapper.py``,
+so verify matching changes through the app API (see "Run headless" in
+``examples/demo/README.md``), not through this CLI.
 
 Runs the three-phase matching pipeline with ranking-based compatibility:
 1. Phase 1: Greedy continuity matching

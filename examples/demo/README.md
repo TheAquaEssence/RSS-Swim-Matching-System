@@ -50,6 +50,50 @@ The JSON response lists `00103` and `00104` separately under `unassigned`.
 Check the exported CSV for their intact booking. Row `00203` keeps both
 swimmer IDs and leaves the instructor blank.
 
+### Run headless
+
+Use this to verify a matching change without the desktop window. The app API
+dispatches through `solver_wrapper.py`, as the desktop app does. From the
+repository root with the development environment active, start the backend on
+a fresh data directory. In PowerShell:
+
+```powershell
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-demo-" + [guid]::NewGuid())
+python start.py --no-browser --port 8765 --data-dir $scratch
+```
+
+Then, in a second PowerShell window at the repository root:
+
+```powershell
+$api = "http://127.0.0.1:8765/api"
+foreach ($p in "classes", "swimmers", "instructors", "historical_pairings") {
+  $body = @{ purpose = $p; selected_path = "$PWD\examples\demo\matching\$p.csv" } | ConvertTo-Json
+  Invoke-RestMethod "$api/pick_file" -Method Post -ContentType "application/json" -Body $body
+}
+Invoke-RestMethod "$api/generate" -Method Post -ContentType "application/json" -Body "{}" | ConvertTo-Json -Depth 6
+```
+
+On Linux, start the backend:
+
+```sh
+python start.py --no-browser --port 8765 --data-dir "$(mktemp -d)"
+```
+
+Then, in a second terminal at the repository root:
+
+```sh
+api=http://127.0.0.1:8765/api
+for p in classes swimmers instructors historical_pairings; do
+  curl -sf -H 'Content-Type: application/json' "$api/pick_file" \
+    -d "{\"purpose\":\"$p\",\"selected_path\":\"$PWD/examples/demo/matching/$p.csv\"}"
+done
+curl -sf -X POST "$api/generate"
+```
+
+Keep `classes` first because selecting it clears the history selection. Expect
+`ok` to be true, the four assignments in the table above and an empty
+`unassigned` list. Stop the backend with Ctrl+C.
+
 ### Regenerate the fixtures
 
 This maintainer command overwrites all four tracked matching files.
