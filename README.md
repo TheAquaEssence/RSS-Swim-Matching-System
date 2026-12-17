@@ -49,8 +49,9 @@ current-run history, reference snapshots and last-result recovery are implemente
 Operational readiness still requires workflow acceptance, remaining data-model
 clarifications and testing a freshly built installer. Publication also requires closing the recorded
 privacy gate and publishing a version-matched installer/checksum. Code signing
-is explicitly deferred. See the [product contract](docs/product-contract.md)
-and [release checklist](docs/plans/2026-07-17-electron-migration-checklist.md).
+is deferred to [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82).
+See the [product contract](docs/product-contract.md) and
+[release posture](docs/decisions.md#release-posture).
 
 ## How it works
 

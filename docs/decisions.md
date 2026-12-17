@@ -104,9 +104,9 @@ for this release. No additional manager approval stage was requested.
 - Version 1 supports Windows desktop packaging.
 - The project is licensed under MIT and is intended for a sanitized public
   repository.
-- The current private development repository remains the historical archive;
-  the public repository starts from a reviewed clean tree without inherited
-  operational-data history.
+- The original development repository remains the historical archive and stays
+  private permanently, because its history contains real data. The public
+  repository started from a reviewed clean tree without that history.
 
 ## Runtime architecture
 
@@ -114,12 +114,19 @@ for this release. No additional manager approval stage was requested.
   and Python backend. Browser access is reserved for source development and tests.
 - FastAPI is the sole backend.
 - Python OR-Tools CP-SAT is the sole production solver strategy for version 1.
-- The solver remains an isolated subprocess for timeout and crash containment.
+  Solver plugins are not a product requirement, so solver selection and
+  discovery were removed.
+- The solver entry is fixed at `solvers/python_cpsat/solver_wrapper.py`. It
+  remains an isolated subprocess for timeout and crash containment.
+  `SOLVERS_DIR` is only a test seam.
 - Automatic application updates are deferred until after the first release.
 
 ## Data and upgrades
 
 - Operational data is private and never ships in repositories or installers.
+  Do not commit it in any form, including encrypted files.
+- The client receives the real dataset once, over a private channel separate
+  from the installer, and imports it into the local database.
 - Installed-mode writes stay under the platform application-data directory.
 - Existing user databases survive compatible upgrades through ordered,
   transactional SQLite migrations. A newer unsupported schema is rejected
@@ -137,9 +144,13 @@ for this release. No additional manager approval stage was requested.
 
 - Installer artifacts are unsigned until code-signing capability is available.
   Release documentation must warn that unsigned builds can trigger Windows
-  SmartScreen.
+  SmartScreen. Signing is tracked in
+  [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82).
 - Public releases require clean-machine install/uninstall validation, privacy
   review, matching tag/application versions, and published SHA-256 checksums.
+  The [release workflow](versioning.md) checks the versions and publishes the
+  checksums. The privacy review stays blocked until
+  [#77](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/77) closes.
 - Automatic updates and code signing are not blockers for internal validation,
   but their status must be explicit in public release notes.
 ## Current-run swimmer completion
