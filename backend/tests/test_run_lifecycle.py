@@ -72,6 +72,8 @@ def test_keep_cannot_override_second_member_qualification(tmp_path, monkeypatch)
     result = client.post('/api/generate', json={'assignment_choice': 'keep'})
     assert result.status_code == 400
     assert 'qualification' in result.json()['error']
+    # Reject at Keep review, even if the isolated worker would also reject it.
+    assert not list((tmp_path / 'jobs').glob('*/request.json'))
     assert not list((tmp_path / 'jobs').glob('*/classes_filled.csv'))
 
 

@@ -65,7 +65,7 @@ number of swimmers competing for instructors in one run.
 - Preserve an eligible previous teaching relationship before optimizing the
   remaining assignments for compatibility. Notes excluding an instructor can
   block continuity. Existing continuity rules process private claims first,
-  prioritize larger consecutive-session counts among individual claims, and
+  prioritize larger supplied session counts among individual claims, and
   preserve pair continuity when both swimmers share the previous instructor.
 - Insufficient qualified capacity is a valid partial-result outcome. Explain
   which groups remain without instructors; do not hide or remove their bookings.
@@ -327,6 +327,9 @@ gate for this single-slot release.
 
 ## Work started on 7 September
 
+This section records earlier batches. The confirmed release decisions above
+supersede the original handling of existing assignments.
+
 The first roster import batch now converts active enrollment links into explicit
 `swimmer_1_id` / `swimmer_2_id` groups, clears imported instructor assignments,
 deduplicates membership across instructor-linked rows, and passes only archived
@@ -336,7 +339,7 @@ student assignment. Conflicting class metadata, repeated membership across
 classes, invalid enrollment swimmer IDs and oversized groups are rejected.
 Unassigned fixed-roster CSV rows retain their swimmer IDs.
 
-The next batch adds fixed-roster instructor-pool isolation and partial matching
+The second batch added fixed-roster instructor-pool isolation and partial matching
 for missing age, level, needs, names, swimmer records, membership and instructor
 profiles. Affected pairs remain intact and unassigned with missing-information
 details in JSON/CSV/PDF review output. Incomplete instructors are excluded with

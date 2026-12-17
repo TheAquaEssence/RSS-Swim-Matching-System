@@ -15,7 +15,7 @@ def _write(path: Path, text: str) -> Path:
 
 
 @pytest.fixture
-def rankings_files(tmp_path):
+def rankings_files(tmp_path, monkeypatch):
     files = {
         "swimmer_type_color_rankings": _write(
             tmp_path / "color_rankings.csv",
@@ -33,8 +33,8 @@ def rankings_files(tmp_path):
     state = server.application_services.state
     with state.settings_lock:
         for purpose, path in files.items():
-            state.settings["default_files"][purpose] = str(path)
-            state.settings["last_selected_files"][purpose] = str(path)
+            monkeypatch.setitem(state.settings["default_files"], purpose, str(path))
+            monkeypatch.setitem(state.settings["last_selected_files"], purpose, str(path))
     return files
 
 
@@ -172,3 +172,21 @@ def test_save_rejects_incomplete_rankings_without_changing_files(
     assert "rank every item exactly once" in response.json()["error"]
     assert rankings_files["personality_colors"].read_bytes() == before_lookup
     assert rankings_files["swimmer_type_color_rankings"].read_bytes() == before_rankings
+
+
+def test_duplicate_item_keys_rejected_before_writable_files(client, rankings_files, monkeypatch):
+    loaded = _load(client)
+    first, second = loaded["swimmer_types"][0]["items"]
+    key = first["client_key"]
+    payload = _save_payload(loaded, [first, {**second, "client_key": key}], [key])
+    before = {path: path.read_bytes() for path in rankings_files.values()}
+
+    def unexpected_write(*args, **kwargs):
+        pytest.fail("Duplicate keys must be rejected before preparing writable files")
+
+    monkeypatch.setattr(server, "get_writable_setting_path", unexpected_write)
+    response = client.post("/api/rankings_editor/save", json=payload)
+
+    assert response.status_code == 400
+    assert "unique key" in response.json()["error"]
+    assert {path: path.read_bytes() for path in before} == before

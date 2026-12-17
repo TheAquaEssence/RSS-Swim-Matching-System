@@ -5,6 +5,7 @@
 - [Product contract and archive/release reconciliation](product-contract.md)
 
 - [Run the application](RUN_APP.md)
+- [Task map](agents/README.md) and [terms](../GLOSSARY.md)
 - [Developer guide](development.md)
 - [Architecture](architecture.md)
 - [Architecture and release decisions](decisions.md)

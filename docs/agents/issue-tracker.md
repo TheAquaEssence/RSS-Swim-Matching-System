@@ -1,26 +1,8 @@
-# Issue tracker: GitHub
+# GitHub issues
 
-Issues and implementation specs live in GitHub Issues for
-TheAquaEssence/RSS-Swim-Matching-System. Use the gh CLI.
-
-## Operations
-
-Use --repo TheAquaEssence/RSS-Swim-Matching-System when needed.
-
-- Read: gh issue view <number> --comments
-- List: gh issue list --state open --json number,title,body,labels
-- Create: gh issue create --title "<title>" --body-file <path>
-- Comment: gh issue comment <number> --body-file <path>
-- Apply labels: gh issue edit <number> --add-label "<label>"
-- Remove labels: gh issue edit <number> --remove-label "<label>"
-- Close: gh issue close <number>
-
-Write multiline bodies to a temporary UTF-8 file and pass --body-file.
-Follow the repository's public attribution and data-safety rules.
-
-“Publish to the issue tracker” means create a GitHub issue.
-“Fetch the relevant ticket” means read the issue and its comments.
-
-## Pull requests as a triage surface
-
-PRs as a request surface: no.
+Use `gh` in TheAquaEssence/RSS-Swim-Matching-System.
+[Issue requirements](../../CONTRIBUTING.md#task-tracking) apply.
+Search before creating. Read an issue with `gh issue view NUMBER --comments`.
+Use a temporary UTF-8 file and `--body-file` for multiline text.
+Check [triage labels](triage-labels.md) before classifying.
+Keep requests and specs in issues. Use pull requests for implementation review.

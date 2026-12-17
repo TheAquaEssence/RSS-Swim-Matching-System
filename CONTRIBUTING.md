@@ -1,5 +1,9 @@
 # Contributing
 
+Start with the [task map](docs/agents/README.md) or run `python scripts/task.py`
+for focused source locations and tests. See [development](docs/development.md)
+for setup and full verification.
+
 ## Commit attribution
 
 Every commit in the public repository must include exactly these privacy-safe
@@ -12,9 +16,6 @@ Co-Authored-By: Ibrahim Mamman <97623924+Nabxz@users.noreply.github.com>
 
 CI validates the complete public history and rejects missing, duplicated, or
 additional `Co-Authored-By` trailers.
-
-Start with [docs/development.md](docs/development.md) for setup, architecture,
-verification commands, and engineering rules.
 
 ## Changes
 

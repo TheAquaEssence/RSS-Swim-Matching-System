@@ -5,6 +5,7 @@ application startup entry points.
 
 | Tool | Classification | Support boundary |
 |---|---|---|
+| `task.py` | Development | List topics, locate code and run focused tests with `--test`. |
 | `generate_third_party_notices.py` | Supported release tooling | Used by tests and packaging. Its `--check` mode must pass whenever runtime dependencies or bundled assets change. |
 | `import_pairings.py` | Administrative migration utility | Manually imports an approved Jackrabbit pairings CSV into a selected local SQLite database. Back up the database first and never commit the input or database. Normal users should use the application import flow. |
 | `enrich_instructors.py` | One-time/administrative data preparation | Converts approved staff and matching workbooks into the internal instructor schema. It is not part of application runtime or CI. Review output before import and use only private local paths. |
