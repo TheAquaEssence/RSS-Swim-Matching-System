@@ -44,6 +44,10 @@ before commit, SQLite rolls the incomplete transaction back when the database
 is reopened; callers never intentionally persist half of a session import or
 schema step.
 
+Database operations close the connections they open after committing or
+rolling back. This releases file handles promptly on Windows. Import steps
+that share a bundle connection leave it open for the transaction owner.
+
 The application must not copy, replace, or restore the database while the
 backend is running. Upgrade and backup rules are documented in
 [Database Schema Migrations](database-schema-migrations.md).
