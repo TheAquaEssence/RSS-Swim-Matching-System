@@ -9,13 +9,19 @@ Older audits and prototype specifications do not override this contract.
 
 ## Purpose and terminology
 
-### Subsequent owner clarification: planned integration changes
+### Subsequent owner clarification: integration changes
 
 The following requirements were confirmed after the generated-versus-Jackrabbit
-comparison. Implementation is tracked in individual
-[GitHub issues](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues). These
-supersede earlier restrictions below where they conflict; runtime implementation
-has not changed merely because this clarification is recorded.
+comparison. They supersede earlier restrictions below where they conflict.
+Synthetic tests now cover them in the source app:
+[saved instructor pool](../backend/tests/test_selected_profiles.py),
+[history sources](../backend/tests/test_history_sources.py),
+[Special Needs conversion](../backend/tests/test_student_normalization.py) and
+[Unknown swimmer type](../backend/tests/test_generate_non_response_flag.py).
+Real Jackrabbit export verification remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18),
+and packaged verification in
+[#14](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/14).
 
 - Staff import the available-instructor list for the slot. The app fills matching
   profiles from its existing database by stable instructor ID; Jackrabbit need
@@ -155,8 +161,9 @@ save/import workflow.
 The subsequent [exporter source review](jackrabbit-data-map.md) establishes that
 the version-1 bundle can carry stable student/class enrollment links, including
 unassigned bookings. This is richer than the standalone spreadsheet samples
-below. The immediate integration gap is converting active links into fixed
-rosters separately from history. Subsequent live inspection confirmed skill,
+below. The app now
+[converts active links into fixed rosters](../backend/tests/test_jackrabbit_roster.py)
+separately from history. Subsequent live inspection confirmed skill,
 notes, needs and certification field structures. Their mapping and completeness
 remain unresolved; do not equate blank capture with absent source data.
 
@@ -195,8 +202,9 @@ that complete input contract.
 
 The existing fixed-roster internal representation uses `class_id`,
 `day_of_week`, `start_time`, `end_time`, `swimmer_1_id`, and optional
-`swimmer_2_id`, with a blank `instructor_id`. It is the implementation starting
-point, not a newly imposed operator CSV format.
+`swimmer_2_id`, plus `instructor_id`, which is blank or holds an existing
+assignment for the Keep/Reassign choice. It is not a newly imposed operator CSV
+format.
 
 ## Scoring, confidence, and history
 
@@ -300,69 +308,51 @@ not deleted or reclassified by this change.
 | Expandable rankings | Claims additional teaching styles require only CSV edits | Current scoring normalization assumes four colors and six styles. Additional dimensions require a deliberate scorer/validation change; they are not a release feature. |
 | Missing survey data | Seven swimmer types described | Release includes Non-Response / Unknown (canonical ID 8), with review flags. Preserve that fallback and document it accurately. |
 
-## Implementation sequence
+## Import and export behavior
 
-1. **Documentation reconciliation:** link this contract from README, user manual,
-   architecture/decisions, and developer instructions; correct stale safety claims.
-2. **Export identity:** ensure class-scoped matches cannot be copied into other
-   rows through instructor fallback. Add regression tests before changing it.
-3. **Fixed-roster boundary:** validate one slot, blank instructor assignments,
-   unique swimmer membership, and immutable groups; preserve unstaffed rosters.
-   Adapt the two-file input after the profile format decision.
-4. **Matching and history:** run continuity then compatibility against the supplied
-   instructor pool; fix multi-session reduction, draft/history separation, and
-   same-day overwrite. Apply the confirmed low-score assignment/review policy.
-5. **Effective inputs and recovery:** honor selected ranking paths, snapshot job
-   inputs, recover results after restart, and surface persistence failures.
-6. **Review and UI:** accurate flags/eligibility for both swimmers, readable
-   progress/errors, labels, and class identity. Add saved overrides/finalization
-   only after their semantics are agreed.
-7. **Release acceptance:** synthetic end-to-end roster workflow, output identity
-   reconciliation, full tests, packaged renderer workflow, and clean-machine
-   installer/upgrade/shutdown checks on the exact release candidate.
+- Bundle import turns active enrollment links into `swimmer_1_id` /
+  `swimmer_2_id` groups and deduplicates membership across instructor-linked
+  rows. Only archived links reach the teaching-history importer.
+- A class without active links stays as an empty roster row with an import
+  warning. The app never assigns arbitrary students to it.
+- Import rejects conflicting class metadata, repeated membership across
+  classes, invalid enrollment swimmer IDs, groups larger than two and mixed or
+  invalid slots, before changing the selected sources.
+- Missing age in bundle imports stays blank; it does not become zero.
+- Unassigned rows keep their swimmer IDs in the filled CSV.
+- Export never copies an explicit class assignment to another row. The
+  instructor-only fallback applies only to legacy matches without class IDs
+  and a unique mapping on both sides.
+  [Export tests](../solvers/python_cpsat/engine/tests/test_explainability.py).
+
+## Implementation status and remaining work
+
+The fixed-roster boundary, one-slot validation, continuity then compatibility
+matching, history reduction, the low-score flag, reference snapshots and result
+recovery are in the source app. Still open:
+
+- **Pending decisions:** the two-file profile format; saved in-app overrides or
+  finalization, added only after their semantics are agreed; non-RSS
+  baby-program levels.
+- **Not built:** chronological or consecutive-session history support.
+- **Integration to confirm:** that the upstream instructor file represents the
+  available pool (it may still contain exporter or class-supplemented
+  identities), and real export verification
+  ([#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18)).
+- **Review and UI:** generation status
+  ([#19](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/19)),
+  workflow indicator
+  ([#13](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/13)),
+  booking identity and readable result tables
+  ([#21](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/21)),
+  and confidence margin evidence
+  ([#12](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12)).
+- **Release acceptance:** synthetic end-to-end roster workflow, output identity
+  reconciliation, full tests, packaged renderer workflow, and clean-machine
+  installer/upgrade/shutdown checks on the exact release candidate
+  ([#14](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/14),
+  [#27](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/27)).
 
 Each step must report actual verification. Documentation alone does not close
 an implementation gap. Do not use the earlier weekly workload proposal as a
 gate for this single-slot release.
-
-## Work started on 7 September
-
-This section records earlier batches. The confirmed release decisions above
-supersede the original handling of existing assignments.
-
-The first roster import batch now converts active enrollment links into explicit
-`swimmer_1_id` / `swimmer_2_id` groups, clears imported instructor assignments,
-deduplicates membership across instructor-linked rows, and passes only archived
-links to the teaching-history importer. Classes without active links remain
-empty fixed-roster rows with import warnings rather than triggering arbitrary
-student assignment. Conflicting class metadata, repeated membership across
-classes, invalid enrollment swimmer IDs and oversized groups are rejected.
-Unassigned fixed-roster CSV rows retain their swimmer IDs.
-
-The second batch added fixed-roster instructor-pool isolation and partial matching
-for missing age, level, needs, names, swimmer records, membership and instructor
-profiles. Affected pairs remain intact and unassigned with missing-information
-details in JSON/CSV/PDF review output. Incomplete instructors are excluded with
-warnings. Missing age in bundle imports remains blank rather than becoming zero.
-Trial runs no longer become teaching history automatically.
-
-The third batch validates that all roster rows have one common day and time,
-with valid start/end times exactly 30 minutes apart. Bundle imports reject mixed
-or invalid slots before changing selected sources; generation also validates
-standalone fixed-roster files, and the worker repeats the check. Missing or
-ambiguous schedule metadata must be corrected before the slot can be established.
-Swimmer-profile entry is implemented with stale-view and generation-in-progress
-guards, immutable source copies, and atomic selection persistence.
-
-Non-RSS representation remains deferred. Fresh imports replace the selected
-history file, and selecting a standalone class file clears previous history.
-The selected
-pool may still contain exporter/class-supplemented identities; confirming that
-the upstream file represents the available pool remains an integration task.
-
-Documentation now distinguishes the confirmed contract from the transitional
-implementation. The first export fix restricts instructor-only fallback to
-legacy matches without class IDs and a unique mapping on both sides. Explicit
-class assignments cannot be redirected to another row. Regression cases cover
-duplicate class rows and a mismatched explicit class ID. This does not yet
-complete preservation of unstaffed roster fields or the two-file adapter.

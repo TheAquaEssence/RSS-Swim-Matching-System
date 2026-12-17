@@ -15,37 +15,27 @@ for that slot. The app does not create pairs, change bookings, or schedule shift
 Legal assignments below 50/100 compatibility are included and flagged for review;
 qualification constraints still apply.
 
+The booked swimmers on each class row define the group; a swimmer file's legacy
+`pair_id` does not change it.
 Fixed-roster runs match complete groups while leaving groups with missing
 required information intact and unassigned, with specific review reasons.
-A known gap of more than one RSS level or two years within a pair blocks the run.
+A known gap of more than one RSS level or two years within a pair is different:
+it blocks the run, even when another field is missing. Synthetic tests cover
+[partial runs](backend/tests/test_partial_run.py) and
+[pair rejection](backend/tests/test_roster_validation.py). Verification with a
+real Jackrabbit export remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 Missing swimmer type does not block matching: Non-Response / Unknown is used
 and the result is flagged for the manager to allocate a type. Notes are optional.
 Incomplete instructor profiles are excluded. Saved instructor profiles can
 only supply instructors in the selected pool; trial assignments are not
 automatically saved as teaching history.
 
-Use **Edit swimmers** beside the selected swimmer file to enter survey types,
-age, current RSS level, adapted needs and notes for this run. Save, then rerun
-matching. A fresh import starts with fresh swimmer data. Fixed-roster imports
-and generation reject mixed slots and durations other than 30 minutes.
-
-Conflicting unordered teaching history is flagged and excluded from continuity
-for the affected swimmer; compatibility matching continues. Each run snapshots
-the selected reference tables so later explanations use the same inputs.
-
-See the [product contract](docs/product-contract.md) for confirmed decisions,
-the archive/release discrepancies, and the implementation sequence. The intended
-two-file operator workflow still needs its swimmer-profile format resolved;
-the current candidate retains a separate swimmers input.
-
-Swimmer profiles stay in the imported CSV; a permanent swimmer registry is
-deferred. Non-RSS baby levels await company clarification. Fresh runs must use
-their supplied historical pairings for continuity without silently carrying over
-old stored history. Use **History for this run** or **Use no history** to control
-continuity inputs. New bundle imports supply their own archived history; selecting
-a different class file clears the previous history selection. The latest completed
-result is restored after restart if its files remain valid and available, without
-becoming teaching history.
+The [user manual](USER_MANUAL.md) covers swimmer edits, history choices and
+result review. The [product contract](docs/product-contract.md) records
+confirmed decisions, archive/release discrepancies and remaining work. The
+intended two-file operator workflow still needs its swimmer-profile format
+resolved; the current candidate retains a separate swimmers input.
 
 Aqua Essence 0.2.0 targets Windows and packages the existing web interface,
 FastAPI backend, and Python solver inside an Electron application. Operational
@@ -59,8 +49,9 @@ current-run history, reference snapshots and last-result recovery are implemente
 Operational readiness still requires workflow acceptance, remaining data-model
 clarifications and testing a freshly built installer. Publication also requires closing the recorded
 privacy gate and publishing a version-matched installer/checksum. Code signing
-is explicitly deferred. See the [product contract](docs/product-contract.md)
-and [release checklist](docs/plans/2026-07-17-electron-migration-checklist.md).
+is deferred to [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82).
+See the [product contract](docs/product-contract.md) and
+[release posture](docs/decisions.md#release-posture).
 
 ## How it works
 
@@ -90,7 +81,7 @@ contracts.
 
 Run the supplied **Aqua Essence** setup executable once. Open **Aqua Essence**
 from the Start menu or desktop shortcut. Python, Electron and the solver are
-bundled. See [desktop launch](docs/RUN_APP.md#windows-desktop).
+bundled. See [starting the app](USER_MANUAL.md#2-starting-the-app).
 
 ## Run the Electron desktop app from source
 

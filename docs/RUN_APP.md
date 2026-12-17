@@ -2,17 +2,10 @@
 
 ## Windows desktop
 
-Run the supplied **Aqua-Essence-Setup-0.2.0-x64.exe** installer, then open
-**Aqua Essence** from the desktop or Start menu. The installer includes Electron,
-the matching service, Python, the solver and local resources. No separate
-browser, terminal, Python or Node.js installation is required.
-
-Use the shortcut to **Aqua Essence.exe**. An older **AquaEssence** shortcut
-pointing into `backend/build/Release` launches the legacy program. Closing
-the desktop window shuts down its local service. Press Alt for the menu bar.
-
-See the [user manual](../USER_MANUAL.md) for staff workflows and the
-[Windows build guide](../packaging/electron/README.md) for packaging.
+Staff install and startup steps, including the legacy shortcut warning, are in
+[Starting the app](../USER_MANUAL.md#2-starting-the-app). The installer bundles
+Electron, the matching service, Python, the solver and local resources. To
+package it, see the [Windows build guide](../packaging/electron/README.md).
 
 ## Source development
 
@@ -125,11 +118,8 @@ passes `--data-dir`, uses no shell, and always escalates from the authenticated
 shutdown endpoint to terminate/kill within bounded timeouts.
 
 The directory can contain children's personal information and staff records.
-See [Privacy and Data Retention](privacy-and-data-retention.md) before using
-operational exports. Application-created jobs expire after 30 days and logs
-after 14 days by default. Override these limits with the
-[retention variables](development.md#environment-variables). Cleanup never deletes
-source files or exports selected outside the application-data directory.
+See [Privacy and Data Retention](privacy-and-data-retention.md) for storage,
+retention limits and deletion before using operational exports.
 
 The database schema upgrades automatically at startup using explicit SQLite
 versions and transactional migrations. Back up the database while the app is

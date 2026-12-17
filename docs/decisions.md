@@ -75,9 +75,17 @@ authorize deleting existing stored data.
 For missing required information, the owner confirmed partial matching:
 unaffected bookings proceed; affected bookings remain unassigned and are flagged
 with the missing information. Manager review/correction is optional. Fixed pairs
-remain intact, including when only one member has missing information. The
-[partial-run tests](../backend/tests/test_partial_run.py) demonstrate this
-behavior. A known age or level violation still blocks the run.
+remain intact, including when only one member has missing information.
+
+A known age or level violation is not missing information. It still blocks the
+run.
+
+Status: this record described partial matching as still needing implementation
+on 15 December 2026. Synthetic [partial-run](../backend/tests/test_partial_run.py)
+and [roster validation](../backend/tests/test_roster_validation.py) tests now
+verify both behaviors in the source app. Verification with a real Jackrabbit
+export remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 
 Swimmer-type information is collected by survey and managed by the RSS program
 manager. The final app must support entering and updating swimmer types and
@@ -96,9 +104,9 @@ for this release. No additional manager approval stage was requested.
 - Version 1 supports Windows desktop packaging.
 - The project is licensed under MIT and is intended for a sanitized public
   repository.
-- The current private development repository remains the historical archive;
-  the public repository starts from a reviewed clean tree without inherited
-  operational-data history.
+- The original development repository remains the historical archive and stays
+  private permanently, because its history contains real data. The public
+  repository started from a reviewed clean tree without that history.
 
 ## Runtime architecture
 
@@ -106,12 +114,19 @@ for this release. No additional manager approval stage was requested.
   and Python backend. Browser access is reserved for source development and tests.
 - FastAPI is the sole backend.
 - Python OR-Tools CP-SAT is the sole production solver strategy for version 1.
-- The solver remains an isolated subprocess for timeout and crash containment.
+  Solver plugins are not a product requirement, so solver selection and
+  discovery were removed.
+- The solver entry is fixed at `solvers/python_cpsat/solver_wrapper.py`. It
+  remains an isolated subprocess for timeout and crash containment.
+  `SOLVERS_DIR` is only a test seam.
 - Automatic application updates are deferred until after the first release.
 
 ## Data and upgrades
 
 - Operational data is private and never ships in repositories or installers.
+  Do not commit it in any form, including encrypted files.
+- The client receives the real dataset once, over a private channel separate
+  from the installer, and imports it into the local database.
 - Installed-mode writes stay under the platform application-data directory.
 - Existing user databases survive compatible upgrades through ordered,
   transactional SQLite migrations. A newer unsupported schema is rejected
@@ -129,9 +144,13 @@ for this release. No additional manager approval stage was requested.
 
 - Installer artifacts are unsigned until code-signing capability is available.
   Release documentation must warn that unsigned builds can trigger Windows
-  SmartScreen.
+  SmartScreen. Signing is tracked in
+  [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82).
 - Public releases require clean-machine install/uninstall validation, privacy
   review, matching tag/application versions, and published SHA-256 checksums.
+  The [release workflow](versioning.md) checks the versions and publishes the
+  checksums. The privacy review stays blocked until
+  [#77](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/77) closes.
 - Automatic updates and code signing are not blockers for internal validation,
   but their status must be explicit in public release notes.
 ## Current-run swimmer completion
@@ -149,12 +168,8 @@ cannot establish the supported single-slot scope.
 
 The owner confirmed that conflicting instructors in unordered history should
 disable continuity only for the affected swimmer and produce a review flag.
-Compatibility matching continues. Same-instructor records retain their supplied
-session counts, summed across distinct selected sessions with exact duplicates
-counted once. The previous forced count of one was an unintended priority change
-and has been removed. Chronological history support remains deferred; these
-counts do not by themselves prove consecutive teaching.
-
-Each job snapshots the selected reference files for both matching and XAI.
-Alternative comparisons check both swimmers and existing instructor capacity;
-they do not apply reassignments or rerun global optimization.
+The current rules for history counts, reference snapshots and alternative
+comparisons are in the
+[product contract](product-contract.md#scoring-confidence-and-history).
+An earlier forced session count of one was an unintended priority change and
+has been removed.

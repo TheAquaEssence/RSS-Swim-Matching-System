@@ -11,6 +11,8 @@ Aqua Essence assigns instructors to fixed booked swimmer groups for one
 30-minute time slot. Staff supply the available instructor pool and choose
 whether to keep or reassign existing instructors. The app does not change swimmer groups
 or schedule shifts. See the [product contract](docs/product-contract.md).
+The booked swimmers on each class row define the group. A legacy `pair_id`
+column in the swimmer file does not change it.
 
 The current candidate's internal file workflow uses:
 
@@ -27,13 +29,15 @@ If you use Excel workbooks, the app reads the first worksheet in the file. If yo
 
 ## 2. Starting The App
 
-Run the Windows setup file once, then use **Aqua Essence** on your desktop
-or in the Start menu. The app opens in its own window and starts the matching
-service automatically. Closing the window stops the service. No command prompt,
-browser or separate software installation is needed.
+Run the Windows setup file (**Aqua-Essence-Setup-0.2.0-x64.exe**) once, then
+use **Aqua Essence** on your desktop or in the Start menu. The app opens in its
+own window and starts the matching service automatically. Closing the window
+stops the service. No command prompt, browser, Python or other separate
+software is needed. Press Alt for the menu bar.
 
-If you have two shortcuts, use **Aqua Essence** with the blue wave icon.
-See [Windows desktop](docs/RUN_APP.md#windows-desktop) for details.
+If you have two shortcuts, use **Aqua Essence** with the blue wave icon. An
+older **AquaEssence** shortcut pointing into `backend/build/Release` launches
+the legacy program.
 
 ## 3. Core Files You Need
 
@@ -149,6 +153,13 @@ outside the app. This check leaves the files and previous results unchanged.
 - **Sources checked** means the source checks passed. The number of usable
   instructor profiles does not guarantee a qualified instructor for every group.
 
+Missing information and a known invalid pair are handled differently: the first
+leaves one group unassigned, the second blocks the whole run. Synthetic tests
+cover [partial runs](backend/tests/test_partial_run.py) and
+[pair rejection](backend/tests/test_roster_validation.py). Verification with a
+real Jackrabbit export remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
+
 Keep **Synthetic demo** files together and use CSV instructor profiles for the
 demo. Select your own roster, swimmers and available pool for a live run. If a
 selected file disappears, select it again. For optional history you can also
@@ -257,14 +268,20 @@ Exporter 1.1.0 bundle contract.
 
 ## 6. Recommended Jackrabbit Export Checklist
 
-For the normal desktop workflow, capture students and classes in the browser
-extension, capture the available staff and active enrollment links, then choose **Download
-Aqua Essence bundle**. In Aqua Essence, choose **Import export** and select
-`aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
-the run sources, adds missing instructors without replacing edited profiles,
-and imports archived teaching history separately. The bundle always contains all
-four version-1 CSV names. A header-only staff or pairing file is accepted, but
-does not establish the available instructors or registered swimmer groups.
+For the normal desktop workflow:
+
+1. Capture fresh students and classes with Jackrabbit Exporter 1.1.0 in the
+   browser extension. Capture the available staff, active enrollment links and
+   pairing history when available.
+2. Choose **Download Aqua Essence bundle**.
+3. In Aqua Essence, choose **Import export** and select
+   `aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
+   the run sources, adds missing instructors without replacing edited profiles,
+   and imports archived teaching history separately.
+
+The bundle always contains all four version-1 CSV names. A header-only staff or
+pairing file is accepted, but does not establish the available instructors or
+registered swimmer groups.
 
 Before running a real session, verify:
 
@@ -272,11 +289,15 @@ Before running a real session, verify:
   pairing counts.
 - Every warning about missing skill levels and special-needs values has been
   reviewed.
-- Every new instructor has an explicitly completed profile and teaching
-  qualifications.
+- Missing swimmer fields are completed, and every new instructor has an
+  explicitly completed profile and teaching qualifications.
 - Every multi-instructor class shows each expected Class ID/instructor ID row.
 - The source summary shows the imported classes, swimmers, and database
   instructors as ready.
+- Swimmer types, colors, styles, qualifications and rankings are current.
+
+After generating, review flags, unassigned swimmers and low-confidence matches,
+then download the filled classes CSV and matching report.
 
 ## 7. Editing Swimmer Types, Colors, Styles, And Rankings
 
@@ -352,13 +373,30 @@ This is especially useful when:
 
 - the selected instructors file is a partner staff export that already contains profile columns
 - you need to correct style or color IDs before generating
-- you want to reduce how many rows fall back to the default instructor profile
+
+**Before you open this editor**, fill in the baby, adult and adapted
+qualifications for every instructor in the file. The editor does not show them.
+
+- Opening it writes the [default instructor profile](#77-edit-the-default-instructor-profile)
+  values into blank fields, including qualifications. Those rows show
+  **Using defaults**.
+- **Save** marks every listed instructor as complete, including rows you did not
+  change. An instructor can then be matched on a qualification nobody confirmed.
+
+If you already saved with blanks, correct the `can_teach_babies`,
+`can_teach_adults` and `can_teach_adapted` columns in the file before matching.
 
 ### 7.7 Edit The Default Instructor Profile
 
 In **Data & settings**, click **Edit** beside **Default instructor profile**.
 
-This controls the fallback values used when an instructor row is missing:
+These values fill blank fields in a selected instructor file. They do not
+complete a profile. Matching leaves out an instructor whose profile still relies
+on them until someone completes it. The exception is **Save** in
+[Edit styles and colors](#76-edit-instructor-styles-and-colors-directly-on-the-selected-instructor-file),
+which marks filled rows as complete.
+
+The default profile covers:
 
 - primary color
 - secondary color
@@ -370,7 +408,7 @@ This controls the fallback values used when an instructor row is missing:
 - adult qualification
 - adapted qualification
 
-Any match that depends on this fallback is flagged for review.
+To complete an instructor, see [An instructor was left out of matching](#an-instructor-was-left-out-of-matching).
 
 ## 8. Review Flags
 
@@ -402,7 +440,7 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | `continuity_blocked_by_baby_capability` | Baby capability blocked continuity | `review` | A baby swimmer had continuity, but that instructor is not baby-capable | Verify the instructor qualification record |
 | `continuity_pairing_conflict` | Pairing continuity conflict | `review` | A pair lost continuity because the prior instructor was assigned to a private continuity swimmer | Review the pairing decision |
 | `non_response_swimmer_type` | Default swimmer type used | `review` | The swimmer used the `Non-Response / Unknown` type because survey data was not provided | Update the swimmer type |
-| `default_instructor_profile` | Default instructor profile used | `review` | The instructor was missing profile data, so fallback values were used | Update the instructor profile |
+| `default_instructor_profile` | Default instructor profile used | `review` | An older result used default values for missing profile data. Current runs leave that instructor out instead | Complete the instructor profile |
 | `pre_assigned_instructor` | Pre-assigned instructor | `info` | Older compatibility input preserved an existing assignment; outside the blank-instructor release workflow | Verify that the correct input workflow was used |
 | `registered_class_not_found` | Registered class not found | `review` | The swimmer's registered class name was not found in the selected classes file | Verify class registration |
 | `registered_class_full` | Registered class full | `review` | The swimmer's class exists, but the fixed-roster import could not place them into that class row | Verify class registration |
@@ -418,7 +456,8 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 - Review all `review` and `urgent` flags before finalizing the schedule.
 - Finalizing here means staff approval of the proposal; an in-app Finalize
   action and saved reassignment workflow are not implemented release features.
-- Treat `Non-Response / Unknown` swimmers and defaulted instructor profiles as items that still need staff cleanup.
+- Treat `Non-Response / Unknown` swimmers as items that still need staff cleanup.
+- Complete instructor profiles before generating. Instructors with incomplete profiles are left out of matching.
 
 ## 10. Output Files
 
@@ -458,13 +497,20 @@ Check:
 - staff did not assume `Notes` alone would drive this field
 - the selected instructors file has accurate `can_teach_adapted` values
 
-### Many instructors are flagged with `Default instructor profile used`
+### An instructor was left out of matching
 
-Check:
+The run warnings list each excluded instructor and the missing fields. Every
+instructor needs both names, both colors, both styles, and a yes or no for baby,
+adult and adapted teaching.
 
-- whether the selected instructor file contains profile columns already
-- whether the default instructor profile needs to be updated
-- whether staff should use **Edit styles and colors** to complete missing instructor data before generating
+- With saved profiles: open **Manage Instructors**, click **Edit** beside the
+  instructor, complete the fields and save.
+- With a full-profile CSV: complete the columns in the file. Use `1` for yes and
+  `0` for no. If the file has a `used_default_profile` column, check every value
+  in that row, then set it to `0`.
+
+Run matching again afterwards. Changing the default instructor profile does not
+complete anyone.
 
 ### The results look technically valid but not operationally ready
 
@@ -475,17 +521,3 @@ Check:
 - RSS skill levels
 - instructor profile completeness
 - review and urgent flags
-
-## 12. Suggested Best Practice
-
-For the cleanest workflow:
-
-1. Capture fresh students and classes with Jackrabbit Exporter 1.1.0; capture
-   staff and pairing history when available.
-2. Download `aqua_essence_jackrabbit_export.json` and import it into Aqua Essence.
-3. Review the import counts, warnings, and selected sources.
-4. Complete missing swimmer fields and every new instructor profile.
-5. Confirm swimmer types, colors, styles, qualifications, and rankings are current.
-6. Generate the matching.
-7. Review flags, unassigned swimmers, and low-confidence matches.
-8. Download the filled classes CSV and matching report for operational use.

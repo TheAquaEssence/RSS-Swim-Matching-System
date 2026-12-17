@@ -17,6 +17,7 @@ commits, rejects any `Co-Authored-By` set other than the approved pair in
 - Keep pull requests small: one issue or concern each. Split cleanup batches by
   area so each can be reviewed and reverted on its own.
 - Add tests for behavior changes and update the relevant current document.
+- Preserve useful tests before removing an old implementation.
 - Use synthetic fixtures and invented identifiers only.
 - Do not weaken matching hard constraints, local-host security, process
   isolation, or persistence guarantees without an explicit reviewed decision.
