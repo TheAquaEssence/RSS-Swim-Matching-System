@@ -219,6 +219,32 @@ class TestContinuityNotesSuppress:
         assert swimmer in unmatched
 
 
+    def test_exclusion_ignores_case(self):
+        swimmer = _make_swimmer(1)
+        swimmer.notes = "never i10 TEST"
+        instructor = _make_instructor(10)
+        matches, unmatched, available, _, _ = continuity_pass(
+            [swimmer], [instructor], [_make_history(1, 10, num_sessions=5)]
+        )
+        assert matches == []
+        assert unmatched == [swimmer]
+        assert available == [instructor]
+
+    @pytest.mark.parametrize("member, note", [
+        (0, "avoid I100 Test"), (1, "never i100 test"), (1, "no I100 TEST"),
+    ])
+    def test_either_pair_member_excludes_shared_instructor(self, member, note):
+        swimmers = [_make_swimmer(1, pair_id=10), _make_swimmer(2, pair_id=10)]
+        swimmers[member].notes = note
+        instructors = [_make_instructor(100)]
+        history = [_make_history(s.swimmer_id, 100, num_sessions=3) for s in swimmers]
+        matches, unmatched, available, disputes, _ = continuity_pass(
+            swimmers, instructors, history
+        )
+        assert matches == [] and disputes == set()
+        assert unmatched == swimmers
+        assert available == instructors
+
 def _make_nonadapted_instructor(iid):
     """Instructor who is NOT adapted-capable (for HC-2 override tests)."""
     return Instructor(

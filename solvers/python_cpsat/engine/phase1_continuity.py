@@ -14,7 +14,7 @@ Algorithm:
 from typing import Dict, List, Tuple, Optional, Set
 from .data_loader import Swimmer, Instructor, HistoricalPairing
 from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
-from .notes_parser import parse_notes
+from .notes_parser import notes_exclude_instructor
 from .config import AGE_THRESHOLDS
 
 
@@ -141,6 +141,11 @@ def continuity_pass(
 
             if prev_instr1 == prev_instr2:
                 instr = instructor_lookup.get(prev_instr1)
+                # Either member's avoid/never request rules out the shared instructor.
+                if instr and any(_notes_block_instructor(s, instr) for s in (swimmer1, swimmer2)):
+                    unmatched_swimmers.append(swimmer1)
+                    unmatched_swimmers.append(swimmer2)
+                    continue
                 # HC guard: all instructor qualifications remain hard stops.
                 pair_flags: List[str] = []
                 if instr:
@@ -239,10 +244,7 @@ def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
     """Return True if swimmer's notes explicitly avoid/never this instructor."""
     if not swimmer.notes:
         return False
-    parsed = parse_notes(swimmer.notes)
-    instructor_full_name = f"{instructor.first_name} {instructor.last_name}"
-    blocked_names = parsed['avoid'] + parsed['never']
-    return instructor_full_name in blocked_names
+    return notes_exclude_instructor(swimmer.notes, instructor.name)
 
 
 def _separate_swimmers(

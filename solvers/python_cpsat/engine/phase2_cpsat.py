@@ -21,7 +21,7 @@ from core.scoring import CompatibilityScorer
 from .config import CPSAT, AGE_THRESHOLDS, NOTES_BOOSTS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
 from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
-from .notes_parser import parse_notes
+from .notes_parser import notes_exclude_instructor, parse_notes
 from .phase1_continuity import _separate_swimmers
 
 
@@ -235,17 +235,11 @@ def _quality_floor_diagnostic(
     }
 
 
-def _blocked_instructor_names(notes: str | None) -> set[str]:
-    parsed = parse_notes(notes or '')
-    return set(parsed.get('avoid', []) + parsed.get('never', []))
-
-
 def _individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
     """Return True when an instructor is legal for an individual swimmer."""
     if not instructor_is_qualified(swimmer, instructor):
         return False
-    instr_name = f"{instructor.first_name} {instructor.last_name}"
-    return instr_name not in _blocked_instructor_names(swimmer.notes)
+    return not notes_exclude_instructor(swimmer.notes or '', instructor.name)
 
 
 def _pair_candidate_is_feasible(
@@ -576,24 +570,17 @@ def _build_model(
 
     # P3/HC: Notes exclusions (avoid/never) prevent assignment
     for swimmer in individuals:
-        parsed = parse_notes(swimmer.notes or '')
-        blocked_names = parsed.get('avoid', []) + parsed.get('never', [])
-        if blocked_names:
+        if swimmer.notes:
             for instructor in instructors:
-                instr_name = f"{instructor.first_name} {instructor.last_name}"
-                if instr_name in blocked_names:
+                if notes_exclude_instructor(swimmer.notes, instructor.name):
                     model.Add(x[(swimmer.swimmer_id, instructor.instructor_id)] == 0)
 
     for swimmer1, swimmer2 in pairs:
-        parsed1 = parse_notes(swimmer1.notes or '')
-        parsed2 = parse_notes(swimmer2.notes or '')
-        blocked_names = (parsed1.get('avoid', []) + parsed1.get('never', []) +
-                         parsed2.get('avoid', []) + parsed2.get('never', []))
-        if blocked_names:
+        member_notes = [notes for notes in (swimmer1.notes, swimmer2.notes) if notes]
+        if member_notes:
             pair_key = _get_pair_key(swimmer1, swimmer2)
             for instructor in instructors:
-                instr_name = f"{instructor.first_name} {instructor.last_name}"
-                if instr_name in blocked_names:
+                if any(notes_exclude_instructor(notes, instructor.name) for notes in member_notes):
                     model.Add(y[(pair_key, instructor.instructor_id)] == 0)
 
     # Quality floor: do not force legal but poor compatibility assignments.
