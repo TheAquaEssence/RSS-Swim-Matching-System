@@ -6,7 +6,7 @@ Uses the shared CompatibilityScorer for rank-aware breakdowns.
 """
 
 import os
-from typing import Dict, List, Optional
+from typing import Dict, List
 import pandas as pd
 
 from core.scoring import CompatibilityScorer, CompatibilityResult
@@ -453,7 +453,7 @@ def _get_positive_signals(
 
     if result.style_score.is_dia:
         signals.append(
-            f"Do-It-All instructor with universal adaptability"
+            "Do-It-All instructor with universal adaptability"
         )
     elif result.style_score.primary_rank is not None and result.style_score.primary_rank <= 2:
         signals.append(

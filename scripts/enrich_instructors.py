@@ -376,7 +376,6 @@ def _match_profile(
         at_best = [(k, m, d) for k, m, d in close_last if d == best_dist]
         if len(at_best) == 1:
             key, fm, _ = at_best[0]
-            suffix = "+edit_dist" if fm != "exact_first" else ""
             method = ("edit_dist" if fm == "exact_first" else fm + "+edit_dist")
             return profiles[key], key, method
 

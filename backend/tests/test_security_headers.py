@@ -3,7 +3,6 @@
 Tests verify that every HTTP response from the FastAPI app includes the
 four required security headers with the correct values.
 """
-from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient

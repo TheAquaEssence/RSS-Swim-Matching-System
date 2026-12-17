@@ -38,7 +38,7 @@ def request_needs_review(notes: str) -> bool:
     """Flag incomplete or conflicting clauses without changing solver exclusions."""
     if not notes:
         return False
-    directions = {}
+    directions: dict[str, bool] = {}
     for clause in notes.split(";"):
         clause = clause.strip()
         if not clause:

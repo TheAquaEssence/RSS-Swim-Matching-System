@@ -1,5 +1,4 @@
 """Tests for POST /api/generate_historical_pairings endpoint."""
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest

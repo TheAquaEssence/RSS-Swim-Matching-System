@@ -83,7 +83,6 @@ from solvers.python_cpsat.engine.phase3_explainability import (
     generate_explanations,
     generate_summary_report,
     generate_output_csv,
-    generate_unassigned_report,
 )
 from solvers.python_cpsat.engine.fixed_class_workflow import (
     preassigned_pass_fixed_rosters,

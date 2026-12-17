@@ -17,7 +17,6 @@ Usage:
 """
 
 import argparse
-import random
 import sys
 import os
 
@@ -48,25 +47,25 @@ def main(seed: int = 42):
     # 1. Reference data (no dependencies, deterministic)
     print("Step 1: Generating reference data...")
     print("-" * 60)
-    result = generate_reference_data.main()
+    generate_reference_data.main()
     print()
 
     # 2. Instructors (7-9, all assumed available)
     print("Step 2: Generating instructors...")
     print("-" * 60)
-    count = generate_instructors.main(seed=seed)
+    generate_instructors.main(seed=seed)
     print()
 
     # 3. Classes and swimmers (use different seed for unique names)
     print("Step 3: Generating classes and swimmers...")
     print("-" * 60)
-    count = generate_classes.main(seed=seed + 1000)
+    generate_classes.main(seed=seed + 1000)
     print()
 
     # 4. Historical pairings
     print("Step 4: Generating historical pairings...")
     print("-" * 60)
-    count = generate_historical_pairings.main(seed=seed)
+    generate_historical_pairings.main(seed=seed)
     print()
 
     # 5. Denormalized solution data

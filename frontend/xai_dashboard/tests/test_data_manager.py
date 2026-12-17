@@ -1,7 +1,5 @@
 import pytest
 import json
-import tempfile
-import os
 from frontend.xai_dashboard.data_manager import DataManager
 
 @pytest.fixture

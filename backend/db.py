@@ -333,7 +333,7 @@ def history_snapshot(session_ids: list[int]):
             FROM sessions s LEFT JOIN pairings p ON s.id=p.session_id
             WHERE s.id IN ({marks}) ORDER BY s.id, p.id
         """, session_ids).fetchall()
-    provenance = {}
+    provenance: dict[int, set[str]] = {}
     for row in rows:
         sources = provenance.setdefault(row["id"], set())
         if row["source"]:

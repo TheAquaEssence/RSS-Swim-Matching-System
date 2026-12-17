@@ -20,7 +20,7 @@ def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
     headers = list(reader.fieldnames or [])
     classes: dict[str, dict] = {}
     warnings = []
-    assignments = {}
+    assignments: dict[str, set[tuple[str, str]]] = {}
     for row in reader:
         class_id = row['class_id']
         iid = row.get('instructor_id', '').strip()

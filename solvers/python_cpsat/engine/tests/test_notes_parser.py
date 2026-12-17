@@ -1,5 +1,4 @@
 """Tests for notes_parser module."""
-import pytest
 from solvers.python_cpsat.engine.notes_parser import parse_notes
 
 

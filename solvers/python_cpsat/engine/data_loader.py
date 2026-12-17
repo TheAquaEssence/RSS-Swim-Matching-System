@@ -111,8 +111,8 @@ def _required_int(
     field_name: str,
     row_number: int,
     *,
-    minimum: int | None = None,
-    maximum: int | None = None,
+    minimum: float | None = None,
+    maximum: float | None = None,
 ) -> int:
     """Parse a required finite integer with a descriptive row-level error."""
     if not _has_value(value):
@@ -866,7 +866,7 @@ class DataLoader:
                 )
 
         if errors:
-            raise InputValidationError(f"Data validation failed:\n" + "\n".join(errors))
+            raise InputValidationError("Data validation failed:\n" + "\n".join(errors))
 
     # -------------------------------------------------------------------------
     # Accessor Methods

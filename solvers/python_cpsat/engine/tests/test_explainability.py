@@ -214,7 +214,6 @@ class TestOutputCSVDisputeColumn:
 
     def test_dispute_column_present_in_csv(self, tmp_path):
         """Output CSV must include continuity_dispute column."""
-        import pandas as pd
         from solvers.python_cpsat.engine.phase3_explainability import generate_output_csv
         from solvers.python_cpsat.engine.data_loader import Class
 
