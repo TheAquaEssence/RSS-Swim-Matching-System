@@ -49,7 +49,7 @@ def test_electron_is_the_pinned_shipped_desktop_runtime() -> None:
     electron_entries = [entry for entry in notices.build_inventory() if entry.name == "electron"]
 
     assert len(electron_entries) == 1
-    assert electron_entries[0].version == "43.1.1"
+    assert electron_entries[0].version == "43.8.1"
     assert "LICENSES.chromium.html" in electron_entries[0].notice
 
 
