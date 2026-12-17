@@ -36,14 +36,22 @@ class RankingFiles:
         }
 
 
-@pytest.fixture(scope="module", autouse=True)
-def default_settings_unchanged():
+def _file_bytes(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
+@pytest.fixture(autouse=True)
+def default_settings_unchanged(isolated_settings):
+    # Depends on isolated_settings so this check runs before it restores settings.
     state = server.application_services.state
+    settings_path = server.application_services.paths.settings_path
     with state.settings_lock:
         before = deepcopy(state.settings)
+    before_bytes = _file_bytes(settings_path)
     yield
     with state.settings_lock:
         assert state.settings == before
+    assert _file_bytes(settings_path) == before_bytes
 
 
 @pytest.fixture(params=[("color", "personality_colors"), ("style", "instructor_styles")], ids=["color", "style"])
