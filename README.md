@@ -87,16 +87,11 @@ contracts.
 
 ## Run the Electron desktop app from source
 
-Python 3.14 and Node.js 24 are the supported development and packaging
-versions. Install both dependency sets, then start Electron from the repository
-root:
+Follow the [Windows contributor setup](docs/development.md#windows-contributor-setup)
+for Python 3.14, Node.js 24 and the locked desktop dependencies. From the
+repository root with the virtual environment active, start Electron.
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-npm --prefix desktop ci
 npm --prefix desktop start
 ```
 
@@ -112,17 +107,8 @@ Detailed options are in [How to Run the App](docs/RUN_APP.md).
 
 ## Verify
 
-```powershell
-python -m ruff check .
-python -m pytest -q solvers/python_cpsat/engine/tests/ core/scoring/tests/ core/tests/ backend/tests/ frontend/xai_dashboard/tests/ solvers/tests/ data_generation/tests/
-
-Set-Location desktop
-npm test
-npm run check
-```
-
-Contributor setup and package-specific checks are documented in the
-[Development Guide](docs/development.md).
+Follow the [development guide](docs/development.md#verification) for full
+Python discovery, Ruff, desktop checks and links to Windows package verification.
 
 ## Repository map
 

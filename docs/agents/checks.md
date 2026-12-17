@@ -1,17 +1,11 @@
 # Development checks
 
-Run commands from the repository root in PowerShell. Use Python 3.14 and
-Node.js 24 for development and Windows packaging.
+Run commands from the repository root in PowerShell.
 
 ## Setup and launch
 
-Activate the project virtual environment. For a fresh checkout, follow the
-[developer guide](../development.md) to create it. Install dependencies as needed.
-
-```powershell
-python -m pip install -r requirements-dev.txt
-npm --prefix desktop ci
-```
+Follow the [Windows contributor setup](../development.md#windows-contributor-setup)
+to install dependencies and verify versions. Keep the virtual environment active.
 
 For browser development, launch the backend with a fresh data directory.
 Use [synthetic inputs](../../examples/demo/) for manual checks.
@@ -30,21 +24,10 @@ For the Electron shell, run `npm --prefix desktop start`. See
    regression coverage for behavior changes. Run the focused test while
    iterating, for example `python -m pytest -q backend/tests/test_run_lifecycle.py`
    for Keep/Reassign or restart recovery.
-2. After an implementation batch, run the complete Python suite and Ruff.
-
-   ```powershell
-   python -m pytest -q
-   python -m ruff check .
-   ```
-
-3. For desktop changes, also run the shell tests and syntax checks.
-
-   ```powershell
-   npm --prefix desktop test
-   npm --prefix desktop run check
-   ```
-
-4. For renderer changes, exercise the affected workflow with synthetic data.
+2. Follow the [source verification commands](../development.md#verification)
+   for full Python discovery and Ruff and, for desktop changes, the shell
+   tests and syntax checks. Record versions and skips.
+3. For renderer changes, exercise the affected workflow with synthetic data.
    The desktop test script selects `*.test.cjs` and skips standalone
    `*.smoke.cjs` scripts. For packaging changes, follow the
    [Windows build and renderer smoke instructions](../../packaging/electron/README.md)
@@ -57,13 +40,11 @@ commands against their entry points and keep the root guide under 4,000 bytes.
 ## Verify a fixed-roster handoff
 
 Use a fresh clone of the chosen commit. Record `git rev-parse HEAD` and check
-that `git status --porcelain` is empty before setup. Install the dependencies
-above and use a new application-data directory for the checks.
+that `git status --porcelain` is empty before setup. Follow the setup guide
+above, record the tool versions, and use a new application-data directory.
 
 ```powershell
 $env:AQUA_APP_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
-python --version
-node --version
 python -m pytest -q backend/tests/test_application_factory.py
 foreach ($suite in "jackrabbit_roster","partial_run","run_lifecycle","swimmer_editor","matching_trust") {
     python -m pytest --collect-only -q "backend/tests/test_$suite.py"

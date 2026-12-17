@@ -12,17 +12,14 @@ This project runs as a local desktop-style app:
   desktop-packaging interpreter; `.python-version` is the canonical version
   pin used by CI and compatible version managers.
 
-Install Python dependencies once:
+For a browser-only run, install the runtime dependencies from the repository root.
 
 ```powershell
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-To also run tests and lint (contributors), install the development set instead:
-
-```powershell
-pip install -r requirements-dev.txt
-```
+To work on the source, follow the
+[Windows contributor setup](development.md#windows-contributor-setup).
 
 ## Run The App
 
