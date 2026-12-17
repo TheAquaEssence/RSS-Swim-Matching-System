@@ -99,6 +99,8 @@ def test_run_history_modes_and_recovery(tmp_path, monkeypatch):
     text, result = generate("database", [selected])
     assert text == PAIRS and result["matches"][0]["match_type"] == "continuity"
     assert generate("database", [])[0] == HEADER
+    # A readable old CSV must not leak into a no-history run either.
+    path.write_text(PAIRS)
     with monkeypatch.context() as patch:
         snapshot = Mock(wraps=services.repository.history_snapshot)
         load_csv = Mock(wraps=services.repository.load_historical_pairings_csv)
