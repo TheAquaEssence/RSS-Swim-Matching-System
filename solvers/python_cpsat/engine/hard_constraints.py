@@ -11,8 +11,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .config import AGE_THRESHOLDS, PAIRING_CONSTRAINTS
+from .config import PAIRING_CONSTRAINTS
 from .data_loader import Class, EntityId, Instructor, Swimmer
+from .qualifications import Qualification, qualification_gaps
 
 
 @dataclass(frozen=True)
@@ -38,24 +39,33 @@ class HardConstraintViolationError(ValueError):
         )
 
 
+def instructor_qualification_gaps(
+    swimmer: Swimmer,
+    instructor: Instructor,
+) -> tuple[Qualification, ...]:
+    return qualification_gaps(
+        age=swimmer.age,
+        has_special_needs=swimmer.has_special_needs,
+        can_teach_babies=instructor.can_teach_babies,
+        can_teach_adults=instructor.can_teach_adults,
+        can_teach_adapted=instructor.can_teach_adapted,
+    )
+
+
 def instructor_qualification_violations(
     swimmer: Swimmer,
     instructor: Instructor,
 ) -> tuple[str, ...]:
     """Return HC codes that make an instructor unsafe for a swimmer."""
-    violations: list[str] = []
-    if swimmer.has_special_needs and not instructor.can_teach_adapted:
-        violations.append("HC-2")
-    if swimmer.age < AGE_THRESHOLDS["baby_max"] and not instructor.can_teach_babies:
-        violations.append("HC-3")
-    if swimmer.age >= AGE_THRESHOLDS["adult_min"] and not instructor.can_teach_adults:
-        violations.append("HC-3")
-    return tuple(violations)
+    return tuple(
+        "HC-2" if gap == "adapted" else "HC-3"
+        for gap in instructor_qualification_gaps(swimmer, instructor)
+    )
 
 
 def instructor_is_qualified(swimmer: Swimmer, instructor: Instructor) -> bool:
     """Return whether HC-2 and HC-3 allow this instructor assignment."""
-    return not instructor_qualification_violations(swimmer, instructor)
+    return not instructor_qualification_gaps(swimmer, instructor)
 
 
 def pair_constraint_violations(

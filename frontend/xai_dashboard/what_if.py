@@ -12,6 +12,10 @@ from core.scoring.ranking_loader import RankingLoader
 from core.scoring.config import SCORING_WEIGHTS
 from frontend.xai_dashboard.data_manager import match_swimmer_ids
 from solvers.python_cpsat.engine.notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
+from solvers.python_cpsat.engine.qualifications import qualification_gaps
+
+
+_QUALIFICATION_BLOCKERS = {"adapted": "adapted", "baby": "babies", "adult": "adults"}
 
 
 class WhatIfEngine:
@@ -239,15 +243,17 @@ class WhatIfEngine:
             blocked.append('missing instructor qualifications')
         if notes_exclude_instructor(swimmer.get('notes') or '', instructor.get('name') or ''):
             blocked.append('excluded by swimmer notes')
-        # HC-2: Adapted
-        if swimmer.get("has_special_needs") and not instructor.get("can_teach_adapted"):
-            blocked.append("adapted")
-        # HC-3: Age routing
         age = swimmer.get("age")
         if not isinstance(age, (int, float)) or not math.isfinite(age):
-            return list(dict.fromkeys([*blocked, 'missing swimmer age']))
-        if age < 2.5 and not instructor.get("can_teach_babies"):
-            blocked.append("babies")
-        if age >= 18 and not instructor.get("can_teach_adults"):
-            blocked.append("adults")
+            age = None
+        gaps = qualification_gaps(
+            age=age,
+            has_special_needs=swimmer.get("has_special_needs"),
+            can_teach_babies=instructor.get("can_teach_babies"),
+            can_teach_adults=instructor.get("can_teach_adults"),
+            can_teach_adapted=instructor.get("can_teach_adapted"),
+        )
+        blocked.extend(_QUALIFICATION_BLOCKERS[gap] for gap in gaps)
+        if age is None:
+            blocked.append('missing swimmer age')
         return blocked

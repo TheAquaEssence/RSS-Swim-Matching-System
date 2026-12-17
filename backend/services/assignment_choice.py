@@ -3,11 +3,12 @@
 import json
 
 from core.roster_scope import InputValidationError
-from solvers.python_cpsat.engine.config import AGE_THRESHOLDS, DATA_VALIDATION
+from solvers.python_cpsat.engine.config import DATA_VALIDATION
 from solvers.python_cpsat.engine.data_loader import (
     DataLoader, _coerce_bool, _require_columns, _required_float, _required_id,
 )
 from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids, missing_instructor_fields
+from solvers.python_cpsat.engine.qualifications import qualification_gaps
 
 
 def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
@@ -38,6 +39,9 @@ def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
         occupied.add(iid)
         if missing_instructor_fields(instructor, trait_ids):
             raise InputValidationError(f'Cannot keep instructor {iid}: complete their profile first, or choose Reassign')
+        can_teach_babies = _coerce_bool(instructor['can_teach_babies'], 'can_teach_babies', instructor_row)
+        can_teach_adults = _coerce_bool(instructor['can_teach_adults'], 'can_teach_adults', instructor_row)
+        can_teach_adapted = _coerce_bool(instructor['can_teach_adapted'], 'can_teach_adapted', instructor_row)
         ids = [row.get(k, '').strip() for k in ('swimmer_1_id', 'swimmer_2_id') if row.get(k, '').strip()]
         if not ids:
             raise InputValidationError('Keeping an assignment requires explicit swimmer group membership')
@@ -47,14 +51,13 @@ def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
                 raise InputValidationError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
             age = _required_float(swimmer['age'], 'age', swimmer_row,
                                   minimum=DATA_VALIDATION['min_age'], maximum=DATA_VALIDATION['max_age'])
-            requirements = []
-            if age < AGE_THRESHOLDS['baby_max']:
-                requirements.append('can_teach_babies')
-            if age >= AGE_THRESHOLDS['adult_min']:
-                requirements.append('can_teach_adults')
-            if _coerce_bool(swimmer['has_special_needs'], 'has_special_needs', swimmer_row):
-                requirements.append('can_teach_adapted')
-            if any(not _coerce_bool(instructor[key], key, instructor_row) for key in requirements):
+            if qualification_gaps(
+                age=age,
+                has_special_needs=_coerce_bool(swimmer['has_special_needs'], 'has_special_needs', swimmer_row),
+                can_teach_babies=can_teach_babies,
+                can_teach_adults=can_teach_adults,
+                can_teach_adapted=can_teach_adapted,
+            ):
                 raise InputValidationError(f'Cannot keep instructor {iid} for swimmer {sid}: required teaching qualification is missing')
 
 
