@@ -1,7 +1,7 @@
 name: Windows package
 
 # Builds the frozen PyInstaller backend + Electron shell on Windows, smoke-tests
-# the frozen backend executable without relying on the runner's Python, and
+# the frozen backend executable and packaged renderer, and
 # uploads the unsigned NSIS installer for a short-lived download. Run manually
 # for packaging validation or automatically for version tags. Signing is
 # intentionally absent — see packaging/electron/README.md.
@@ -95,6 +95,11 @@ jobs:
           backend/tests/test_release_metadata.py
           backend/tests/test_process_harness.py
           backend/tests/test_packaged_smoke.py
+
+      - name: Smoke test packaged Electron renderer
+        shell: pwsh
+        timeout-minutes: 7
+        run: ./packaging/smoke/run_electron_renderer_smoke.ps1
 
       - name: Upload NSIS installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
