@@ -295,6 +295,21 @@ function setGenerateEnabled(settings) {
   renderDataSourcesSummary();
 }
 
+function renderBookingCells(item) {
+  const classId = String(item.class_id ?? "") || "Unknown";
+  const slot = item.day_of_week && item.start_time && item.end_time
+    ? `${esc(item.day_of_week)} <span class="results-slot-time">${esc(item.start_time)}–${esc(item.end_time)}</span>`
+    : "Unknown";
+  return `<td class="results-class-id">${esc(classId)}</td><td class="results-slot">${slot}</td>`;
+}
+
+function renderResultSwimmer(id, name) {
+  const swimmerId = String(id ?? "");
+  const label = name || swimmerId || "Unknown";
+  const identity = swimmerId && swimmerId !== label ? ` <span class="results-swimmer-id">(${esc(swimmerId)})</span>` : "";
+  return `<button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${esc(swimmerId)}">${esc(label)}${identity}</button>`;
+}
+
 function renderResults(result) {
   const section = document.getElementById("results-section");
   const summary = document.getElementById("results-summary");
@@ -324,11 +339,11 @@ function renderResults(result) {
   const avg = formatConfidence(s.avg_confidence);
 
   summary.innerHTML =
-    `<div class="results-stat"><span class="stat-label">Assigned Swimmers</span><span class="stat-value">${s.assigned_swimmers ?? "?"}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Unassigned Swimmers</span><span class="stat-value">${s.unassigned_swimmers ?? "?"}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Classes</span><span class="stat-value">${s.classes ?? "?"}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Empty Classes</span><span class="stat-value">${s.empty_classes ?? "?"}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Avg Confidence</span><span class="stat-value">${avg}</span></div>`;
+    `<div class="results-stat"><span class="stat-label">Assigned Swimmers</span><span class="stat-value">${esc(s.assigned_swimmers ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Unassigned Swimmers</span><span class="stat-value">${esc(s.unassigned_swimmers ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Classes</span><span class="stat-value">${esc(s.classes ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Empty Classes</span><span class="stat-value">${esc(s.empty_classes ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Avg Confidence</span><span class="stat-value">${esc(avg)}</span></div>`;
 
   tbody.innerHTML = "";
   const matches = result.matches ?? [];
@@ -343,17 +358,18 @@ function renderResults(result) {
     let swimmers;
     if (m.type === "pair") {
       swimmers =
-        `<span class="paired-swimmer-line"><button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${m.swimmer_1_id}">${esc(m.swimmer_1_name ?? m.swimmer_1_id)}</button></span>` +
-        `<span class="paired-swimmer-line"><button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${m.swimmer_2_id}">${esc(m.swimmer_2_name ?? m.swimmer_2_id)}</button></span>`;
+        `<span class="paired-swimmer-line">${renderResultSwimmer(m.swimmer_1_id, m.swimmer_1_name)}</span>` +
+        `<span class="paired-swimmer-line">${renderResultSwimmer(m.swimmer_2_id, m.swimmer_2_name)}</span>`;
     } else {
-      swimmers = `<button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${m.swimmer_id}">${esc(m.swimmer_name ?? m.swimmer_id ?? "?")}</button>`;
+      swimmers = renderResultSwimmer(m.swimmer_id, m.swimmer_name);
     }
     const conf = typeof m.confidence === "number" ? `${m.confidence.toFixed(0)}%` : "N/A";
 
     row.innerHTML =
-      `<td class="name-cell instructor-cell"><button type="button" class="profile-link instructor-link" data-type="instructor" data-id="${m.instructor_id}">${esc(m.instructor_name ?? m.instructor_id ?? "?")}</button></td>` +
+      renderBookingCells(m) +
+      `<td class="name-cell instructor-cell"><button type="button" class="profile-link instructor-link" data-type="instructor" data-id="${esc(m.instructor_id ?? "")}">${esc(m.instructor_name ?? m.instructor_id ?? "?")}</button></td>` +
       `<td class="name-cell swimmer-cell">${swimmers}</td>` +
-      `<td><span class="confidence-badge confidence-${getConfidenceLevel(m.confidence)}">${conf}</span></td>` +
+      `<td class="results-number"><span class="confidence-badge confidence-${getConfidenceLevel(m.confidence)}">${esc(conf)}</span></td>` +
       `<td class="review-text-cell">${window.AquaProfileDrawer.renderReviewText(m)}</td>` +
       `<td class="reason-cell">${esc(m.reason ?? "")}</td>`;
 
@@ -400,9 +416,10 @@ function renderResults(result) {
           row.classList.add(`review-row-${severity}`);
         }
         row.innerHTML =
-          `<td class="name-cell swimmer-cell"><button type="button" class="profile-link swimmer-link" data-type="swimmer" data-id="${esc(u.swimmer_id ?? "")}">${esc(u.swimmer_name ?? u.swimmer_id ?? "?")}</button></td>` +
-          `<td>${u.skill_level ?? "?"}</td>` +
-          `<td>${window.AquaProfileDrawer.formatAge(u.age)}</td>` +
+          renderBookingCells(u) +
+          `<td class="name-cell swimmer-cell">${renderResultSwimmer(u.swimmer_id, u.swimmer_name)}</td>` +
+          `<td class="results-number">${esc(u.skill_level ?? "?")}</td>` +
+          `<td class="results-number">${esc(window.AquaProfileDrawer.formatAge(u.age))}</td>` +
           `<td>${u.has_special_needs == null ? "Unknown" : u.has_special_needs ? "Yes" : "No"}</td>` +
           `<td class="reason-cell">${esc(u.reason ?? "")}</td>` +
           `<td class="review-text-cell">${window.AquaProfileDrawer.renderReviewText(u)}</td>` +

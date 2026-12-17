@@ -90,6 +90,58 @@ html[data-theme="light"] .results-table th {
   border-bottom: none;
 }
 
+#results-section .results-table-wrap {
+  max-block-size: max(14rem, 54vh);
+  overflow: auto;
+  scroll-padding-block-start: 5rem;
+}
+
+#results-section .results-table-wrap:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+#results-section .results-table th {
+  background: var(--card-2);
+  box-shadow: inset 0 -1px var(--border);
+}
+
+#results-section .results-number,
+.results-summary .stat-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-number,
+.results-class-id,
+.results-slot {
+  white-space: nowrap;
+}
+
+.results-stat {
+  justify-content: space-between;
+}
+
+.results-class-id,
+.results-swimmer-id {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.results-swimmer-id {
+  color: var(--muted);
+  font-size: 0.875em;
+}
+
+.results-slot-time {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+#results-section .instructor-cell,
+#results-section .swimmer-cell {
+  min-width: 0;
+}
+
 .confidence-badge {
   display: inline-block;
   padding: 2px 8px;

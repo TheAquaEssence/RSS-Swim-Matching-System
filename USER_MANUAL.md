@@ -168,8 +168,9 @@ When you click **Generate matching**, Aqua Essence:
 After a successful run, the UI shows:
 
 - A results summary with assigned swimmers, unassigned swimmers, classes, empty classes, and average confidence
-- A match table with instructor, swimmer, confidence, flags, and reason
-- An unassigned swimmers table when applicable
+- A match table with class ID, slot, instructor, swimmer, confidence, flags, and reason
+- An unassigned swimmers table when applicable, also with class ID and slot.
+  **Unknown** means the saved result does not contain that detail
 - A button to download the filled classes CSV
 - A button to open the latest matching report PDF, when produced
 - An **Explain decisions** action and an **Explainability** workspace
