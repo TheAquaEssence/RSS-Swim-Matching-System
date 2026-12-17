@@ -11,6 +11,8 @@ Aqua Essence assigns instructors to fixed booked swimmer groups for one
 30-minute time slot. Staff supply the available instructor pool and choose
 whether to keep or reassign existing instructors. The app does not change swimmer groups
 or schedule shifts. See the [product contract](docs/product-contract.md).
+The booked swimmers on each class row define the group. A legacy `pair_id`
+column in the swimmer file does not change it.
 
 The current candidate's internal file workflow uses:
 
@@ -148,6 +150,13 @@ outside the app. This check leaves the files and previous results unchanged.
   generate and review the unassigned groups. An unknown survey type is allowed.
 - **Sources checked** means the source checks passed. The number of usable
   instructor profiles does not guarantee a qualified instructor for every group.
+
+Missing information and a known invalid pair are handled differently: the first
+leaves one group unassigned, the second blocks the whole run. Synthetic tests
+cover [partial runs](backend/tests/test_partial_run.py) and
+[pair rejection](backend/tests/test_roster_validation.py). Verification with a
+real Jackrabbit export remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 
 Keep **Synthetic demo** files together and use CSV instructor profiles for the
 demo. Select your own roster, swimmers and available pool for a live run. If a

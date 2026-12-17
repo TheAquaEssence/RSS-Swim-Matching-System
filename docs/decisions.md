@@ -75,9 +75,17 @@ authorize deleting existing stored data.
 For missing required information, the owner confirmed partial matching:
 unaffected bookings proceed; affected bookings remain unassigned and are flagged
 with the missing information. Manager review/correction is optional. Fixed pairs
-remain intact, including when only one member has missing information. The
-[partial-run tests](../backend/tests/test_partial_run.py) demonstrate this
-behavior. A known age or level violation still blocks the run.
+remain intact, including when only one member has missing information.
+
+A known age or level violation is not missing information. It still blocks the
+run.
+
+Status: this record described partial matching as still needing implementation
+on 15 December 2026. Synthetic [partial-run](../backend/tests/test_partial_run.py)
+and [roster validation](../backend/tests/test_roster_validation.py) tests now
+verify both behaviors in the source app. Verification with a real Jackrabbit
+export remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 
 Swimmer-type information is collected by survey and managed by the RSS program
 manager. The final app must support entering and updating swimmer types and

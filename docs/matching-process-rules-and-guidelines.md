@@ -8,18 +8,27 @@ the [manual](../USER_MANUAL.md) for staff actions.
 
 - Each row has a unique string `class_id`, a common day and 30-minute interval,
   `swimmer_1_id` and optionally `swimmer_2_id`. Preserve IDs including leading
-  zeroes. Fixed membership comes from the class. Only the legacy non-roster
-  loader uses swimmer-level `pair_id` to group swimmers.
+  zeroes.
+- The booked members of a class row define the group. The app requires these
+  membership columns and clears swimmer-level `pair_id` before loading, so
+  `pair_id` cannot change a booking. See
+  [partial roster](../solvers/python_cpsat/engine/partial_roster.py).
+- `pair_id` is a legacy field. It groups swimmers only outside the app: in the
+  [legacy CLI](../solvers/python_cpsat/engine/main.py), and in a direct solver
+  request that does not require a fixed roster and whose class file has neither
+  membership column.
 - The [Jackrabbit bundle](jackrabbit-exporter.md) needs active enrollment
   links. Class metadata alone cannot establish membership. The
   [source tests](../backend/tests/test_jackrabbit_roster.py) use synthetic
   inputs. Real exporter verification remains open in
   [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
-- Block malformed files, duplicate membership, mixed slots and known invalid
-  pairs. **HC-4** allows at most one RSS level and two years of age difference.
-  A known violation blocks generation even when another field is missing.
-- Missing required information leaves the affected booking visible and
-  unassigned. For example, if the second swimmer lacks a current RSS level,
+- Block malformed files, duplicate membership and mixed slots.
+- **Known invalid pair: the whole run is rejected.** **HC-4** allows at most one
+  RSS level and two years of age difference. A known violation blocks generation
+  even when another field is missing. See
+  [roster validation](../backend/tests/test_roster_validation.py).
+- **Missing information: only that booking waits.** The affected booking stays
+  visible and unassigned. For example, if the second swimmer lacks a current RSS level,
   both stay together without an instructor while another complete booking can
   proceed. See [partial runs](../backend/tests/test_partial_run.py) and
   [roster validation](../backend/tests/test_roster_validation.py).
@@ -30,6 +39,15 @@ the [manual](../USER_MANUAL.md) for staff actions.
 - Only the supplied pool is available. Incomplete instructor profiles cannot
   receive assignments. See [profile decisions](decisions.md#slot-availability-and-saved-profiles)
   and the [reference ranking checks](../core/scoring/tests/test_ranking_loader.py).
+
+## Verification status
+
+- **Confirmed requirements:** the [product contract](product-contract.md) and
+  [decisions](decisions.md#product-and-licensing).
+- **Verified behavior:** what the synthetic tests linked in this guide cover.
+- **Unresolved:** synthetic tests do not show that a real Jackrabbit export
+  delivers complete bookings and fields. That check is open in
+  [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 
 ## Assignment order
 

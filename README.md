@@ -15,9 +15,16 @@ for that slot. The app does not create pairs, change bookings, or schedule shift
 Legal assignments below 50/100 compatibility are included and flagged for review;
 qualification constraints still apply.
 
+The booked swimmers on each class row define the group; a swimmer file's legacy
+`pair_id` does not change it.
 Fixed-roster runs match complete groups while leaving groups with missing
 required information intact and unassigned, with specific review reasons.
-A known gap of more than one RSS level or two years within a pair blocks the run.
+A known gap of more than one RSS level or two years within a pair is different:
+it blocks the run, even when another field is missing. Synthetic tests cover
+[partial runs](backend/tests/test_partial_run.py) and
+[pair rejection](backend/tests/test_roster_validation.py). Verification with a
+real Jackrabbit export remains open in
+[#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 Missing swimmer type does not block matching: Non-Response / Unknown is used
 and the result is flagged for the manager to allocate a type. Notes are optional.
 Incomplete instructor profiles are excluded. Saved instructor profiles can
