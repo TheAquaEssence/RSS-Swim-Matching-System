@@ -271,14 +271,6 @@ class Swimmer:
     def name(self) -> str:
         return f"{self.first_name} {self.last_name}"
 
-    @property
-    def is_baby(self) -> bool:
-        return self.age < 2.5
-
-    @property
-    def is_adult(self) -> bool:
-        return self.age >= 18
-
 
 @dataclass
 class Instructor:

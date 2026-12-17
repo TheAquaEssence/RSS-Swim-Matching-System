@@ -13,9 +13,8 @@ Algorithm:
 
 from typing import Dict, List, Tuple, Optional, Set
 from .data_loader import Swimmer, Instructor, HistoricalPairing
-from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
+from .hard_constraints import instructor_is_qualified, instructor_qualification_gaps, pair_satisfies_constraints
 from .notes_parser import notes_exclude_instructor
-from .config import AGE_THRESHOLDS
 
 
 def continuity_pass(
@@ -227,16 +226,14 @@ def _continuity_hc_check(
     Returns:
         (allowed, flag_codes)
     """
-    # HC-3 hard stop: age capability
-    if swimmer.age < AGE_THRESHOLDS['baby_max'] and not instructor.can_teach_babies:
-        return False, ['continuity_blocked_by_baby_capability']
-    if swimmer.age >= AGE_THRESHOLDS['adult_min'] and not instructor.can_teach_adults:
-        return False, ['continuity_blocked_by_adult_capability']
-
-    # HC-2 hard stop: adapted capability
-    if swimmer.has_special_needs and not instructor.can_teach_adapted:
-        return False, ['continuity_blocked_by_adapted_capability']
-
+    gaps = instructor_qualification_gaps(swimmer, instructor)
+    # Report only the first applicable flag, with age flags first.
+    if "baby" in gaps:
+        return False, ["continuity_blocked_by_baby_capability"]
+    if "adult" in gaps:
+        return False, ["continuity_blocked_by_adult_capability"]
+    if "adapted" in gaps:
+        return False, ["continuity_blocked_by_adapted_capability"]
     return True, []
 
 

@@ -6,10 +6,11 @@ from ortools.sat.python import cp_model
 
 from core.scoring import CompatibilityScorer
 
-from .config import AGE_THRESHOLDS, CPSAT
+from .config import CPSAT
 from .data_loader import Class, DataLoader, Instructor, Swimmer
 from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
 from .notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
+from .phase1_continuity import _continuity_hc_check
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
 
@@ -428,16 +429,6 @@ def _pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor
         and _individual_candidate_is_feasible(swimmer1, instructor)
         and _individual_candidate_is_feasible(swimmer2, instructor)
     )
-
-
-def _continuity_hc_check(swimmer: Swimmer, instructor: Instructor) -> Tuple[bool, List[str]]:
-    if swimmer.age < AGE_THRESHOLDS["baby_max"] and not instructor.can_teach_babies:
-        return False, ["continuity_blocked_by_baby_capability"]
-    if swimmer.age >= AGE_THRESHOLDS["adult_min"] and not instructor.can_teach_adults:
-        return False, ["continuity_blocked_by_adult_capability"]
-    if swimmer.has_special_needs and not instructor.can_teach_adapted:
-        return False, ["continuity_blocked_by_adapted_capability"]
-    return True, []
 
 
 def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:

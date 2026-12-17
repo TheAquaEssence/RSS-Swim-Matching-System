@@ -19,6 +19,7 @@ from core.swimmer_types import is_non_response_swimmer_type
 
 from .config import COMPATIBILITY_REVIEW_THRESHOLD, CONFIDENCE, REVIEW_THRESHOLDS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
+from .hard_constraints import instructor_is_qualified
 
 
 def generate_explanations(
@@ -198,17 +199,7 @@ def _calculate_confidence(
 
 def _count_eligible_instructors(swimmer: Swimmer, instructors: List[Instructor]) -> int:
     """Count instructors eligible for this swimmer under HC-2 and HC-3."""
-    from .config import AGE_THRESHOLDS
-    count = 0
-    for instr in instructors:
-        if swimmer.has_special_needs and not instr.can_teach_adapted:
-            continue
-        if swimmer.age < AGE_THRESHOLDS['baby_max'] and not instr.can_teach_babies:
-            continue
-        if swimmer.age >= AGE_THRESHOLDS['adult_min'] and not instr.can_teach_adults:
-            continue
-        count += 1
-    return count
+    return sum(instructor_is_qualified(swimmer, instructor) for instructor in instructors)
 
 
 def _flag_non_response_swimmers(match: Dict, merged: list) -> None:

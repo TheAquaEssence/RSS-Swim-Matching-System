@@ -227,3 +227,16 @@ class TestWriteProfilesJson:
             instructors_path=data_dir / "instructors.csv",
         )
         assert Path(result_path).exists()
+
+
+@pytest.mark.parametrize("value, expected", [("", None), ("0", False), ("1", True)])
+def test_instructor_capabilities_keep_blank_values_unknown(data_dir, value, expected):
+    path = data_dir / "instructors.csv"
+    fields = ["can_teach_babies", "can_teach_adults", "can_teach_adapted"]
+    rows = pd.read_csv(path, dtype=str, keep_default_na=False)
+    rows[fields] = value
+    rows.to_csv(path, index=False)
+
+    instructor = build_profiles(data_dir / "swimmers.csv", path)["instructors"]["501"]
+
+    assert [instructor[field] for field in fields] == [expected] * 3

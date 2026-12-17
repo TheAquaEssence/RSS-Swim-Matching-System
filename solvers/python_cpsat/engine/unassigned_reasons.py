@@ -1,8 +1,7 @@
 """Explain completed fixed-roster proposals using the pool from the same run."""
 
-from .config import AGE_THRESHOLDS
 from .fixed_class_workflow import _compute_class_scores, _notes_block_instructor
-from .hard_constraints import instructor_qualification_violations
+from .hard_constraints import instructor_qualification_gaps
 from .phase2_cpsat import _resolve_min_auto_assign_score
 
 
@@ -13,14 +12,6 @@ _MATCH_LABELS = {
 }
 
 
-def _qualification_gaps(swimmer, instructor):
-    violations = instructor_qualification_violations(swimmer, instructor)
-    if "HC-3" in violations:
-        yield "baby" if swimmer.age < AGE_THRESHOLDS["baby_max"] else "adult"
-    if "HC-2" in violations:
-        yield "adapted"
-
-
 def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer, loader, config):
     """Describe the first decisive blocker and retain other observed constraints."""
     gaps = set()
@@ -29,7 +20,7 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         missing = [
             (str(swimmer.swimmer_id), qualification)
             for swimmer in members
-            for qualification in _qualification_gaps(swimmer, instructor)
+            for qualification in instructor_qualification_gaps(swimmer, instructor)
         ]
         gaps.update(missing)
         if not missing:
