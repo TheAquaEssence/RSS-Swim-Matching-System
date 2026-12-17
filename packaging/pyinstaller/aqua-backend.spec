@@ -55,7 +55,6 @@ excluded_modules = [
     "lxml",
     "matplotlib",
     "notebook",
-    "PIL",
     "psutil",
     "psycopg2",
     "pytest",
