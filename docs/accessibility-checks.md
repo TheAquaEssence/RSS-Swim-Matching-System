@@ -38,11 +38,11 @@ rounded to two decimals.
 
 Names retained the visible action and file context when selection changed.
 Tab and Shift+Tab showed focus. Enter and Space opened or toggled controls.
-Escape restored focus after the default profile dialog and review drawer.
+Escape restored focus after the Manage Instructors dialog and review drawer.
 The low-confidence badge stayed static with both motion preferences.
 
 Additional axe-core 4.14.1 scans in both themes reported no violations on
-Matching, Data & settings, default profiles, personality colors, style rankings,
+Matching, Data & settings, the since-removed default profiles, personality colors, style rankings,
 the instructor list, the flagged result and the open review drawer. Pa11y 9.1.1
 reported no errors on Matching in Chrome 159.0.8154.59. These source checks
 leave screen-reader testing and packaged Windows verification open.

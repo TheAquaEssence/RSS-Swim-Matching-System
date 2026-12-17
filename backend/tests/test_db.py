@@ -200,8 +200,11 @@ def test_list_sessions_newest_first(db):
 from backend.db import (  # noqa: E402
     apply_instructors_import,
     export_instructors_csv,
+    export_instructors_solver_csv,
     get_instructor,
+    instructor_stats,
     preview_instructors_import,
+    update_instructor,
 )
 
 _INSTRUCTOR_HEADERS = (
@@ -288,7 +291,7 @@ def test_apply_recomputes_profile_source(db):
     # Complete-looking default values must not establish qualifications.
     apply_instructors_import(_instructor_csv("101,Ada,Lovelace,1,2,3,4,0,1,1,0,1"), ["101"])
     assert get_instructor("101")["needs_update"] is True
-    assert get_instructor("101")["can_teach_babies"] == 0
+    assert get_instructor("101")["can_teach_babies"] is None
 
     # Explicit values complete the profile without a profile_source column.
     apply_instructors_import(_instructor_csv("101,Ada,Lovelace,1,2,3,4,0,1,1,0,0"), ["101"])
@@ -336,7 +339,25 @@ def test_unknown_qualifications_survive_spreadsheet_roundtrip(db):
     exported = export_instructors_csv()
     assert next(csv.DictReader(io.StringIO(exported)))["can_teach_adults"] == "?"
     apply_instructors_import(exported.replace("101,", "102,"), ["102"])
-    assert get_instructor("102")["needs_update"] is True
+    copied = get_instructor("102")
+    assert copied["needs_update"] is True
+    assert [copied[f] for f in ("can_teach_babies", "can_teach_adults", "can_teach_adapted")] == [0, None, 1]
+
+
+def test_qualifications_stay_unset_until_staff_answer(db):
+    _seed_instructor("101,Ada,Lovelace,1,2,3,,0,,,,0")
+    saved = update_instructor("101", {"secondary_style_id": 4, "can_teach_babies": 1})
+    assert saved["needs_update"] is True
+    assert [saved[f] for f in ("can_teach_babies", "can_teach_adults", "can_teach_adapted")] == [1, None, None]
+    row, = csv.DictReader(io.StringIO(export_instructors_solver_csv()))
+    assert (row["can_teach_babies"], row["can_teach_adults"]) == ("1", "")
+    assert instructor_stats()["capabilities"]["can_teach_adults"] == 0
+    complete = update_instructor("101", {"can_teach_adults": 0, "can_teach_adapted": 0})
+    assert complete["needs_update"] is False
+    cleared = update_instructor("101", {"can_teach_adapted": None})
+    assert cleared["needs_update"] is True and cleared["can_teach_adapted"] is None
+    offered, = preview_instructors_import(_instructor_csv("101,Ada,Lovelace,1,2,3,4,0,1,0,0,0"))["changed"]
+    assert offered["changes"] == [{"field": "can_teach_adapted", "old": None, "new": 0}]
 
 
 def test_apply_field_subset_keeps_other_fields(db):

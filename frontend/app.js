@@ -261,14 +261,11 @@ async function initializeUserInterface() {
   window.AquaProfileDrawer.wireProfileDrawer();
   settingsFiles.wireSettingsFiles({ setGenerateEnabled });
 
-  // Instructor defaults + style/color editor (see instructor_defaults.js).
-  // Wired before the first refreshUiFromHost call, which delegates
-  // loadInstructorDefaults() to this module.
-  window.AquaInstructorDefaults.wireInstructorDefaults({
+  // Profiles in the selected instructor file (see instructor_file_editor.js).
+  window.AquaInstructorFileEditor.wireInstructorFileEditor({
     postJson: settingsFiles.postJson,
-    getSettingsFromHost: settingsFiles.getSettingsFromHost,
-    getFileNameFromPath: settingsFiles.getFileNameFromPath,
-    loadReferenceTableOptions: settingsFiles.loadReferenceTableOptions,
+    describeMissingFields: settingsFiles.describeMissingFields,
+    missingProfileFields: settingsFiles.missingProfileFields,
     esc,
   });
 

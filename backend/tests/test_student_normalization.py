@@ -89,7 +89,7 @@ def test_duplicate_instructor_names_need_review(tmp_path):
     settings["last_selected_files"].update(swimmers=str(swimmers), instructors=str(instructors))
     service = GenerationService(_dependencies(tmp_path, run_solver=None))
     warnings = []
-    assert service._convert_partner_files(settings, tmp_path, {}, warnings, "job_test") is None
+    assert service._convert_partner_files(settings, tmp_path, warnings, "job_test") is None
     assert any("00101" in w and "ambiguous" in w.lower() and "request" in w.lower() for w in warnings)
     assert all("Test Coach" not in warning for warning in warnings)
 

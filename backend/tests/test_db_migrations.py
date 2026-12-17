@@ -1,5 +1,6 @@
 """Focused tests for the SQLite schema-version contract."""
 
+import json
 import sqlite3
 
 import pytest
@@ -103,6 +104,9 @@ def test_schema_3_upgrades_pairing_ids_to_text_and_is_restart_safe(tmp_path):
             "(id, session_id, swimmer_id, instructor_id, class_slot, source) "
             "VALUES (11, 7, 101, 301, 'Monday 16:00', 'solver')"
         )
+        # Add the other tables that a version 2 database contains.
+        db._migration_1_initial_schema(con)
+        db._migration_2_operator_attribution(con)
         con.execute("PRAGMA user_version = 2")
 
     db.init_db(path)
@@ -144,6 +148,50 @@ def test_schema_3_upgrades_pairing_ids_to_text_and_is_restart_safe(tmp_path):
         "idx_pairings_session",
         "idx_pairings_unique",
     } <= indexes
+
+
+def test_schema_6_clears_unconfirmed_qualifications(tmp_path, monkeypatch):
+    path = tmp_path / "schema-5.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "_MIGRATIONS", db._MIGRATIONS[:5])
+        patch.setattr(db, "CURRENT_SCHEMA_VERSION", 5)
+        db.init_db(path)
+    columns = (
+        "instructor_id, first_name, primary_color_id, is_team_captain, can_teach_babies, can_teach_adults, "
+        "can_teach_adapted, used_default_profile, profile_source, updated_at, updated_by"
+    )
+    rows = [
+        ("001", "Complete", 1, 0, 1, 0, 0, 0, 0, "2026-01-01", "Operator"),
+        ("002", "Placeholder", 2, 0, 0, 0, 0, 1, 1, "2026-01-02", None),
+        ("003", "Partial", None, 1, 1, 1, 1, 1, 2, None, "Operator"),
+        ("004", "Invalid", 4, 0, 0, 7, 0, 0, 0, None, None),
+    ]
+    names = columns.split(", ")
+    snapshot = {"created_ids": ["004"], "previous_rows": [dict(zip(names, row)) for row in rows[:3]]}
+    with sqlite3.connect(str(path)) as con:
+        con.executemany(f"INSERT INTO instructors ({columns}) VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+        con.execute(
+            "INSERT INTO instructor_import_history (imported_at, summary, snapshot) VALUES ('2026', 'x', ?)",
+            (json.dumps(snapshot),),
+        )
+
+    expected = [
+        rows[0],
+        (*rows[1][:4], None, None, None, 1, 1, *rows[1][9:]),
+        (*rows[2][:4], None, None, None, 1, 1, *rows[2][9:]),
+        (*rows[3][:4], None, None, None, 1, 1, *rows[3][9:]),
+    ]
+    for _ in range(2):
+        db.init_db(path)
+        assert _schema_version(path) == db.CURRENT_SCHEMA_VERSION == 6
+        with sqlite3.connect(str(path)) as con:
+            assert con.execute(f"SELECT {columns} FROM instructors ORDER BY instructor_id").fetchall() == expected
+
+    monkeypatch.setattr(db, "_db_path", path)
+    db.undo_instructors_import()
+    with sqlite3.connect(str(path)) as con:
+        restored = con.execute(f"SELECT {columns} FROM instructors ORDER BY instructor_id").fetchall()
+    assert restored == expected[:3]
 
 
 def test_future_schema_version_is_rejected_without_modification(tmp_path):

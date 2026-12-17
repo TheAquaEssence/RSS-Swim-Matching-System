@@ -43,10 +43,7 @@ from backend.csv_import import (
 )
 from backend.spreadsheet_import import read_tabular_file_text, xlsx_bytes_to_csv_text
 from backend.services.result_files import expose_result_files
-from backend.instructor_source_editor import (
-    _load_payload as _isce_load_payload,
-    _save_updates as _isce_save_updates,
-)
+from backend.instructor_source_editor import load_profiles, save_profiles
 from backend.launch_auth import (
     LAUNCH_TOKEN_HEADER,
     LaunchTokenAuth,
@@ -145,53 +142,7 @@ def make_default_settings() -> dict:
         "last_selected_files": dict(defaults),
         "use_db_instructors": False,
         "deselected_session_ids": [],
-        "default_instructor_profile": {
-            "primary_color_id": 1,
-            "secondary_color_id": 2,
-            "primary_style_id": 6,
-            "secondary_style_id": 5,
-            "is_team_captain": False,
-            "can_teach_NL": True,
-            "can_teach_babies": False,
-            "can_teach_adults": False,
-            "can_teach_adapted": False,
-        },
     }
-
-
-_INSTRUCTOR_DEFAULT_BOOL_KEYS = (
-    "is_team_captain",
-    "can_teach_NL",
-    "can_teach_babies",
-    "can_teach_adults",
-    "can_teach_adapted",
-)
-
-_INSTRUCTOR_DEFAULT_ID_KEYS = (
-    "primary_color_id",
-    "secondary_color_id",
-    "primary_style_id",
-    "secondary_style_id",
-)
-
-
-def _sanitize_instructor_default_profile(profile: dict | None) -> dict:
-    default_profile = make_default_settings()["default_instructor_profile"]
-    if not isinstance(profile, dict):
-        return dict(default_profile)
-
-    sanitized = dict(default_profile)
-    for key in _INSTRUCTOR_DEFAULT_ID_KEYS:
-        try:
-            value = int(profile.get(key, sanitized[key]))
-            sanitized[key] = value if value > 0 else sanitized[key]
-        except (TypeError, ValueError):
-            pass
-
-    for key in _INSTRUCTOR_DEFAULT_BOOL_KEYS:
-        sanitized[key] = _parse_boolish(profile.get(key), sanitized[key])
-
-    return sanitized
 
 
 def _sanitize_session_id_list(value) -> list[int]:
@@ -253,9 +204,6 @@ def validate_and_fixup(settings: dict) -> None:
             settings["last_selected_files"][k] = (
                 default if default and file_exists_from_root(default) else ""
             )
-    settings["default_instructor_profile"] = _sanitize_instructor_default_profile(
-        settings.get("default_instructor_profile")
-    )
     settings["use_db_instructors"] = bool(settings.get("use_db_instructors", False))
     settings["deselected_session_ids"] = _sanitize_session_id_list(
         settings.get("deselected_session_ids")
@@ -281,9 +229,6 @@ def load_settings(settings_path: Path | None = None) -> dict:
         settings["use_db_instructors"] = bool(parsed.get("use_db_instructors", False))
         settings["deselected_session_ids"] = _sanitize_session_id_list(
             parsed.get("deselected_session_ids")
-        )
-        settings["default_instructor_profile"] = _sanitize_instructor_default_profile(
-            parsed.get("default_instructor_profile")
         )
     except Exception:
         pass
@@ -396,136 +341,6 @@ def _load_reference_options(
     return [], None
 
 
-def _build_instructor_defaults_payload(profile: dict | None = None) -> dict:
-    sanitized_profile = _sanitize_instructor_default_profile(profile)
-    colors, colors_source = _load_reference_options("personality_colors", "color_id", "color_name")
-    styles, styles_source = _load_reference_options("instructor_styles", "style_id", "style_name")
-    return {
-        "ok": True,
-        "profile": sanitized_profile,
-        "app_defaults": make_default_settings()["default_instructor_profile"],
-        "colors": colors,
-        "styles": styles,
-        "colors_source": colors_source or "",
-        "styles_source": styles_source or "",
-    }
-
-
-def _parse_boolish(value, default: bool) -> bool:
-    if value is None:
-        return default
-    normalized = str(value).strip().lower()
-    if normalized in {"", "nan", "none"}:
-        return default
-    if normalized in {"1", "true", "yes", "y"}:
-        return True
-    if normalized in {"0", "false", "no", "n"}:
-        return False
-    return default
-
-
-def normalize_instructors_csv(
-    source_path: Path,
-    colors_path: Path,
-    styles_path: Path,
-    output_path: Path,
-    default_profile: dict,
-) -> tuple[int, set[str]]:
-    """Rewrite instructors.csv with missing/invalid profile fields defaulted."""
-    headers, rows = read_csv_file(source_path)
-    required = [
-        "instructor_id",
-        "first_name",
-        "last_name",
-        "primary_color_id",
-        "secondary_color_id",
-        "primary_style_id",
-        "secondary_style_id",
-        "is_team_captain",
-        "can_teach_NL",
-        "can_teach_babies",
-        "can_teach_adults",
-        "can_teach_adapted",
-    ]
-    if any(column not in headers for column in required):
-        return 0, set()
-
-    color_lookup = _load_reference_name_lookup(colors_path, "color_id", "color_name")
-    style_lookup = _load_reference_name_lookup(styles_path, "style_id", "style_name")
-
-    normalized_rows = []
-    changed = 0
-    defaulted_ids: set[str] = set()
-    output_headers = list(headers)
-    if "used_default_profile" not in output_headers:
-        output_headers.append("used_default_profile")
-
-    incomplete_profile_ids = sorted(
-        str(row.get("instructor_id", "")).strip()
-        for row in rows
-        if str(row.get("profile_source", "")).strip() in {"1", "2"}
-    )
-    if incomplete_profile_ids:
-        rendered = ", ".join(incomplete_profile_ids[:10])
-        if len(incomplete_profile_ids) > 10:
-            rendered += f", and {len(incomplete_profile_ids) - 10} more"
-        raise ValueError(
-            "Instructor profiles are incomplete for ID(s): "
-            f"{rendered}. Complete their colors, styles, and teaching "
-            "qualifications in Data & settings before matching."
-        )
-
-    for row in rows:
-        normalized = dict(row)
-        row_changed = False
-        used_default = _parse_boolish(row.get("used_default_profile"), False)
-
-        instructor_id = str(row.get("instructor_id", "")).strip()
-        if not instructor_id:
-            normalized_rows.append(normalized)
-            continue
-
-        for field, lookup in (
-            ("primary_color_id", color_lookup),
-            ("secondary_color_id", color_lookup),
-            ("primary_style_id", style_lookup),
-            ("secondary_style_id", style_lookup),
-        ):
-            current_raw = str(row.get(field, "")).strip()
-            try:
-                current_value = int(current_raw)
-            except (TypeError, ValueError):
-                current_value = None
-
-            default_value = int(default_profile[field])
-            if current_value is None or current_value not in lookup:
-                normalized[field] = str(default_value)
-                row_changed = row_changed or current_raw != str(default_value)
-                used_default = True
-            else:
-                normalized[field] = str(current_value)
-
-        for field in _INSTRUCTOR_DEFAULT_BOOL_KEYS:
-            default_value = bool(default_profile[field])
-            parsed_value = _parse_boolish(row.get(field), default_value)
-            raw_value = str(row.get(field, "")).strip()
-            if raw_value.lower() in {"", "nan", "none"}:
-                used_default = True
-                row_changed = True
-            normalized[field] = "1" if parsed_value else "0"
-
-        normalized["used_default_profile"] = "1" if used_default else "0"
-        if used_default:
-            defaulted_ids.add(instructor_id)
-        if row_changed or str(row.get("used_default_profile", "")).strip() != normalized["used_default_profile"]:
-            changed += 1
-        normalized_rows.append(normalized)
-
-    if changed:
-        write_csv_file(output_path, output_headers, normalized_rows)
-    return changed, defaulted_ids
-
-
 def normalize_swimmers_csv(source_path: Path, types_path: Path, output_path: Path) -> int:
     """Rewrite swimmers.csv with missing/invalid swimmer types defaulted to Non-Response."""
     headers, rows = read_csv_file(source_path)
@@ -609,34 +424,6 @@ def annotate_non_response_flags(result_payload: dict, swimmers_path: Path, types
     for unassigned in result_payload.get("unassigned", []):
         swimmer_id = str(unassigned.get("swimmer_id", ""))
         merge_flag(unassigned, [swimmer_id])
-
-
-def annotate_default_instructor_flags(result_payload: dict, instructors_path: Path) -> None:
-    """Add default_instructor_profile flag to matches that used a defaulted instructor profile."""
-    _, instructor_rows = read_csv_file(instructors_path)
-    defaulted_ids = {
-        str(row.get("instructor_id", "")).strip()
-        for row in instructor_rows
-        if _parse_boolish(row.get("used_default_profile"), False)
-    }
-
-    if not defaulted_ids:
-        return
-
-    for match in result_payload.get("matches", []):
-        instructor_id = str(match.get("instructor_id", "")).strip()
-        if instructor_id not in defaulted_ids:
-            continue
-
-        existing_flag_codes = match.get("flag_codes", [])
-        flag_codes = list(existing_flag_codes) if isinstance(existing_flag_codes, list) else []
-        if "default_instructor_profile" not in flag_codes:
-            flag_codes.append("default_instructor_profile")
-        match["flag_codes"] = flag_codes
-        match["flags"] = expand_flag_codes(flag_codes)
-        match["flag_summary"] = _flag_summary(flag_codes)
-        match["review_action"] = get_primary_review_action(flag_codes)
-        match["review_severity"] = get_highest_severity(flag_codes)
 
 
 # ---------------------------------------------------------------------------
@@ -918,20 +705,17 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             logger=services.logger,
             generate_job_id=generate_job_id,
             resolve_from_root=resolve_from_root,
-            sanitize_instructor_profile=_sanitize_instructor_default_profile,
             input_file_problem=_input_file_problem,
             read_csv_id_set=_read_csv_id_set,
             filter_historical_pairings=filter_historical_pairings_csv,
             should_default_to_empty_historical=_should_default_to_empty_historical,
             write_empty_historical_pairings=_write_empty_historical_pairings_csv,
             normalize_swimmers=normalize_swimmers_csv,
-            normalize_instructors=normalize_instructors_csv,
             build_request_json=build_request_json,
             run_solver=run_solver,
             read_solver_result=read_solver_result,
             parse_solver_result=parse_and_validate_solver_result,
             annotate_non_response_flags=annotate_non_response_flags,
-            annotate_default_instructor_flags=annotate_default_instructor_flags,
             db_count_instructors=services.repository.count_instructors,
             db_export_instructors_csv=services.repository.export_instructors_solver_csv,
             db_load_historical_csv=services.repository.load_historical_pairings_csv,
@@ -1508,74 +1292,69 @@ def api_latest_generation_result(request: Request):
     return JSONResponse(result_payload, headers=NO_CACHE)
 
 
-# -- Instructor style/color editor -------------------------------------------
+# -- Instructor file editor ---------------------------------------------------
 
 class EditorLoad(TypedDict):
     pass
 
 
-class StyleColorUpdate(TypedDict):
+class ProfileUpdate(TypedDict):
+    """Only the fields staff changed. Null means not set."""
+
     source_row_number: RecordId
-    primary_color_id: RecordId
-    secondary_color_id: RecordId
-    primary_style_id: RecordId
-    secondary_style_id: RecordId
+    primary_color_id: NotRequired[RecordId | None]
+    secondary_color_id: NotRequired[RecordId | None]
+    primary_style_id: NotRequired[RecordId | None]
+    secondary_style_id: NotRequired[RecordId | None]
+    can_teach_babies: NotRequired[bool | None]
+    can_teach_adults: NotRequired[bool | None]
+    can_teach_adapted: NotRequired[bool | None]
 
 
-class StyleColorSave(TypedDict):
-    updates: list[StyleColorUpdate]
+class ProfileSave(TypedDict):
+    source_version: NonBlank
+    updates: list[ProfileUpdate]
+
+
+def _instructor_file_response(state: ApplicationState, operation) -> JSONResponse:
+    """Run a load or save with the selected file and current reference tables."""
+    try:
+        path = get_writable_setting_path("instructors", state)
+        if path is None:
+            raise ValueError("Select an instructor file before editing its profiles.")
+        colors, _ = _load_reference_options("personality_colors", "color_id", "color_name", state=state)
+        styles, _ = _load_reference_options("instructor_styles", "style_id", "style_name", state=state)
+        payload = operation(path, {
+            "color": {option["id"] for option in colors},
+            "style": {option["id"] for option in styles},
+        })
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NO_CACHE)
+    except OSError:
+        return JSONResponse(
+            {"ok": False, "error": "Could not read or save the instructor file. Close it in other apps, then try again."},
+            status_code=500, headers=NO_CACHE,
+        )
+    return JSONResponse({**payload, "colors": colors, "styles": styles}, headers=NO_CACHE)
 
 
 @api_router.post("/api/instructor_style_color_editor/load")
 async def api_instructor_style_color_editor_load(request: Request):
     await read_body(request, EditorLoad, allow_bodyless=True)
-    services = _services_from_request(request)
-    state = services.state
-    try:
-        get_writable_setting_path("instructors", state)
-        payload = _isce_load_payload(
-            services.paths.app_root,
-            services.paths.app_root,
-            services.paths.settings_path,
-        )
-    except ValueError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NO_CACHE)
-
-    colors, _ = _load_reference_options("personality_colors", "color_id", "color_name")
-    styles, _ = _load_reference_options("instructor_styles", "style_id", "style_name")
-    payload["colors"] = colors
-    payload["styles"] = styles
-    payload["default_profile"] = _sanitize_instructor_default_profile(state.settings.get("default_instructor_profile"))
-    return JSONResponse(payload, headers=NO_CACHE)
+    return _instructor_file_response(_services_from_request(request).state, load_profiles)
 
 
 @api_router.post("/api/instructor_style_color_editor/save")
 async def api_instructor_style_color_editor_save(request: Request):
-    services = _services_from_request(request)
-    state = services.state
-    body = await read_body(request, StyleColorSave)
+    body = await read_body(request, ProfileSave)
     updates = body["updates"]
     row_numbers = {item["source_row_number"] for item in updates}
     if len(row_numbers) != len(updates) or 1 in row_numbers:
         raise InvalidRequest("Each update needs a unique source_row_number starting at 2")
-
-    get_writable_setting_path("instructors", state)
-    try:
-        payload = _isce_save_updates(
-            services.paths.app_root,
-            services.paths.app_root,
-            services.paths.settings_path,
-            updates,
-        )
-    except ValueError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NO_CACHE)
-
-    colors, _ = _load_reference_options("personality_colors", "color_id", "color_name")
-    styles, _ = _load_reference_options("instructor_styles", "style_id", "style_name")
-    payload["colors"] = colors
-    payload["styles"] = styles
-    payload["default_profile"] = _sanitize_instructor_default_profile(state.settings.get("default_instructor_profile"))
-    return JSONResponse(payload, headers=NO_CACHE)
+    return _instructor_file_response(
+        _services_from_request(request).state,
+        lambda path, trait_ids: save_profiles(path, trait_ids, body["source_version"], updates),
+    )
 
 
 # -- Historical pairings / sessions routes live in backend/routers/sessions.py
@@ -1644,7 +1423,6 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 get_settings=lambda: state.settings,
                 validate_settings=validate_and_fixup,
                 save_settings=lambda value: save_settings(value, services.paths.settings_path),
-                sanitize_instructor_profile=_sanitize_instructor_default_profile,
                 import_classes=import_classes,
                 import_students=import_students,
                 import_instructors=import_instructors,
@@ -1674,10 +1452,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 _settings_lock=state.settings_lock,
                 get_settings=lambda: state.settings,
                 validate_and_fixup=validate_and_fixup,
-                make_default_settings=make_default_settings,
-                _sanitize_instructor_default_profile=_sanitize_instructor_default_profile,
                 save_settings=lambda value: save_settings(value, services.paths.settings_path),
-                _build_instructor_defaults_payload=_build_instructor_defaults_payload,
                 repository=services.repository,
                 _sanitize_session_id_list=_sanitize_session_id_list,
                 pick_csv_file_win32=pick_csv_file_win32,
@@ -1697,7 +1472,6 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 ),
                 xlsx_bytes_to_csv_text=xlsx_bytes_to_csv_text,
                 is_partner_instructors_csv=is_partner_instructors_csv,
-                _sanitize_instructor_default_profile=_sanitize_instructor_default_profile,
                 import_instructors=import_instructors,
                 repository=services.repository,
                 _operator_name=_operator_name,

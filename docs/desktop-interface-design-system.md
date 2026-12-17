@@ -16,7 +16,7 @@ areas:
 3. **Explainability** — review decision quality, flags, alternatives, and
    individual match evidence.
 4. **Data & settings** — maintain historical sessions, reference tables,
-   rankings, instructor records, and fallback defaults.
+   rankings, and instructor records.
 
 Results and Explainability remain unavailable until a result exists. This keeps
 the initial workflow focused without suggesting that the application can review

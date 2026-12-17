@@ -20,7 +20,6 @@ def _settings(classes: Path | None = None) -> dict:
     return {
         "default_files": dict(values),
         "last_selected_files": dict(values),
-        "default_instructor_profile": {},
         "use_db_instructors": False,
     }
 
@@ -39,7 +38,6 @@ def _dependencies(tmp_path, *, run_solver, set_last_job_dir=lambda _path: None, 
         logger=logger,
         generate_job_id=lambda: "job_service_test",
         resolve_from_root=lambda value: Path(value),
-        sanitize_instructor_profile=lambda value: value or {},
         input_file_problem=lambda path: None if path.exists() else "missing",
         read_csv_id_set=lambda _path, _column: None,
         filter_historical_pairings=lambda text, _swimmers, _instructors: (text, 0, 0),
@@ -49,7 +47,6 @@ def _dependencies(tmp_path, *, run_solver, set_last_job_dir=lambda _path: None, 
             encoding="utf-8",
         ),
         normalize_swimmers=lambda *_args: 0,
-        normalize_instructors=lambda *_args: (0, []),
         build_request_json=lambda settings, job_id: json.dumps(
             {"job_id": job_id, "settings": settings}
         ),
@@ -57,7 +54,6 @@ def _dependencies(tmp_path, *, run_solver, set_last_job_dir=lambda _path: None, 
         read_solver_result=lambda path: path.read_text(encoding="utf-8"),
         parse_solver_result=json.loads,
         annotate_non_response_flags=lambda *_args: None,
-        annotate_default_instructor_flags=lambda *_args: None,
         db_count_instructors=lambda: 0,
         db_export_instructors_csv=lambda: "",
         db_load_historical_csv=lambda **_kwargs: (

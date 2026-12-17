@@ -169,22 +169,20 @@ def _find_special_needs_column(fieldnames: Sequence[str] | None) -> str | None:
     return columns[0] if columns else None
 
 
-def _normalize_profile_bool(value, default: bool) -> tuple[bool, bool]:
-    normalized = str(value).strip().lower()
+def _parse_profile_flag(value) -> int | str:
+    """Return 1 or 0, or a blank when the export does not state the value."""
+    normalized = str(value or "").strip().lower()
     if normalized in {"1", "true", "yes", "y"}:
-        return True, False
-    if normalized in {"0", "false", "no", "n"}:
-        return False, False
-    return default, True
+        return 1
+    return 0 if normalized in {"0", "false", "no", "n"} else ""
 
 
-def _normalize_profile_int(value, default: int) -> tuple[int, bool]:
-    normalized = str(value).strip()
+def _parse_profile_id(value) -> int | str:
     try:
-        parsed = int(normalized)
-        return (parsed, False) if parsed > 0 else (default, True)
-    except (TypeError, ValueError):
-        return default, True
+        parsed = int(str(value or "").strip())
+    except ValueError:
+        return ""
+    return parsed if parsed > 0 else ""
 
 
 # ---------------------------------------------------------------------------
@@ -496,24 +494,19 @@ INSTRUCTORS_INTERNAL_HEADERS = [
     "profile_source",
 ]
 
-def import_instructors(
-    partner_csv_text: str,
-    default_profile: dict | None = None,
-    *,
-    preserve_missing: bool = False,
-) -> tuple[str, list[str]]:
+def import_instructors(partner_csv_text: str) -> tuple[str, list[str]]:
     """Convert a partner ActiveStaff export into the internal instructors.csv format.
 
-    Matching and database imports use ``preserve_missing`` to keep uncaptured
-    profile fields blank and distinguish class-only identities from active staff.
+    Profile fields the export does not supply stay blank. The
+    ``available_for_slot`` column separates active staff from class-only
+    identities.
     """
     warnings: list[str] = []
     reader = csv.DictReader(io.StringIO(partner_csv_text))
-    profile = default_profile or {}
 
     required = {"Staff ID", "Name", "Status"}
     headers = reader.fieldnames or []
-    if preserve_missing and len(headers) != len(set(headers)):
+    if len(headers) != len(set(headers)):
         raise ValueError("Duplicate staff columns")
     missing = required - set(headers)
     if missing:
@@ -525,135 +518,80 @@ def import_instructors(
 
     for row_num, row in enumerate(reader, start=2):
         instructor_id_raw = (row.get("Staff ID") or "").strip()
-        if preserve_missing:
-            if None in row or None in row.values():
-                raise ValueError(f"Row {row_num}: wrong number of staff fields")
-            if not instructor_id_raw.isascii() or not instructor_id_raw.isdigit():
-                raise ValueError(f"Row {row_num}: a numeric Staff ID is required")
-            if instructor_id_raw in seen_ids:
-                raise ValueError(f"Row {row_num}: duplicate Staff ID")
-            seen_ids.add(instructor_id_raw)
+        if None in row or None in row.values():
+            raise ValueError(f"Row {row_num}: wrong number of staff fields")
+        if not instructor_id_raw.isascii() or not instructor_id_raw.isdigit():
+            raise ValueError(f"Row {row_num}: a numeric Staff ID is required")
+        if instructor_id_raw in seen_ids:
+            raise ValueError(f"Row {row_num}: duplicate Staff ID")
+        seen_ids.add(instructor_id_raw)
         status = str(row.get("Status", "")).strip()
-        if status.lower() != "active" and not (preserve_missing and not status):
+        if status and status.lower() != "active":
             warnings.append(f"Row {row_num}: skipped (Status={status!r})")
             continue
 
-        if not instructor_id_raw:
-            warnings.append(f"Row {row_num}: skipped — missing Staff ID (Jackrabbit xID required)")
-            continue
-        if not instructor_id_raw.isascii() or not instructor_id_raw.isdigit():
-            warnings.append(f"Row {row_num}: skipped — Staff ID {instructor_id_raw!r} is not a valid integer")
-            continue
         instructor_id = instructor_id_raw
 
         position = " ".join(str(row.get("Position", "")).split())
-        if has_position_column and not (preserve_missing and not position):
+        if has_position_column and position:
             if not is_editable_instructor_position(position):
                 warnings.append(
                     f"Row {row_num}: skipped (Position={position!r}; expected one of {list(EDITABLE_INSTRUCTOR_POSITION_VALUES)})"
                 )
                 continue
         elif (
-            "Instructor" in (reader.fieldnames or [])
+            str(row.get("Instructor", "")).strip()
             and not _is_truthy_export_value(row.get("Instructor", ""))
-            and not (preserve_missing and not str(row.get("Instructor", "")).strip())
         ):
             warnings.append(f"Row {row_num}: skipped (Instructor flag is not truthy)")
             continue
 
         raw_name = " ".join(str(row.get("Name", "")).split())
-        if not raw_name and not preserve_missing:
-            warnings.append(f"Row {row_num}: skipped — no instructor name found")
-            continue
         if not raw_name:
             warnings.append(
                 f"Row {row_num}: Staff ID {instructor_id} has no name — identity retained "
                 "with blank descriptive fields for review"
             )
 
-        if not preserve_missing:
-            if instructor_id in seen_ids:
-                warnings.append(f"Row {row_num}: duplicate Staff ID {instructor_id} skipped")
-                continue
-            seen_ids.add(instructor_id)
-
         first_name, last_name = _split_person_name(raw_name)
-        used_default_profile = (
+        incomplete = (
             (row.get("profile_source") or "").strip() not in {"", "0"}
             or (row.get("used_default_profile") or "").strip().lower() not in {"", "0", "false", "no", "n"}
         )
 
-        normalized_ids: dict[str, int | str] = {}
+        profile: dict[str, int | str] = {}
         for field in STYLE_COLOR_PROFILE_COLUMNS:
-            if preserve_missing and not str(row.get(field, "")).strip():
-                normalized_ids[field] = ""
-                used_default_profile = True
-                continue
-            default_value = int(profile.get(field, {
-                "primary_color_id": 1,
-                "secondary_color_id": 2,
-                "primary_style_id": 6,
-                "secondary_style_id": 5,
-            }[field]))
-            parsed_value, did_default = _normalize_profile_int(row.get(field, ""), default_value)
-            normalized_ids[field] = "" if preserve_missing and did_default else parsed_value
-            used_default_profile = used_default_profile or did_default
-
-        normalized_flags: dict[str, int | str] = {}
+            profile[field] = _parse_profile_id(row.get(field))
+            incomplete = incomplete or profile[field] == ""
         for field in CERTIFICATION_PROFILE_COLUMNS:
-            if preserve_missing and not str(row.get(field, "")).strip():
-                normalized_flags[field] = ""
-                if field not in {"is_team_captain", "can_teach_NL"}:
-                    used_default_profile = True
-                continue
-            default_value = bool(profile.get(field, {
-                "is_team_captain": False,
-                "can_teach_NL": True,
-                "can_teach_babies": False,
-                "can_teach_adults": False,
-                "can_teach_adapted": False,
-            }[field]))
-            parsed_value, did_default = _normalize_profile_bool(row.get(field, ""), default_value)
-            normalized_flags[field] = "" if preserve_missing and did_default else int(parsed_value)
-            used_default_profile = used_default_profile or did_default
+            profile[field] = _parse_profile_flag(row.get(field))
+            # The export need not state these two. An unreadable value still needs review.
+            optional = field in {"is_team_captain", "can_teach_NL"} and not str(row.get(field) or "").strip()
+            incomplete = incomplete or (profile[field] == "" and not optional)
 
         out_rows.append({
             "instructor_id": instructor_id,
             "first_name": first_name,
             "last_name": last_name,
-            "primary_color_id": normalized_ids["primary_color_id"],
-            "secondary_color_id": normalized_ids["secondary_color_id"],
-            "primary_style_id": normalized_ids["primary_style_id"],
-            "secondary_style_id": normalized_ids["secondary_style_id"],
-            "is_team_captain": normalized_flags["is_team_captain"],
-            "can_teach_NL": normalized_flags["can_teach_NL"],
-            "can_teach_babies": normalized_flags["can_teach_babies"],
-            "can_teach_adults": normalized_flags["can_teach_adults"],
-            "can_teach_adapted": normalized_flags["can_teach_adapted"],
-            "used_default_profile": 1 if used_default_profile else 0,
-            "profile_source": int(used_default_profile),
-        })
-        if preserve_missing:
+            **profile,
+            "used_default_profile": int(incomplete),
+            "profile_source": int(incomplete),
             # Class-supplemented identities have no active staff selection.
-            out_rows[-1]["available_for_slot"] = int(status.lower() == "active")
+            "available_for_slot": int(status.lower() == "active"),
+        })
 
     output = io.StringIO()
-    headers = INSTRUCTORS_INTERNAL_HEADERS + (["available_for_slot"] if preserve_missing else [])
-    writer = csv.DictWriter(output, fieldnames=headers, lineterminator="\n")
+    writer = csv.DictWriter(
+        output, fieldnames=[*INSTRUCTORS_INTERNAL_HEADERS, "available_for_slot"], lineterminator="\n"
+    )
     writer.writeheader()
     writer.writerows(out_rows)
 
-    if out_rows:
-        if any(str(row["used_default_profile"]) == "1" for row in out_rows):
-            warnings.append(
-                (
-                    "Jackrabbit staff identities have incomplete matcher-owned profile fields; "
-                    "review colors, styles, and teaching qualifications before matching"
-                    if preserve_missing
-                    else "ActiveStaff import used default instructor profile values for colors, "
-                    "styles, or teaching certifications where the export did not provide them"
-                )
-            )
+    if any(row["used_default_profile"] for row in out_rows):
+        warnings.append(
+            "Jackrabbit staff identities have incomplete matcher-owned profile fields; "
+            "review colors, styles, and teaching qualifications before matching"
+        )
 
     return output.getvalue(), warnings
 

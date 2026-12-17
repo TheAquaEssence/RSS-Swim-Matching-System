@@ -220,9 +220,9 @@ def test_renderer_checks_sources_and_redacts_unexpected_errors():
     };
     global.document = {getElementById: element};
     global.getElementByIdOrThrow = element;
-    global.window = {AquaInstructorDefaults: {loadInstructorDefaults: async () => {}}};
+    global.window = {};
     global.esc = value => String(value).replaceAll("<", "&lt;");
-    global.fetch = async () => ({ok:true, json:async () => ({ok:true,mode:"csv",status:"csv"})});
+    global.fetch = async () => ({ok:true, json:async () => ({ok:true,mode:"csv",status:"complete",selected_ids:["1"],complete_ids:["1"],incomplete_ids:[]})});
     require("./settings_files.js");
     require("vm").runInThisContext(require("fs").readFileSync("generate_flow.js","utf8"));
     (async () => {

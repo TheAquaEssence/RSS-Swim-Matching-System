@@ -90,9 +90,15 @@ html[data-theme="light"] .instructor-editor-table th {
   color: var(--warning);
 }
 
-.instructor-status-default {
+.instructor-status-unconfirmed {
   background: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
+}
+
+.instructor-status-gaps {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* Capability badges */
@@ -112,6 +118,8 @@ html[data-theme="light"] .instructor-editor-table th {
 .cap-adapted { background: rgba(167, 139, 250, 0.15); color: #a78bfa; }
 .cap-captain { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
 
+.cap-unset   { background: transparent; color: var(--warning); border: 1px dashed var(--warning); }
+
 /* Clickable capability toggles in the Manage Instructors table */
 .cap-toggle-wrap {
   display: flex;
@@ -126,6 +134,10 @@ html[data-theme="light"] .instructor-editor-table th {
   font-size: 11px;
   font-weight: 600;
   margin-right: 0;
+}
+
+.cap-toggle.cap-unset {
+  border: 1px dashed var(--warning);
 }
 
 .cap-toggle:disabled {

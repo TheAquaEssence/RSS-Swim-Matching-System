@@ -22,8 +22,7 @@ RANKINGS = {
 }
 PATCH = {"sessions/1", "instructors/101"}
 ROUTES = [
-    "pick_file", "reset_file", "clear_file", "instructor_defaults",
-    "settings/default_instructor_profile", "settings/use_db_instructors",
+    "pick_file", "reset_file", "clear_file", "settings/use_db_instructors",
     "settings/deselected_session_ids", "generate", "generate_historical_pairings",
     "import_jackrabbit_pairings", "instructors/import", "instructors/import/preview",
     "instructors/import/apply", "instructors/import/undo", "swimmers/current",
@@ -92,10 +91,6 @@ def test_shape_and_media_type_checked_before_work(guarded_client, route):
     ("pick_file", {"purpose": "classes", "selected_path": None}, "selected_path"),
     ("reset_file", {"purpose": {}}, "purpose"),
     ("clear_file", {}, "purpose"),
-    ("instructor_defaults", {}, "profile"),
-    ("instructor_defaults", {"profile": []}, "profile"),
-    ("instructor_defaults", {"profile": {"primary_color_id": True}}, "profile"),
-    ("settings/default_instructor_profile", {"profile": {"can_teach_NL": "false"}}, "profile"),
     ("settings/use_db_instructors", {"enabled": "false"}, "enabled"),
     ("settings/use_db_instructors", {}, "enabled"),
     ("settings/deselected_session_ids", {"ids": [1, False]}, "ids"),
@@ -136,8 +131,16 @@ def test_shape_and_media_type_checked_before_work(guarded_client, route):
     ("reference_table/save", {"purpose": "personality_colors", "items": [None]}, "items"),
     ("reference_table/save", {"purpose": "personality_colors", "items": [{"fields": {"traits": []}}]}, "items"),
     ("instructor_style_color_editor/load", {"synthetic-marker": 1}, "field"),
-    ("instructor_style_color_editor/save", {"updates": [None]}, "updates"),
-    ("instructor_style_color_editor/save", {"updates": [{"source_row_number": True}]}, "updates"),
+    ("instructor_style_color_editor/save", {"updates": []}, "source_version"),
+    ("instructor_style_color_editor/save", {"source_version": "x", "updates": [None]}, "updates"),
+    ("instructor_style_color_editor/save",
+     {"source_version": "x", "updates": [{"source_row_number": True}]}, "updates"),
+    ("instructor_style_color_editor/save",
+     {"source_version": "x", "updates": [{"source_row_number": 2, "can_teach_babies": 1}]}, "updates"),
+    ("instructor_style_color_editor/save",
+     {"source_version": "x", "updates": [{"source_row_number": 2, "synthetic-marker": 1}]}, "updates"),
+    ("instructor_style_color_editor/save",
+     {"source_version": "x", "updates": [{"source_row_number": 2}, {"source_row_number": 2}]}, "source_row_number"),
 ])
 def test_invalid_fields_leave_state_unchanged(guarded_client, route, body, field):
     response = send(guarded_client, route, json=body)
@@ -191,20 +194,23 @@ def test_valid_editor_request_updates_only_selected_copy(services, tmp_path):
     assert loaded.status_code == 200
     update = {
         "source_row_number": loaded.json()["instructors"][0]["source_row_number"],
-        "primary_color_id": 3, "secondary_color_id": 4,
-        "primary_style_id": 1, "secondary_style_id": 2,
+        "primary_color_id": 3, "can_teach_babies": True, "can_teach_adults": None,
     }
-    response = client.post(f"{editor}/save", json={"updates": [update]})
+    body = {"source_version": loaded.json()["source_version"], "updates": [update]}
+    response = client.post(f"{editor}/save", json=body)
     assert response.status_code == 200
-    assert response.json()["instructors"][0]["primary_color_id"] == 3
+    saved, = response.json()["instructors"]
+    assert (saved["primary_color_id"], saved["can_teach_babies"], saved["can_teach_adults"]) == (3, True, None)
+    assert "can_teach_babies" not in saved["missing_fields"] and "can_teach_adults" in saved["missing_fields"]
+    stale = client.post(f"{editor}/save", json=body)
+    assert stale.status_code == 400 and "changed" in stale.json()["error"]
 
 
-@pytest.mark.parametrize("route", ["instructor_defaults", "settings/default_instructor_profile"])
-def test_default_profile_aliases_accept_renderer_types(services, route):
-    profile = {"primary_color_id": 3, "can_teach_adapted": True}
-    response = send(TestClient(server.create_app(services)), route, json={"profile": profile})
-    assert response.status_code == 200
-    assert profile.items() <= response.json()["profile"].items()
+def test_editor_requires_a_selected_file(services):
+    services.state.settings["last_selected_files"]["instructors"] = ""
+    response = TestClient(server.create_app(services)).post("/api/instructor_style_color_editor/load", json={})
+    assert response.status_code == 400
+    assert "Select an instructor file" in response.json()["error"]
 
 
 def test_unexpected_body_read_failure_is_not_a_bad_request(services, monkeypatch):

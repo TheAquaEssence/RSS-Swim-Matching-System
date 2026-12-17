@@ -100,12 +100,16 @@ Check the counts and IDs beside the file name before generating.
   from the selected reference tables also makes a profile incomplete. Save and
   close the editor to refresh the pool. Gaps in qualified staffing can leave groups
   unassigned.
+- The warning under the counts lists each incomplete ID with the fields that are
+  not set. It disappears once those fields are filled in.
 - Fix duplicate or blank IDs in the source and choose **Recheck pool**.
   If the database is unavailable, restore access and recheck before matching.
 
 For a full-profile CSV, turn off **Use saved instructor profiles**. The file
-must supply the profiles as well as availability. The pool check in CSV mode
-does not compare the file against saved profiles.
+must supply the profiles as well as availability. The same counts and warning
+appear, but they describe the profiles in the file. Choose
+[Edit instructor profiles](#76-edit-profiles-in-the-selected-instructor-file)
+to fill in anything that is not set.
 
 ### Step 3: Choose teaching history for this run
 
@@ -363,52 +367,26 @@ Best practice:
 
 - If you need a brand new style, add it through `instructor_styles.csv` first, then reopen the rankings editor and place it correctly for each swimmer type.
 
-### 7.6 Edit Instructor Styles And Colors Directly On The Selected Instructor File
+### 7.6 Edit Profiles In The Selected Instructor File
 
-In CSV mode, an **Edit styles and colors** button appears beside the selected file.
+In CSV mode, an **Edit instructor profiles** button appears beside the selected
+file. Use it to set colors, styles and the baby, adult and adapted teaching
+qualifications in that file. It also works with a partner staff export.
 
-Use this when you want to update instructor personality and style assignments directly in the selected instructor source file.
+- **Not set** means the file has no usable value. The app never fills it in for
+  you.
+- A warning beside each instructor lists what is not set. If you have the
+  details, choose them here. Otherwise leave **Not set**.
+- You can save with blanks. An instructor stays out of matching until every
+  value is set.
+- **Save** writes only the fields you changed. Opening the editor does not change
+  the file.
+- If the file changes while the editor is open, **Save** stops. Close the editor
+  and open it again.
 
-This is especially useful when:
-
-- the selected instructors file is a partner staff export that already contains profile columns
-- you need to correct style or color IDs before generating
-
-**Before you open this editor**, fill in the baby, adult and adapted
-qualifications for every instructor in the file. The editor does not show them.
-
-- Opening it writes the [default instructor profile](#77-edit-the-default-instructor-profile)
-  values into blank fields, including qualifications. Those rows show
-  **Using defaults**.
-- **Save** marks every listed instructor as complete, including rows you did not
-  change. An instructor can then be matched on a qualification nobody confirmed.
-
-If you already saved with blanks, correct the `can_teach_babies`,
-`can_teach_adults` and `can_teach_adapted` columns in the file before matching.
-
-### 7.7 Edit The Default Instructor Profile
-
-In **Data & settings**, click **Edit** beside **Default instructor profile**.
-
-These values fill blank fields in a selected instructor file. They do not
-complete a profile. Matching leaves out an instructor whose profile still relies
-on them until someone completes it. The exception is **Save** in
-[Edit styles and colors](#76-edit-instructor-styles-and-colors-directly-on-the-selected-instructor-file),
-which marks filled rows as complete.
-
-The default profile covers:
-
-- primary color
-- secondary color
-- primary style
-- secondary style
-- team captain flag
-- NL flag
-- baby qualification
-- adult qualification
-- adapted qualification
-
-To complete an instructor, see [An instructor was left out of matching](#an-instructor-was-left-out-of-matching).
+Rows marked `used_default_profile` or `profile_source` hold values that nobody
+confirmed, so every field shows **Not set**. Saving a change to such a row keeps
+only the values you chose.
 
 ## 8. Review Flags
 
@@ -440,7 +418,7 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | `continuity_blocked_by_baby_capability` | Baby capability blocked continuity | `review` | A baby swimmer had continuity, but that instructor is not baby-capable | Verify the instructor qualification record |
 | `continuity_pairing_conflict` | Pairing continuity conflict | `review` | A pair lost continuity because the prior instructor was assigned to a private continuity swimmer | Review the pairing decision |
 | `non_response_swimmer_type` | Default swimmer type used | `review` | The swimmer used the `Non-Response / Unknown` type because survey data was not provided | Update the swimmer type |
-| `default_instructor_profile` | Default instructor profile used | `review` | An older result used default values for missing profile data. Current runs leave that instructor out instead | Complete the instructor profile |
+| `default_instructor_profile` | Default instructor profile used | `review` | Appears only in older results that filled missing profile data with default values. Current runs leave that instructor out instead | Complete the instructor profile |
 | `pre_assigned_instructor` | Pre-assigned instructor | `info` | Older compatibility input preserved an existing assignment; outside the blank-instructor release workflow | Verify that the correct input workflow was used |
 | `registered_class_not_found` | Registered class not found | `review` | The swimmer's registered class name was not found in the selected classes file | Verify class registration |
 | `registered_class_full` | Registered class full | `review` | The swimmer's class exists, but the fixed-roster import could not place them into that class row | Verify class registration |
@@ -504,13 +482,28 @@ instructor needs both names, both colors, both styles, and a yes or no for baby,
 adult and adapted teaching.
 
 - With saved profiles: open **Manage Instructors**, click **Edit** beside the
-  instructor, complete the fields and save.
-- With a full-profile CSV: complete the columns in the file. Use `1` for yes and
-  `0` for no. If the file has a `used_default_profile` column, check every value
-  in that row, then set it to `0`.
+  instructor, complete the fields and save. Choose **Yes** or **No** for each
+  qualification. **Not set** means nobody has answered yet.
+- With a full-profile CSV: use
+  [Edit instructor profiles](#76-edit-profiles-in-the-selected-instructor-file),
+  or complete the columns in the file. Use `1` for yes and `0` for no. If you
+  edit the file yourself and it has a `used_default_profile` or `profile_source`
+  column, check every value in that row, then set that column to `0`.
 
-Run matching again afterwards. Changing the default instructor profile does not
-complete anyone.
+Run matching again afterwards.
+
+### Qualifications became "Not set" after an update
+
+Earlier versions recorded an unanswered qualification as "no". The update sets
+the baby, adult and adapted qualifications of every incomplete saved profile to
+**Not set**, so nobody is matched on an unconfirmed value. Complete profiles keep
+their answers.
+
+Check these by hand, because the app cannot tell a guess from a real answer:
+
+- complete saved profiles whose "no" came from an unticked box
+- instructor files saved with the earlier **Edit styles and colors** editor,
+  which filled blanks with default values
 
 ### The results look technically valid but not operationally ready
 

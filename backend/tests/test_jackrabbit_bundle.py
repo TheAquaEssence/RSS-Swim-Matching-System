@@ -175,7 +175,7 @@ def test_header_only_staff_is_supplemented_from_class_identity_without_invented_
     assert identity["first_name"] == "Taylor"
     assert identity["primary_color_id"] is None
     assert identity["primary_style_id"] is None
-    assert identity["can_teach_adapted"] == 0
+    assert identity["can_teach_adapted"] is None
     assert any("identity fields only" in warning for warning in payload["warnings"])
 
     generation = TestClient(server.create_app(services)).post(

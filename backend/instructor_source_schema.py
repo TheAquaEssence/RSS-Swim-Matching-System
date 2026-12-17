@@ -28,8 +28,6 @@ CERTIFICATION_PROFILE_COLUMNS = (
     "can_teach_adapted",
 )
 
-SOURCE_PROFILE_COLUMNS = STYLE_COLOR_PROFILE_COLUMNS + CERTIFICATION_PROFILE_COLUMNS + ("used_default_profile",)
-
 
 def canonical_editable_instructor_position(value: str | None) -> str | None:
     normalized = " ".join(str(value or "").split())

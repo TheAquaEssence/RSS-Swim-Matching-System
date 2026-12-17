@@ -24,10 +24,23 @@ function setInstructorEditFormError(msg) {
 }
 
 function instructorProfileStatusInfo(profileSource) {
-  if (profileSource === 0) return { label: "Complete", cls: "instructor-status-complete" };
-  if (profileSource === 1) return { label: "Default",  cls: "instructor-status-default" };
-  return                         { label: "Partial",   cls: "instructor-status-partial" };
+  if (profileSource === 0) return { label: "Complete",   cls: "instructor-status-complete" };
+  if (profileSource === 1) return { label: "Incomplete", cls: "instructor-status-unconfirmed" };
+  return                         { label: "Partial",    cls: "instructor-status-partial" };
 }
+
+// Describe what staff still need to fill in, or return "" for a complete profile.
+function describeInstructorGaps(inst) {
+  if (!inst.needs_update) return "";
+  const { colors = [], styles = [] } = instructorEditorState || {};
+  const { missingProfileFields, describeMissingFields } = window.AquaSettingsFiles;
+  return `Not set: ${describeMissingFields([
+    ...["first_name", "last_name"].filter((field) => !String(inst[field] || "").trim()),
+    ...missingProfileFields(inst, colors, styles),
+  ])}`;
+}
+
+const isQualificationUnset = (inst, field) => field !== "is_team_captain" && (inst[field] ?? null) === null;
 
 function buildCapabilityBadgesHtml(instructor) {
   const caps = [];
@@ -35,6 +48,9 @@ function buildCapabilityBadgesHtml(instructor) {
   if (instructor.can_teach_adults)  caps.push({ label: "Adults",  cls: "cap-adults"  });
   if (instructor.can_teach_adapted) caps.push({ label: "Adapted", cls: "cap-adapted" });
   if (instructor.is_team_captain)   caps.push({ label: "Captain", cls: "cap-captain" });
+  [["can_teach_babies", "Babies"], ["can_teach_adults", "Adults"], ["can_teach_adapted", "Adapted"]]
+    .filter(([field]) => isQualificationUnset(instructor, field))
+    .forEach(([, label]) => caps.push({ label: `${label} not set`, cls: "cap-unset" }));
   if (caps.length === 0) return '<span style="color:var(--muted);font-size:12px">None</span>';
   return caps.map((c) => `<span class="cap-badge ${esc(c.cls)}">${esc(c.label)}</span>`).join("");
 }
@@ -53,6 +69,19 @@ function buildCapabilityToggles(inst) {
     const enabled = Boolean(inst[field]);
     const btn = document.createElement("button");
     btn.type = "button";
+    if (isQualificationUnset(inst, field)) {
+      // A toggle would have to guess the first answer. Let staff choose Yes or No.
+      btn.className = "cap-badge cap-toggle cap-unset";
+      btn.textContent = `${label} not set`;
+      btn.setAttribute("aria-label", `${label} not set for ${inst.first_name} ${inst.last_name} (${inst.instructor_id}). Choose Yes or No`);
+      btn.title = `Choose Yes or No for ${label}`;
+      btn.addEventListener("click", () => {
+        openInstructorEditForm(inst);
+        document.getElementById(`instructor-edit-${field.replaceAll("_", "-")}`)?.focus();
+      });
+      wrap.appendChild(btn);
+      return;
+    }
     btn.className = `cap-badge cap-toggle ${cls}`;
     btn.classList.toggle("cap-toggle-off", !enabled);
     btn.textContent = label;
@@ -166,7 +195,7 @@ function renderInstructorEditor() {
   });
 
   if (sortKey) {
-    // Profile status ranks: Complete (0) < Partial (other) < Default (1)
+    // Profile status ranks: Complete (0) < Partial (other) < Incomplete (1)
     const statusRank = (inst) =>
       inst.profile_source === 0 ? 0 : inst.profile_source === 1 ? 2 : 1;
     filtered.sort((a, b) => {
@@ -195,7 +224,7 @@ function renderInstructorEditor() {
     const pct = total ? Math.round((complete / total) * 100) : 0;
     const incomplete = instructors.filter((i) => i.needs_update).length;
     const noCaps = instructors.filter(
-      (i) => !i.can_teach_babies && !i.can_teach_adults && !i.can_teach_adapted && !i.is_team_captain,
+      (i) => i.can_teach_babies === 0 && i.can_teach_adults === 0 && i.can_teach_adapted === 0 && !i.is_team_captain,
     ).length;
     const extra = filtered.length !== total ? ` · showing ${filtered.length}` : "";
     metaEl.textContent = `${complete} of ${total} profiles complete (${pct}%) · ${incomplete} incomplete${extra}`;
@@ -236,6 +265,13 @@ function renderInstructorEditor() {
     badge.className = `instructor-status-badge ${cls}`;
     badge.textContent = label;
     statusTd.appendChild(badge);
+    const gaps = describeInstructorGaps(inst);
+    if (gaps) {
+      const gapsEl = document.createElement("div");
+      gapsEl.className = "instructor-status-gaps";
+      gapsEl.textContent = gaps;
+      statusTd.appendChild(gapsEl);
+    }
 
     const capsTd = document.createElement("td");
     capsTd.appendChild(buildCapabilityToggles(inst));
@@ -477,15 +513,15 @@ function openInstructorEditForm(instructor) {
   setVal("instructor-edit-secondary-color", instructor.secondary_color_id ?? "");
   setVal("instructor-edit-primary-style",   instructor.primary_style_id ?? "");
   setVal("instructor-edit-secondary-style", instructor.secondary_style_id ?? "");
-  setChecked("instructor-edit-can-teach-babies",  instructor.can_teach_babies);
-  setChecked("instructor-edit-can-teach-adults",  instructor.can_teach_adults);
-  setChecked("instructor-edit-can-teach-adapted", instructor.can_teach_adapted);
+  setVal("instructor-edit-can-teach-babies",  instructor.can_teach_babies);
+  setVal("instructor-edit-can-teach-adults",  instructor.can_teach_adults);
+  setVal("instructor-edit-can-teach-adapted", instructor.can_teach_adapted);
   setChecked("instructor-edit-team-captain",      instructor.is_team_captain);
 
   const srcHint = document.getElementById("instructor-edit-profile-source-hint");
   if (srcHint) {
-    const labels = { 0: "Profile complete", 1: "Using all defaults. Please fill in.", 2: "Partially configured" };
-    srcHint.textContent = labels[instructor.profile_source] ?? "";
+    const gaps = describeInstructorGaps(instructor);
+    srcHint.textContent = gaps ? `${gaps}. This instructor cannot be matched until it is complete.` : "Profile complete";
   }
 
   const lastUpdated = document.getElementById("instructor-edit-last-updated");
@@ -524,9 +560,9 @@ async function saveInstructorEditForm() {
     secondary_color_id:  getIntOrNull("instructor-edit-secondary-color"),
     primary_style_id:    getIntOrNull("instructor-edit-primary-style"),
     secondary_style_id:  getIntOrNull("instructor-edit-secondary-style"),
-    can_teach_babies:    getChecked("instructor-edit-can-teach-babies"),
-    can_teach_adults:    getChecked("instructor-edit-can-teach-adults"),
-    can_teach_adapted:   getChecked("instructor-edit-can-teach-adapted"),
+    can_teach_babies:    getIntOrNull("instructor-edit-can-teach-babies"),
+    can_teach_adults:    getIntOrNull("instructor-edit-can-teach-adults"),
+    can_teach_adapted:   getIntOrNull("instructor-edit-can-teach-adapted"),
     is_team_captain:     getChecked("instructor-edit-team-captain"),
   };
 
@@ -650,7 +686,7 @@ function setInstructorImportReviewError(msg) {
 }
 
 function instructorImportFieldValueLabel(field, value) {
-  if (value === null || value === undefined || value === "") return "(none)";
+  if (value === null || value === undefined || value === "") return field.startsWith("can_teach") ? "Not set" : "(none)";
   if (field.startsWith("can_teach") || field === "is_team_captain") return value ? "Yes" : "No";
   if (field.endsWith("_color_id") || field.endsWith("_style_id")) {
     const options = field.includes("color")
@@ -1219,7 +1255,7 @@ function wireInstructorEditor() {
        "instructor-edit-can-teach-adults",
        "instructor-edit-can-teach-adapted"].forEach((id) => {
         const el = document.getElementById(id);
-        if (el) el.checked = true;
+        if (el) el.value = "1";
       });
     });
   }

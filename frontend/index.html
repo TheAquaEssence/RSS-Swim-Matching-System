@@ -155,6 +155,10 @@
         <div class="file-row-left">
           <span class="file-label" id="instructorsLabel">Available instructors for this slot</span>
           <div class="file-meta" id="instructorsFileMeta" role="status" aria-live="polite">Checking instructor pool…</div>
+          <details class="instructors-incomplete hidden" id="instructorsIncomplete">
+            <summary id="instructorsIncompleteSummary"></summary>
+            <ul id="instructorsIncompleteList"></ul>
+          </details>
           <label class="use-db-instructors-toggle">
             <input type="checkbox" id="useDbInstructorsToggle" aria-describedby="instructorsFileMeta" />
             <span>Use saved instructor profiles</span>
@@ -166,7 +170,7 @@
           <span class="file-meta hidden" id="instructorsDbEditorHint">
             <button class="link-button" id="instructorsDbEditorHintLink" type="button">Manage Instructors</button></span>
           <button class="button button-secondary hidden" id="instructorsStylesColorsEditButton" type="button"
-            aria-labelledby="instructorsStylesColorsEditButton instructorsLabel">Edit styles and colors</button>
+            aria-labelledby="instructorsStylesColorsEditButton instructorsLabel">Edit instructor profiles</button>
           <button class="button button-secondary" id="instructorsBrowseButton" type="button"
             aria-labelledby="instructorsBrowseButton instructorsLabel">Select file</button>
           <button class="button button-ghost" id="instructorsResetButton" type="button"
@@ -453,17 +457,6 @@
               <button class="button button-secondary" id="manageInstructorsButton" type="button">Manage instructors</button>
             </div>
           </div>
-
-          <div class="file-row">
-            <div class="file-row-left">
-              <span class="file-label" id="defaultInstructorLabel">Default instructor profile</span>
-              <div class="file-meta" id="instructorDefaultsMeta">Loading default instructor profile...</div>
-            </div>
-            <div class="file-row-right">
-              <button class="button button-secondary" id="defaultInstructorEditButton" type="button"
-                aria-labelledby="defaultInstructorEditButton defaultInstructorLabel">Edit</button>
-            </div>
-          </div>
           </section>
           </div>
         </details>
@@ -561,81 +554,28 @@
     </div>
   </dialog>
 
-  <dialog id="instructor-defaults-modal" class="rankings-editor-modal instructor-defaults-modal"
-    aria-labelledby="instructor-defaults-title">
-    <div class="rankings-editor-header">
-      <div>
-        <h2 class="rankings-editor-title" id="instructor-defaults-title">Edit default instructor profile</h2>
-        <p class="rankings-editor-subtitle">Used when an instructor is missing color, style, or certification data.</p>
-      </div>
-      <button class="drawer-close" id="instructor-defaults-close" type="button" aria-label="Close default instructor profile editor">&times;</button>
-    </div>
-
-    <div class="instructor-defaults-panel">
-      <p class="card-hint small">
-        Matches using this fallback will be flagged for review. Your selections are saved locally for next time.
-      </p>
-
-      <div class="instructor-defaults-grid">
-        <label class="instructor-defaults-field">
-          <span>Primary color</span>
-          <select id="defaultInstructorPrimaryColor"></select>
-        </label>
-        <label class="instructor-defaults-field">
-          <span>Secondary color</span>
-          <select id="defaultInstructorSecondaryColor"></select>
-        </label>
-        <label class="instructor-defaults-field">
-          <span>Primary style</span>
-          <select id="defaultInstructorPrimaryStyle"></select>
-        </label>
-        <label class="instructor-defaults-field">
-          <span>Secondary style</span>
-          <select id="defaultInstructorSecondaryStyle"></select>
-        </label>
-      </div>
-
-      <div class="instructor-defaults-checks">
-        <label class="instructor-defaults-check"><input type="checkbox" id="defaultInstructorCanTeachNL"> Can teach NL</label>
-        <label class="instructor-defaults-check"><input type="checkbox" id="defaultInstructorCanTeachBabies"> Can teach babies</label>
-        <label class="instructor-defaults-check"><input type="checkbox" id="defaultInstructorCanTeachAdults"> Can teach adults</label>
-        <label class="instructor-defaults-check"><input type="checkbox" id="defaultInstructorCanTeachAdapted"> Can teach adapted</label>
-        <label class="instructor-defaults-check"><input type="checkbox" id="defaultInstructorTeamCaptain"> Team captain</label>
-      </div>
-
-      <div class="file-meta" id="instructorDefaultsModalMeta">Loading default instructor profile...</div>
-    </div>
-
-    <div class="rankings-editor-actions">
-      <button class="button button-ghost" id="resetInstructorDefaultsButton" type="button">Reset to app defaults</button>
-      <div class="instructor-defaults-actions">
-        <button class="button button-ghost" id="instructorDefaultsCancelButton" type="button">Close</button>
-        <button class="button button-primary" id="saveInstructorDefaultsButton" type="button">Save</button>
-      </div>
-    </div>
-  </dialog>
-
   <dialog id="instructor-style-color-editor-modal" class="rankings-editor-modal instructor-style-color-editor-modal"
     aria-labelledby="instructor-style-color-editor-title">
     <div class="rankings-editor-header">
       <div>
-        <h2 class="rankings-editor-title" id="instructor-style-color-editor-title">Edit instructor styles and colors</h2>
+        <h2 class="rankings-editor-title" id="instructor-style-color-editor-title">Edit instructor profiles</h2>
         <p class="rankings-editor-subtitle">
-          Assign styles and colors for the currently selected instructors file. Only active rows in the allowed teaching positions are shown.
+          Set colors, styles and teaching qualifications in the selected instructor file. Only active rows in the allowed teaching positions are shown.
         </p>
       </div>
-      <button class="drawer-close" id="instructor-style-color-editor-close" type="button" aria-label="Close instructor styles and colors editor">&times;</button>
+      <button class="drawer-close" id="instructor-style-color-editor-close" type="button" aria-label="Close instructor profiles editor">&times;</button>
     </div>
 
     <div class="rankings-editor-toolbar instructor-style-color-editor-toolbar">
       <label class="rankings-editor-picker instructor-style-color-search">
         <span>Find instructor</span>
-        <input id="instructor-style-color-editor-search" class="rankings-editor-input" type="text" placeholder="Search by name or position" />
+        <input id="instructor-style-color-editor-search" class="rankings-editor-input" type="text" placeholder="Search by name, ID or position" />
       </label>
       <div class="rankings-editor-meta" id="instructor-style-color-editor-meta">Loading instructor file...</div>
     </div>
 
-    <div id="instructor-style-color-editor-error" class="rankings-editor-error hidden"></div>
+    <div class="instructor-style-color-editor-summary" id="instructor-style-color-editor-summary" role="status"></div>
+    <div id="instructor-style-color-editor-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-style-color-editor-table-wrap">
       <table class="results-table instructor-style-color-editor-table">
@@ -643,6 +583,9 @@
           <tr>
             <th>Instructor</th>
             <th>Position</th>
+            <th>Babies</th>
+            <th>Adults</th>
+            <th>Adapted</th>
             <th>Primary color</th>
             <th>Secondary color</th>
             <th>Primary style</th>
@@ -759,10 +702,22 @@
         </label>
       </div>
 
+      <div class="instructor-defaults-grid">
+        <label class="instructor-defaults-field">
+          <span>Can teach babies</span>
+          <select id="instructor-edit-can-teach-babies"><option value="">Not set</option><option value="1">Yes</option><option value="0">No</option></select>
+        </label>
+        <label class="instructor-defaults-field">
+          <span>Can teach adults</span>
+          <select id="instructor-edit-can-teach-adults"><option value="">Not set</option><option value="1">Yes</option><option value="0">No</option></select>
+        </label>
+        <label class="instructor-defaults-field">
+          <span>Can teach adapted</span>
+          <select id="instructor-edit-can-teach-adapted"><option value="">Not set</option><option value="1">Yes</option><option value="0">No</option></select>
+        </label>
+      </div>
+
       <div class="instructor-defaults-checks">
-        <label class="instructor-defaults-check"><input type="checkbox" id="instructor-edit-can-teach-babies"> Can teach babies</label>
-        <label class="instructor-defaults-check"><input type="checkbox" id="instructor-edit-can-teach-adults"> Can teach adults</label>
-        <label class="instructor-defaults-check"><input type="checkbox" id="instructor-edit-can-teach-adapted"> Can teach adapted</label>
         <label class="instructor-defaults-check"><input type="checkbox" id="instructor-edit-team-captain"> Team captain</label>
       </div>
 
@@ -809,7 +764,7 @@
   <script src="./profile_drawer.js"></script>
   <script src="./settings_files.js"></script>
   <script src="./reference_editors.js"></script>
-  <script src="./instructor_defaults.js"></script>
+  <script src="./instructor_file_editor.js"></script>
   <script src="./instructor_editor.js"></script>
   <script src="./swimmer_editor.js"></script>
   <script src="./session_selector.js"></script>

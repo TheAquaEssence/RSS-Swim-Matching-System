@@ -344,26 +344,6 @@ html[data-theme="light"] .drawer-close:hover {
   font-size: 11px;
 }
 
-.instructor-defaults-modal[open] {
-  width: min(720px, calc(100vw - 64px));
-}
-
-.instructor-defaults-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 18px 20px;
-  overflow-y: auto;
-}
-
-.instructor-defaults-panel .card-hint {
-  margin: 0 0 16px;
-  padding: 11px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning) 22%, var(--border));
-  border-radius: 10px;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--warning) 6%, var(--card-2));
-}
-
 .instructor-defaults-field,
 .instructor-defaults-check {
   border-radius: 10px;
@@ -376,7 +356,7 @@ html[data-theme="light"] .drawer-close:hover {
 }
 
 .instructor-style-color-editor-modal[open] {
-  width: min(1180px, calc(100vw - 64px));
+  width: min(1360px, calc(100vw - 64px));
 }
 
 .instructor-style-color-editor-table-wrap,

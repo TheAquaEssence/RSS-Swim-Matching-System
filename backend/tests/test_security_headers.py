@@ -99,7 +99,7 @@ def test_static_js_and_css_are_no_cache(client):
         "/profile_drawer.js",
         "/settings_files.js",
         "/reference_editors.js",
-        "/instructor_defaults.js",
+        "/instructor_file_editor.js",
         "/styles/base.css",
         "/styles/results.css",
         "/styles/overlays.css",

@@ -15,22 +15,6 @@ if TYPE_CHECKING:
     from backend.services.repository import SqliteRepository
 
 
-class DefaultProfile(TypedDict, total=False):
-    primary_color_id: RecordId
-    secondary_color_id: RecordId
-    primary_style_id: RecordId
-    secondary_style_id: RecordId
-    is_team_captain: bool
-    can_teach_NL: bool
-    can_teach_babies: bool
-    can_teach_adults: bool
-    can_teach_adapted: bool
-
-
-class InstructorDefaults(TypedDict):
-    profile: DefaultProfile
-
-
 class DatabaseToggle(TypedDict):
     enabled: bool
 
@@ -49,10 +33,7 @@ class SettingsFilesDependencies:
     _settings_lock: Any
     get_settings: Callable[[], dict]
     validate_and_fixup: Callable[[dict], None]
-    make_default_settings: Callable[[], dict]
-    _sanitize_instructor_default_profile: Callable[[dict | None], dict]
     save_settings: Callable[[dict], None]
-    _build_instructor_defaults_payload: Callable[[dict | None], dict]
     repository: "SqliteRepository"
     _sanitize_session_id_list: Callable[[Any], list[int]]
     pick_csv_file_win32: Callable[[], str]
@@ -78,37 +59,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         response_payload["source_readiness"] = source_readiness(
             response_payload, deps.resolve_from_root, deps.repository, deps.app_data_root,
         )
-        response_payload["app_default_instructor_profile"] = deps.make_default_settings()["default_instructor_profile"]
         return JSONResponse(response_payload, headers=deps.NO_CACHE)
-
-    @router.get("/api/instructor_defaults")
-    def get_instructor_defaults():
-        with deps._settings_lock:
-            profile = deps._sanitize_instructor_default_profile(deps.settings.get("default_instructor_profile"))
-            deps.settings["default_instructor_profile"] = dict(profile)
-            deps.save_settings(deps.settings)
-        return JSONResponse(deps._build_instructor_defaults_payload(profile), headers=deps.NO_CACHE)
-
-    @router.post("/api/instructor_defaults")
-    async def save_instructor_defaults(request: Request):
-        body = await read_body(request, InstructorDefaults)
-        profile = deps._sanitize_instructor_default_profile(body["profile"])
-        try:
-            with deps._settings_lock:
-                deps.settings["default_instructor_profile"] = dict(profile)
-                deps.validate_and_fixup(deps.settings)
-                deps.save_settings(deps.settings)
-            return JSONResponse(deps._build_instructor_defaults_payload(profile), headers=deps.NO_CACHE)
-        except OSError:
-            return JSONResponse(
-                {"ok": False, "error": "Could not save default instructor profile"},
-                status_code=500,
-                headers=deps.NO_CACHE,
-            )
-
-    @router.post("/api/settings/default_instructor_profile")
-    async def save_default_instructor_profile(request: Request):
-        return await save_instructor_defaults(request)
 
     @router.post("/api/settings/use_db_instructors")
     async def save_use_db_instructors(request: Request):

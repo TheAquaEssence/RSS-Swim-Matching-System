@@ -82,6 +82,62 @@
     browseButton.textContent = selectedPath ? "Change file" : "Select file";
   }
 
+  const TRAIT_FIELDS = {
+    primary_color_id: "primary color",
+    secondary_color_id: "secondary color",
+    primary_style_id: "primary style",
+    secondary_style_id: "secondary style",
+  };
+  const QUALIFICATION_FIELDS = {
+    can_teach_babies: "baby qualification",
+    can_teach_adults: "adult qualification",
+    can_teach_adapted: "adapted qualification",
+  };
+
+  /** List a profile's unset or unrecognized colors, styles and qualifications. */
+  function missingProfileFields(profile, colors, styles) {
+    return [
+      ...Object.keys(TRAIT_FIELDS).filter((field) => {
+        const options = field.includes("color") ? colors : styles;
+        return !options.some((option) => Number(option.id) === Number(profile[field] ?? 0));
+      }),
+      ...Object.keys(QUALIFICATION_FIELDS).filter((field) => (profile[field] ?? null) === null),
+    ];
+  }
+
+  /** Describe missing fields in words, grouping colors with styles and all three qualifications. */
+  function describeMissingFields(fields) {
+    const parts = [];
+    if (fields.includes("first_name")) parts.push("first name");
+    if (fields.includes("last_name")) parts.push("last name");
+    for (const [labels, group] of [
+      [TRAIT_FIELDS, "colors and styles"],
+      [QUALIFICATION_FIELDS, "teaching qualifications"],
+    ]) {
+      const missing = Object.keys(labels).filter((field) => fields.includes(field));
+      if (missing.length === Object.keys(labels).length) parts.push(`all ${group}`);
+      else parts.push(...missing.map((field) => labels[field]));
+    }
+    // The marker alone means that the file still holds unconfirmed default values.
+    return parts.join(", ") || "confirmed values";
+  }
+
+  function renderIncompleteInstructors(data) {
+    const details = document.getElementById("instructorsIncomplete");
+    if (!details) return;
+    const ids = data?.status === "needs_completion" ? data.incomplete_ids : [];
+    details.classList.toggle("hidden", !ids.length);
+    if (!ids.length) return;
+    details.open = ids.length <= 5;
+    getRequiredElement("instructorsIncompleteSummary").textContent =
+      `${ids.length} instructor${ids.length === 1 ? " has" : "s have"} details that are not set`;
+    getRequiredElement("instructorsIncompleteList").replaceChildren(...ids.map((id) => {
+      const item = document.createElement("li");
+      item.textContent = `Instructor ${id}: ${describeMissingFields(data.missing_fields?.[id] ?? [])}`;
+      return item;
+    }));
+  }
+
   function poolMessage(data) {
     const saved = data.mode === "database";
     const selection = saved
@@ -95,19 +151,21 @@
       case "database_unavailable": return "Saved profiles unavailable. Restore database access and recheck the pool before matching.";
       case "references_unavailable": return "Check personality colors and instructor styles in Data & settings, then recheck the pool.";
       case "empty_database": return `Database empty. Import the missing IDs (${data.missing_ids.join(", ")}) in Manage Instructors and complete their profiles.`;
-      case "csv": return "Full-profile CSV mode. The file must supply traits and qualifications. Saved profiles are off.";
       case "csv_needs_profiles": return "CSV mode requires names, colors, styles and qualifications. Turn on saved profiles for this ID list or select a full-profile CSV.";
       case "complete":
       case "needs_completion": {
         const group = (ids, label) => `${ids.length} ${label}${ids.length ? ` (${ids.join(", ")})` : ""}`;
         const summary = [
+          ...(saved ? [] : ["CSV profiles"]),
           `${data.selected_ids.length} selected`,
           group(data.complete_ids, "complete"),
-          group(data.missing_ids, "missing"),
+          ...(saved ? [group(data.missing_ids, "missing")] : []),
           group(data.incomplete_ids, "incomplete"),
         ].join(" · ");
-        return data.status === "complete" ? summary :
-          `${summary}. In Manage Instructors, import missing IDs and complete names, colors, styles and qualifications. Only complete profiles can teach.`;
+        if (data.status === "complete") return summary;
+        return `${summary}. ${saved
+          ? "In Manage Instructors, import missing IDs and complete names, colors, styles and qualifications."
+          : "If you have the missing details, choose Edit instructor profiles to add them."} Only complete profiles can teach.`;
       }
       default: throw new Error("Unknown pool status");
     }
@@ -118,6 +176,7 @@
     meta.classList.remove("valid");
     meta.classList.add("missing");
     meta.textContent = message;
+    renderIncompleteInstructors(null);
   }
 
   async function refreshPoolReadiness(settings) {
@@ -131,6 +190,7 @@
     const prefix = selected ? `${label}${getFileNameFromPath(selected)} · ` : "";
     meta.classList.remove("missing", "valid");
     meta.textContent = `${prefix}Checking instructor pool…`;
+    renderIncompleteInstructors(null);
     getRequiredElement("instructorsBrowseButton").textContent = selected ? "Change file" : "Select file";
     document.getElementById("instructorsStylesColorsEditButton")?.classList.toggle("hidden", usingDb || !selected);
     document.getElementById("instructorsDbEditorHint")?.classList.toggle("hidden", !usingDb);
@@ -142,8 +202,8 @@
         throw new Error("Could not verify pool");
       }
       meta.textContent = prefix + poolMessage(data);
-      if (data.status === "complete") meta.classList.add("valid");
-      else if (data.status !== "csv") meta.classList.add("missing");
+      meta.classList.add(data.status === "complete" ? "valid" : "missing");
+      renderIncompleteInstructors(data);
     } catch {
       if (request !== poolRequest) return;
       showPoolError(`${prefix}Could not check instructor profiles. Recheck the pool before matching.`);
@@ -176,7 +236,6 @@
     renderOneFile(settings, "personality_colors", "personalityColorsFileMeta", "personalityColorsBrowseButton");
     renderOneFile(settings, "instructor_styles", "instructorStylesFileMeta", "instructorStylesBrowseButton");
     renderOneFile(settings, "swimmer_types", "swimmerTypesFileMeta", "swimmerTypesBrowseButton");
-    await window.AquaInstructorDefaults.loadInstructorDefaults(settings);
     await poolCheck;
     if (request === sourceRequest) updateGenerateEnabled(settings);
     return settings;
@@ -219,6 +278,7 @@
     wireAction("/api/clear_file", "instructors", "instructorsResetButton");
     document.getElementById("instructorsRecheckButton")?.addEventListener("click", () => refreshUiFromHost());
     document.getElementById("instructor-editor-modal")?.addEventListener("close", () => refreshUiFromHost());
+    document.getElementById("instructor-style-color-editor-modal")?.addEventListener("close", () => refreshUiFromHost());
 
     for (const [purpose, browseId, resetId] of [
       ["swimmer_type_color_rankings", "swimmerTypeColorRankingsBrowseButton", "swimmerTypeColorRankingsResetButton"],
@@ -279,6 +339,8 @@
     getSettingsFromHost,
     postJson,
     loadReferenceTableOptions,
+    missingProfileFields,
+    describeMissingFields,
     refreshUiFromHost,
   });
 })();

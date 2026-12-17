@@ -38,6 +38,16 @@ Version 5 adds a single pending bundle recovery record. It contains the
 target classes path and previous settings during a bundle transaction.
 See [persistence and crash safety](persistence-safety.md).
 
+## Unknown teaching qualifications
+
+Version 6 lets `can_teach_babies`, `can_teach_adults` and `can_teach_adapted`
+be null, which means not set. Earlier versions stored a placeholder in every
+unconfirmed profile. The migration clears all three in each incomplete profile
+and in the rows kept for undoing an import, because it cannot tell a placeholder
+from an answer. Complete profiles and all other columns keep their values.
+
+Earlier app versions cannot open the upgraded database.
+
 ## Upgrade and failure behavior
 
 The desktop host should treat database initialization failure as a startup
