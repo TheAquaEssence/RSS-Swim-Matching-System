@@ -26,18 +26,8 @@ def launch_token_from_environment() -> str | None:
 
 
 def requires_launch_token(path: str) -> bool:
-    """Identify API and private-data paths covered by capability authentication."""
-
-    if path in _PUBLIC_API_PATHS:
-        return False
-    return (
-        path == "/api"
-        or path.startswith("/api/")
-        or path == "/jobs"
-        or path.startswith("/jobs/")
-        or path == "/xai"
-        or path.startswith("/xai/")
-    )
+    """Only health probes are public when Electron owns the service."""
+    return path not in _PUBLIC_API_PATHS
 
 
 @dataclass(frozen=True)

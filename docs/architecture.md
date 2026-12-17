@@ -21,9 +21,10 @@ Electron main process
     └── isolated CP-SAT solver worker
 ```
 
-Source-browser development uses the same FastAPI application through
-`python start.py`. The packaged application supplies a random loopback port,
-per-launch capability token, and application-data root.
+Electron is the staff interface and the default source launcher.
+`python start.py --dev-browser` opens the same UI for source development.
+The packaged application supplies a random loopback port, per-launch
+capability token and application-data root.
 
 ## Runtime sequence
 
@@ -42,33 +43,18 @@ per-launch capability token, and application-data root.
 
 ## Backend
 
-`backend/server.py` is the composition root and FastAPI application factory.
-It wires explicit state and services from `backend/application.py` into API
-routers:
+The [application factory](../backend/server.py) wires
+[services and state](../backend/application.py) into [routers](../backend/routers/)
+and [explainability routes](../backend/xai_router.py).
+[Request validation](../backend/request_validation.py) runs before any write
+or job launch. Invalid JSON, fields or types return 400 without echoing values.
+Unsupported media types return 415. File uploads use multipart forms.
 
-- `routers/generation.py` — solver generation and result retrieval
-- `routers/settings_files.py` — settings and file selection
-- `routers/instructors.py` — instructor CRUD/import/export
-- `routers/sessions.py` — historical pairing sessions
-- `routers/swimmers.py` — current-run swimmer edits
-- `routers/jackrabbit_import.py` — multipart bundle import
-- `xai_router.py` — explainability pages and APIs
-
-The settings, editor, import, session and generation routes use
-`backend/request_validation.py` to check JSON objects against strict request
-schemas before changing settings, preparing writable files, calling database
-mutations or starting a job. Invalid JSON, unexpected fields and incorrect
-types return HTTP 400 with an `error` message that omits submitted values.
-An unsupported media type returns 415. File uploads still use multipart forms.
-
-Generation accepts a bodyless POST or a JSON object. A request with
-`history_source` set to `database` uses only its `selected_session_ids`,
-an array of unique positive integers. Omitting the array or sending an empty
-array selects no sessions. The router sorts the IDs before the service captures
-the inputs. The `csv` and `none` modes ignore stored sessions. Only legacy
-requests without a source may send null for the IDs. They use the selected
-CSV or empty history. Saving deselected sessions requires an integer array
-and has no effect on generation. Invalid lists are rejected as a whole.
+See [GenerationRequest](../backend/routers/generation.py) for the typed payload,
+[history tests](../backend/tests/test_history_sources.py) for source selection
+and [mutation tests](../backend/tests/test_mutating_routes.py) for failure behavior.
+Empty database selections use no history. Keep legacy bodyless requests distinct
+from an explicit source selection.
 
 Core services are separated by responsibility:
 
@@ -81,15 +67,11 @@ Core services are separated by responsibility:
 
 ## Solver
 
-Version 1 has one production strategy: the Python OR-Tools CP-SAT worker in
-`solvers/python_cpsat/`. The three phases are:
-
-1. continuity matching;
-2. CP-SAT assignment optimization;
-3. explanation and review-flag generation.
-
-The worker process is an intentional crash and timeout boundary. Electron and
-FastAPI must not duplicate or bypass solver hard constraints.
+[Generation](../backend/services/generation_service.py) validates the reviewed
+choice before it starts the [isolated worker](../backend/solver_worker.py).
+The worker owns [fixed-roster matching](matching-process-rules-and-guidelines.md)
+and [CP-SAT optimization](CP_SAT_specification.md). It validates the combined
+result. The process boundary contains crashes and permits bounded timeouts.
 
 ## Persistence
 
@@ -115,8 +97,8 @@ contracts are in [database-schema-migrations.md](database-schema-migrations.md),
 
 - Backend sockets bind only to `127.0.0.1`.
 - Host headers are restricted to loopback names.
-- Protected application, job, and XAI routes require the per-launch token in
-  packaged mode.
+- Desktop requests require the per-launch token for all pages, assets and APIs
+  except `/api/health` and `/api/ready`.
 - Renderer Node integration is disabled; context isolation and sandboxing are
   enabled.
 - Navigation, popups, downloads, and file dialogs use validated allowlists.

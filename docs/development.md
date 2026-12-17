@@ -32,12 +32,8 @@ in `desktop/` for desktop source checks.
 
 ## Run the application
 
-```powershell
-python start.py
-```
-
-With `.venv` active, run `npm --prefix desktop start` for Electron. See
-[launch options and data paths](RUN_APP.md).
+With `.venv` active, run `python start.py` for Electron.
+Use `python start.py --dev-browser` for [browser-only development](RUN_APP.md#browser-only-development).
 
 ## Verification
 
@@ -81,6 +77,9 @@ not in developer instruction files.
 ## Engineering rules
 
 - Preserve the four hard constraints documented in the matching rules.
+- Read production loader CSVs through `DataLoader._read_csv()`. Preserve string
+  IDs, path contracts and artifact allowlists. Use dataclasses for domain objects.
+- Generate job IDs with `f"job_{secrets.token_hex(16)}"`.
 - Keep solver weights and thresholds in
   `solvers/python_cpsat/engine/config.py`.
 - Use `Path.is_relative_to()` for containment checks.

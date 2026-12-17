@@ -45,6 +45,8 @@ shutdown. Screenshots and export artifacts are retained under
 than commits the bundled instructor import, so repeated smoke runs do not alter
 the test database's instructor records.
 
+The package audit checks that both the shell and backend use the Windows GUI
+subsystem. The same windowless backend executable runs each solver job.
 The resource audit requires the frozen backend, project license, complete
 direct/transitive third-party notices, a CycloneDX 1.6 SBOM, the locked Python
 wheel license bundle, Python's license, and Electron's version-matched

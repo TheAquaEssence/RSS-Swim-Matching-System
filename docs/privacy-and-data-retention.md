@@ -20,9 +20,9 @@ move data outside this boundary themselves—for example, by syncing the app-dat
 directory, uploading a report, or selecting an input from a cloud-synced folder.
 
 Use a dedicated, access-controlled app-data directory on an encrypted device.
-[Source runs](../core/app_paths.py) default to the repository root unless you
-set `AQUA_APP_DATA_DIR` or pass `--data-dir` to [the launcher](../start.py).
-The command-line option takes precedence. For development, use only
+Electron uses its per-user application-data directory. [Browser development](RUN_APP.md#browser-only-development)
+defaults to the repository root unless you set `AQUA_APP_DATA_DIR` or pass
+`--data-dir` to [the launcher](../start.py). The command-line option takes precedence. For development, use only
 [synthetic demo inputs](../examples/demo/) and start with a fresh directory
 outside the checkout. Run these commands from the repository root in PowerShell.
 
@@ -30,9 +30,6 @@ outside the checkout. Run these commands from the repository root in PowerShell.
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
 python start.py --data-dir $scratch
 ```
-
-Future desktop packages must map this same boundary to the platform's private
-per-user application-data directory.
 
 ## What is stored
 

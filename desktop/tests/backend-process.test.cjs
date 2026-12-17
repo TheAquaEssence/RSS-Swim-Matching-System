@@ -134,6 +134,7 @@ test("packaged backend receives userData and shuts down through the authenticate
   assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, "C:\\Users\\Person\\AppData\\Roaming\\Aqua");
   assert.equal(spawnCall.options.env[TOKEN_ENV], controller.launchToken);
   assert.equal(spawnCall.command.includes("python"), false);
+  assert.equal(spawnCall.options.windowsHide, true);
   const shutdown = requests.find(({ url }) => url.endsWith("/api/shutdown"));
   assert.equal(shutdown.options.headers[TOKEN_HEADER], controller.launchToken);
   assert.equal(shutdown.url.includes(controller.launchToken), false);

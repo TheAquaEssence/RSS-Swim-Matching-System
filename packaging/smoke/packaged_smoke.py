@@ -243,6 +243,11 @@ def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
         report.record("start + /api/ready")
 
         _require(
+            harness.request("/", authenticated=False).status == 401,
+            "ordinary browser requests must not open the packaged interface",
+        )
+        _require(harness.request("/").status == 200, "desktop interface did not load")
+        _require(
             harness.request("/api/settings", authenticated=False).status == 401,
             "unauthenticated /api/settings should be rejected with 401",
         )

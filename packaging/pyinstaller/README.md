@@ -44,7 +44,8 @@ load CP-SAT.
 
 ## Run and smoke test
 
-The executable preserves the normal backend CLI contract:
+The packaged backend requires a desktop launch token, including in a smoke
+test. It rejects browser mode. For an isolated backend check, run
 
 ```powershell
 $env:AQUA_LAUNCH_TOKEN = "a-random-per-launch-secret"

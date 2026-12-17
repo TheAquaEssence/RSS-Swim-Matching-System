@@ -129,6 +129,7 @@ function createDesktopRuntime(electron, options = {}) {
       minWidth: 1000,
       minHeight: 700,
       show: false,
+      autoHideMenuBar: true,
       backgroundColor: "#f4f7fb",
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),

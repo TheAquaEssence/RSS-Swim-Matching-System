@@ -75,8 +75,9 @@ authorize deleting existing stored data.
 For missing required information, the owner confirmed partial matching:
 unaffected bookings proceed; affected bookings remain unassigned and are flagged
 with the missing information. Manager review/correction is optional. Fixed pairs
-remain intact, including when only one member has missing information. This
-target workflow still needs implementation; hard constraints remain mandatory.
+remain intact, including when only one member has missing information. The
+[partial-run tests](../backend/tests/test_partial_run.py) demonstrate this
+behavior. A known age or level violation still blocks the run.
 
 Swimmer-type information is collected by survey and managed by the RSS program
 manager. The final app must support entering and updating swimmer types and
@@ -101,7 +102,8 @@ for this release. No additional manager approval stage was requested.
 
 ## Runtime architecture
 
-- Electron packages and manages the existing renderer and Python backend.
+- Electron is the sole staff interface. It packages and manages the renderer
+  and Python backend. Browser access is reserved for source development and tests.
 - FastAPI is the sole backend.
 - Python OR-Tools CP-SAT is the sole production solver strategy for version 1.
 - The solver remains an isolated subprocess for timeout and crash containment.

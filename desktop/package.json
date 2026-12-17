@@ -60,6 +60,7 @@
       }
     ],
     "win": {
+      "icon": "icon.svg",
       "target": [
         "dir",
         "nsis"

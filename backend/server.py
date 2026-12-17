@@ -23,10 +23,11 @@ _WORKSPACE_ROOT = str(Path(__file__).resolve().parent.parent)
 if _WORKSPACE_ROOT not in sys.path:
     sys.path.insert(0, _WORKSPACE_ROOT)
 
-try:
-    import uvicorn
-except ImportError:  # pragma: no cover - optional for import-time tooling/tests
-    uvicorn = None
+if __name__ == "__main__":
+    from start import main
+
+    raise SystemExit(main())
+
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -2016,14 +2017,3 @@ def find_listen_port(requested_port: int | None = None) -> int:
             if s.connect_ex((LOOPBACK_HOST, port)) != 0:
                 return port
     return reserve_ephemeral_port()
-
-
-if __name__ == "__main__":
-    import webbrowser
-    if uvicorn is None:
-        raise RuntimeError("uvicorn is required to run the Aqua Essence host server")
-    port = find_listen_port()
-    url = f"http://{LOOPBACK_HOST}:{port}/"
-    print(f"Listening on {url}", flush=True)
-    threading.Timer(1.0, webbrowser.open, args=[url]).start()
-    uvicorn.run(app, host=LOOPBACK_HOST, port=port, log_level="warning")

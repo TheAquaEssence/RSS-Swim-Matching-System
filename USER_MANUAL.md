@@ -27,14 +27,13 @@ If you use Excel workbooks, the app reads the first worksheet in the file. If yo
 
 ## 2. Starting The App
 
-For normal use, start the application from the Aqua Essence desktop or Start
-menu shortcut. The app opens in its own desktop window and starts its local
-matching service automatically.
+Run the Windows setup file once, then use **Aqua Essence** on your desktop
+or in the Start menu. The app opens in its own window and starts the matching
+service automatically. Closing the window stops the service. No command prompt,
+browser or separate software installation is needed.
 
-You do not need to run Python commands, open `index.html`, or start the server manually.
-
-You do not need to run a `.bat` file. Source-development launch instructions
-are separate from the normal operator workflow.
+If you have two shortcuts, use **Aqua Essence** with the blue wave icon.
+See [Windows desktop](docs/RUN_APP.md#windows-desktop) for details.
 
 ## 3. Core Files You Need
 
@@ -140,6 +139,8 @@ outside the app. This check leaves the files and previous results unchanged.
 - **Check sources** means matching is blocked. Supply one 30-minute slot and
   unique booking membership. Internal rosters need `class_id`, `day_of_week`,
   `start_time`, `end_time`, `swimmer_1_id` and optionally `swimmer_2_id`.
+  Correct any pair more than one RSS level or two years apart before generating.
+  Another missing field cannot excuse a known violation.
 - **Review gaps** allows a partial run. Review the class and swimmer IDs beside
   each reason. A blank booking, missing swimmer record or missing name, age,
   current RSS level or adapted-teaching answer leaves the group unassigned.

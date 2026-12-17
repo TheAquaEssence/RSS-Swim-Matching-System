@@ -17,6 +17,7 @@ qualification constraints still apply.
 
 Fixed-roster runs match complete groups while leaving groups with missing
 required information intact and unassigned, with specific review reasons.
+A known gap of more than one RSS level or two years within a pair blocks the run.
 Missing swimmer type does not block matching: Non-Response / Unknown is used
 and the result is flagged for the manager to allocate a type. Notes are optional.
 Incomplete instructor profiles are excluded. Saved instructor profiles can
@@ -85,6 +86,12 @@ See [Architecture](docs/architecture.md) and
 [Matching Rules](docs/matching-process-rules-and-guidelines.md) for the full
 contracts.
 
+## Install on Windows
+
+Run the supplied **Aqua Essence** setup executable once. Open **Aqua Essence**
+from the Start menu or desktop shortcut. Python, Electron and the solver are
+bundled. See [desktop launch](docs/RUN_APP.md#windows-desktop).
+
 ## Run the Electron desktop app from source
 
 Follow the [Windows contributor setup](docs/development.md#windows-contributor-setup)
@@ -92,18 +99,13 @@ for Python 3.14, Node.js 24 and the locked desktop dependencies. From the
 repository root with the virtual environment active, start Electron.
 
 ```powershell
-npm --prefix desktop start
+python start.py
 ```
 
-Electron launches the FastAPI backend with browser opening disabled, waits for
-readiness, and displays the same loopback-served interface inside a hardened
-desktop window. Closing the window shuts down the backend.
-
-For browser-only development, run `python start.py`; that command deliberately
-opens the interface in the system's default browser. Use `python start.py
---no-browser` to start only the backend. The tracked synthetic demonstration
-dataset under `examples/demo/` is safe for development and evaluation.
-Detailed options are in [How to Run the App](docs/RUN_APP.md).
+Electron opens the workspace in its own window and closes the local service
+on exit. Staff use the installed desktop shortcut. For development and
+automated testing, see [source launch options](docs/RUN_APP.md#source-development)
+and the [synthetic demo](examples/demo/README.md).
 
 ## Verify
 

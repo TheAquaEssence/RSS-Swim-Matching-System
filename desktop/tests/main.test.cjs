@@ -127,6 +127,7 @@ test("runtime waits for backend readiness before creating a hardened window", as
 
   assert.ok(order.indexOf("backend-ready") < order.indexOf("window-created"));
   assert.equal(FakeWindow.instance.url, "http://127.0.0.1:45678/");
+  assert.equal(FakeWindow.instance.options.autoHideMenuBar, true);
   assert.deepEqual(FakeWindow.instance.options.webPreferences, {
     preload: require("node:path").join(__dirname, "..", "preload.cjs"),
     nodeIntegration: false,

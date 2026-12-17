@@ -49,6 +49,28 @@ const missing = required.filter((item) => !fs.existsSync(path.join(unpacked, ite
 if (missing.length) throw new Error(`Packaged application is missing: ${missing.join(", ")}`);
 
 const backend = path.join(resources, "backend");
+
+// A console build can flash a terminal each time the backend starts a solver.
+function verifyWindowlessExecutable(file) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const header = Buffer.alloc(64);
+    fs.readSync(fd, header, 0, header.length, 0);
+    const peOffset = header.readUInt32LE(0x3c);
+    // PE signature + COFF header + Subsystem offset in either optional header.
+    const subsystem = Buffer.alloc(2);
+    fs.readSync(fd, subsystem, 0, 2, peOffset + 4 + 20 + 68);
+    if (subsystem.readUInt16LE() !== 2) {
+      throw new Error(`${path.basename(file)} must use the Windows GUI subsystem`);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+verifyWindowlessExecutable(path.join(unpacked, "Aqua Essence.exe"));
+verifyWindowlessExecutable(path.join(backend, "aqua-backend.exe"));
+
 const forbidden = walk(backend).filter((item) => {
   const segments = item.split(path.sep);
   return segments.some((segment) => forbiddenSegments.has(segment)) ||
