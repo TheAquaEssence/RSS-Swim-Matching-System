@@ -36,14 +36,14 @@ npm run smoke:renderer
 ```
 
 The Playwright Core harness uses Electron's bundled Chromium (it does not
-download another browser). It verifies backend readiness, input selection,
-generation, rendered results, profile review, XAI overview and Match Explorer,
-instructor import preview, authenticated PDF/CSV exports, and clean Electron
-shutdown. Screenshots and export artifacts are retained under
-`.dist/renderer-smoke-artifacts/`; runtime data is isolated under
-`.dist/renderer-smoke-user-data/`. The harness deliberately previews rather
-than commits the bundled instructor import, so repeated smoke runs do not alter
-the test database's instructor records.
+download another browser). It writes its own synthetic roster, then verifies
+backend readiness, input selection, the Cancel, Keep and Reassign choices,
+generation from blank assignments, rendered results, profile review, XAI
+overview and Match Explorer, instructor import preview, authenticated PDF/CSV
+exports, and clean Electron shutdown. It compares class IDs, booked members and
+instructor IDs with the source roster. Screenshots and export artifacts are
+retained under `.dist/renderer-smoke-artifacts/`. Runtime data uses a fresh
+folder under `.dist/renderer-smoke-user-data/` that is deleted after the run.
 
 The package audit checks that both the shell and backend use the Windows GUI
 subsystem. The same windowless backend executable runs each solver job.
