@@ -47,17 +47,20 @@ repairing affected computers.
 
 An older version **cannot** open a database whose schema is newer than it
 supports. The backend checks `PRAGMA user_version` before any schema change,
-exits, and leaves the database unmodified. The desktop app reports that Aqua
-Essence could not start, with the schema version in the backend diagnostics. Its
-advice to reinstall does not fix this case.
+stops, and leaves the database unmodified. A packaged build shows two errors:
+an "Unhandled exception in script" box naming the schema version, then, after
+about 30 seconds, "Aqua Essence could not start" with a startup timeout and the
+same message in the backend diagnostics. Its advice to reinstall does not fix
+this case.
 
 A release that changes data without raising the schema version gets no such
 protection. An older version opens that database as usual.
 
 ### Repair a computer
 
-1. Close Aqua Essence. Copy the whole application data folder to protected
-   storage. It holds personal data, so follow
+1. Close Aqua Essence. Copy the whole application data folder, by default
+   `%APPDATA%\aqua-essence-desktop`, to protected storage. It holds personal
+   data, so follow
    [privacy and retention](privacy-and-data-retention.md).
 2. If the schema did not change, run the previous installer and check it against
    that release's `SHA256SUMS`. The installer does not block a downgrade. It
@@ -78,14 +81,14 @@ unreadable file with defaults. It keeps edited reference tables under
 ### Not tested before the first release
 
 No release exists yet, so there is no earlier installer to return to. These
-steps come from reading the code and installer templates. Only the newer-schema
-rejection has an automated test. Still unverified:
+steps come from reading the code and installer templates. The newer-schema
+rejection has an automated test, and its packaged errors were checked once with
+a database marked as newer. Still unverified:
 
 - installing over, downgrading and uninstalling with real installers, including
   whether application data survives;
 - an older published build reading settings, jobs and reference tables written
   by a newer one;
-- the message a packaged build shows for a newer database;
 - the `gh release` commands above and the replacement download.
 
 Run these on a clean machine once two builds exist.
