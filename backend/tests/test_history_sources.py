@@ -10,8 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import db, server
-from backend.tests.test_jackrabbit_bundle import _test_services
-from backend.tests.test_run_lifecycle import ready_run
+from backend.tests.roster_support import _test_services, ready_run
 
 
 HEADER = "swimmer_id,instructor_id,session,num_sessions\n"

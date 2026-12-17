@@ -7,44 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
-from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE, STAFF_FILE, STUDENTS_FILE
-from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_services, make_bundle
-from backend.tests.test_jackrabbit_roster import pair_files
-
-
-def complete_profile(client, iid, *, adapted=1):
-    response = client.patch(f'/api/instructors/{iid}', json={
-        'primary_color_id': 1, 'secondary_color_id': 2,
-        'primary_style_id': 1, 'secondary_style_id': 2,
-        'can_teach_babies': 0, 'can_teach_adults': 0,
-        'can_teach_adapted': adapted, 'is_team_captain': 0,
-    })
-    assert response.status_code == 200, response.text
-
-
-def mixed_files(missing):
-    files = pair_files()
-    reader = csv.DictReader(io.StringIO(files[STUDENTS_FILE]))
-    rows = list(reader)
-    for row in rows:
-        row['Special Needs'] = 'Use visual cues'
-    if missing == 'age':
-        rows[0]['Age'] = rows[0]['DOB'] = ''
-    elif missing == 'level':
-        rows[0]['Skill Level'] = ''
-    elif missing == 'needs':
-        rows[0]['Special Needs'] = ''
-    third = {**rows[1], 'Student ID': '00103', 'Current Classes': 'Synthetic individual'}
-    files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, [list(r.values()) for r in [*rows, third]])
-    classes = list(csv.reader(io.StringIO(files[CLASSES_FILE])))[1:]
-    individual = list(classes[0])
-    individual[0] = '00202'
-    classes.append(individual)
-    files[CLASSES_FILE] = _csv_text(CLASSES_FILE, classes)
-    links = list(csv.reader(io.StringIO(files[PAIRINGS_FILE])))[1:]
-    links.append(['00103', '00202', '', '', '', 'active'])
-    files[PAIRINGS_FILE] = _csv_text(PAIRINGS_FILE, links)
-    return files
+from backend.jackrabbit_bundle import CLASSES_FILE, STAFF_FILE, STUDENTS_FILE
+from backend.tests.roster_support import (
+    _csv_text, _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
+)
 
 
 @pytest.mark.parametrize('missing', ['age', 'level', 'needs'])

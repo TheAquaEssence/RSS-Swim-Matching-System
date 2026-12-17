@@ -9,8 +9,9 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.history_reduction import reduce_database_history
-from backend.tests.test_jackrabbit_bundle import _post_bundle, _test_services, make_bundle
-from backend.tests.test_partial_run import complete_profile, mixed_files
+from backend.tests.roster_support import (
+    _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
+)
 from core.reference_snapshot import snapshot_references
 from core.scoring import RankingLoader
 from frontend.xai_dashboard.what_if import WhatIfEngine
