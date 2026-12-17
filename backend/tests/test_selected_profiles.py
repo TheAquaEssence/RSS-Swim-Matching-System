@@ -7,8 +7,9 @@ from unittest.mock import Mock
 import pytest
 
 from backend.jackrabbit_bundle import STAFF_FILE
-from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_services, make_bundle
-from backend.tests.test_run_lifecycle import ready_run
+from backend.tests.roster_support import (
+    _csv_text, _post_bundle, _test_services, make_bundle, ready_run,
+)
 
 
 HEADER = (

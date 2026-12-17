@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend import db, server
 from backend.launch_auth import LaunchTokenAuth
-from backend.tests.test_jackrabbit_bundle import _test_services
+from backend.tests.roster_support import _test_services
 
 
 CSV = "instructor_id,first_name,last_name\n101,Example,Coach\n"

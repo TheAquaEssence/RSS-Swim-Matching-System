@@ -9,32 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
-from backend.jackrabbit_bundle import CLASSES_FILE, STUDENTS_FILE
 from backend.services.result_recovery import recover_result, remember_result
-from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_services, make_bundle
-from backend.tests.test_jackrabbit_roster import pair_files
-from backend.tests.test_partial_run import complete_profile
-
-
-def ready_run(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, 'GENERATE_RATE_LIMIT_SECONDS', 0)
-    files = pair_files()
-    rows = list(csv.DictReader(io.StringIO(files[CLASSES_FILE])))
-    for row in rows:
-        row['instructor_id'] = '00301'
-        row['Instructors'] = 'Synthetic Coach'
-    files[CLASSES_FILE] = _csv_text(CLASSES_FILE, [list(r.values()) for r in rows])
-    students = list(csv.DictReader(io.StringIO(files[STUDENTS_FILE])))
-    for row in students:
-        row['Special Needs'] = 'Use visual cues'
-    files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, [list(r.values()) for r in students])
-    services = _test_services(tmp_path)
-    client = TestClient(server.create_app(services))
-    imported = _post_bundle(client, make_bundle(files=files))
-    assert imported.status_code == 200, imported.text
-    complete_profile(client, '00301')
-    complete_profile(client, '00302')
-    return services, client, files
+from backend.tests.roster_support import (
+    _post_bundle, _test_services, complete_profile, make_bundle, ready_run,
+)
 
 
 @pytest.mark.parametrize('choice', ['keep', 'reassign'])

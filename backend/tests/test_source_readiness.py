@@ -13,8 +13,9 @@ from fastapi.testclient import TestClient
 from backend import server
 from backend.services import source_readiness
 from backend.jackrabbit_bundle import STUDENTS_FILE
-from backend.tests.test_jackrabbit_bundle import _post_bundle, _test_services, make_bundle
-from backend.tests.test_partial_run import complete_profile, mixed_files
+from backend.tests.roster_support import (
+    _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
+)
 
 
 HEADER = "class_id,day_of_week,start_time,end_time,swimmer_1_id,swimmer_2_id\n"

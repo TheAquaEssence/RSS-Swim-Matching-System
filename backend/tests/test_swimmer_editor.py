@@ -9,8 +9,9 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.jackrabbit_bundle import CLASSES_FILE
-from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_services, make_bundle
-from backend.tests.test_partial_run import complete_profile, mixed_files
+from backend.tests.roster_support import (
+    _csv_text, _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
+)
 from core.roster_scope import validate_single_slot
 
 

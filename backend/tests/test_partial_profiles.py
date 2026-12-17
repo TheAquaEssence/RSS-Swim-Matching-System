@@ -7,9 +7,10 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.jackrabbit_bundle import STUDENTS_FILE
-from backend.tests.test_jackrabbit_bundle import _csv_text, _post_bundle, _test_services, make_bundle
+from backend.tests.roster_support import (
+    _csv_text, _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
+)
 from backend.tests.test_needs_review import DETAILS, EDITOR, REQUEST, save, selected_run
-from backend.tests.test_partial_run import complete_profile, mixed_files
 from backend.tests.test_student_normalization import _student
 
 

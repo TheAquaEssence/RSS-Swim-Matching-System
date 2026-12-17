@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from backend import server
-from backend.tests.test_jackrabbit_bundle import _test_services
+from backend.tests.roster_support import _test_services
 from core.profiles.profile_reader import build_profiles
 
 
