@@ -269,7 +269,7 @@ function showView(viewId) {
 
   if (viewId === 'overview') void loadOverview();
   if (viewId === 'explorer') {
-    if (state.matches.length === 0) void loadOverview().then(() => renderExplorer());
+    if (state.matches.length === 0) void loadOverview();
     else renderExplorer();
   }
 }
@@ -356,7 +356,6 @@ document.addEventListener('DOMContentLoaded', () => {
     await apiPost('/xai/api/reload', {});
     invalidateOverviewState();
     await loadOverview();
-    if (state.view === 'explorer') renderExplorer();
   };
 
   // Filter inputs (wired in explorer section)
@@ -366,7 +365,8 @@ document.addEventListener('DOMContentLoaded', () => {
   showView(location.hash === '#explorer' ? 'explorer' : 'overview');
 });
 
-window.addEventListener('pageshow', () => {
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return; // Initial load is handled by DOMContentLoaded.
   invalidateOverviewState();
   void loadOverview();
 });
@@ -384,6 +384,21 @@ async function loadOverview() {
   try {
     const data = await api('/xai/api/overview');
     if (!data.ok) return;
+    // A directly opened URL may have no completed run, even after restart.
+    document.getElementById('analysis-status').textContent = data.has_result ? 'Analysis ready' : 'No matching result';
+    document.getElementById('no-result').classList.toggle('hidden', data.has_result);
+    document.querySelector('.tab-bar').classList.toggle('hidden', !data.has_result);
+    document.querySelector('a[href="/#results-section"]').classList.toggle('hidden', !data.has_result);
+    for (const view of ['overview', 'explorer']) {
+      document.getElementById('view-' + view).classList.toggle('hidden', !data.has_result || view !== state.view);
+    }
+    if (!data.has_result) {
+      state.matches = [];
+      state.unassigned = [];
+      closeAuditModal();
+      closeDetailPanel();
+      return;
+    }
     cache.overview = data;
     cache.overviewAt = Date.now();
     // Also load matches (not cached — fresh on every overview load)
@@ -394,6 +409,7 @@ async function loadOverview() {
     }
     _renderOverview(data);
     buildFlaggedTable(collectFlaggedMatches(state.matches, data.flagged || []));
+    if (state.view === 'explorer') renderExplorer();
   } catch (err) {
     console.error('Failed to load overview:', err);
     showError('Failed to load overview data — is the server running?');
@@ -799,10 +815,13 @@ async function loadMatchDetail(idx) {
         }).catch(() => ({ ok: false, alternatives: [] }));
     const [detailData, altData] = await Promise.all([detailPromise, altPromise]);
 
-    if (!detailData.ok) return;
+    if (!detailData.ok || state.selectedMatchIdx !== idx) return;
 
     const match = detailData.match;
     const breakdown = detailData.breakdown;
+    const labels = match.type === 'pair'
+      ? [match.swimmer_1_name || match.swimmer_1_id, match.swimmer_2_name || match.swimmer_2_id]
+      : [getSwimmerLabel(match)];
     const conf = normalizeConfidence(match.confidence) || 0;
     const matchType = match.match_type || 'compatibility';
 
@@ -835,10 +854,10 @@ async function loadMatchDetail(idx) {
 
     // Layer 2: Scoring breakdown
     const breakdownCanvas = document.getElementById('chart-breakdown');
-    if (breakdown) {
+    if (breakdown && !breakdown.profile_missing) {
       breakdownCanvas.style.display = '';
       buildBreakdownChart(breakdown);
-      buildBreakdownTable(breakdown);
+      buildBreakdownTable(breakdown, labels);
     } else {
       destroyChart('breakdown');
       breakdownCanvas.style.display = 'none';
@@ -853,16 +872,13 @@ async function loadMatchDetail(idx) {
         instructor_name: match.instructor_name || match.instructor_id || '—'
       },
       alternatives: altData.ok ? (altData.alternatives || []) : [],
-      swimmer_label: (() => {
-        const s1 = match.swimmer_1_name || match.swimmer_name || match.swimmer_id || '';
-        const s2 = match.swimmer_2_name || match.swimmer_id_2 || '';
-        return s2 ? `${s1} & ${s2}` : String(s1);
-      })()
+      labels,
+      swimmer_label: getSwimmerLabel(match),
     };
 
     // Layer 3: Alternatives
     const alternativesCanvas = document.getElementById('chart-alternatives');
-    if (altData.ok) {
+    if (altData.ok && !altData.current.profile_missing) {
       alternativesCanvas.style.display = '';
       buildAlternativesChart(altData.current, altData.alternatives || []);
       buildAlternativesList(altData.current, altData.alternatives || []);
@@ -883,23 +899,26 @@ function buildBreakdownChart(breakdown) {
   const ctx = document.getElementById('chart-breakdown');
   destroyChart('breakdown');
 
-  const colorVal = breakdown.color_score || 0;
-  const styleVal = breakdown.style_score || 0;
-
+  const members = breakdown.member_scores || [breakdown];
   charts.breakdown = new Chart(ctx, {
     type: 'bar',
     data: {
-      labels: ['Color Score', 'Style Score'],
+      labels: members.length === 2 ? ['Swimmer 1', 'Swimmer 2'] : ['Swimmer'],
       datasets: [{
-        data: [colorVal, styleVal],
-        backgroundColor: ['#3b82f6', '#a855f7'],
+        label: 'Colour',
+        data: members.map(m => m.color_score),
+        backgroundColor: '#3b82f6',
+        borderRadius: 4,
+      }, {
+        label: 'Style',
+        data: members.map(m => m.style_score),
+        backgroundColor: '#a855f7',
         borderRadius: 4,
       }]
     },
     options: {
       indexAxis: 'y',
       responsive: true,
-      plugins: { legend: { display: false } },
       scales: {
         x: { beginAtZero: true, max: 100, title: { display: true, text: 'Score (0-100)' } }
       }
@@ -913,19 +932,24 @@ function qualitativeLabel(score) {
   return { text: 'High', cls: 'q-high' };
 }
 
-function buildBreakdownTable(breakdown) {
+function buildBreakdownTable(breakdown, labels) {
   const tbody = document.querySelector('#breakdown-table tbody');
   tbody.innerHTML = '';
 
-  const colorQ = qualitativeLabel(breakdown.color_score || 0);
-  const styleQ = qualitativeLabel(breakdown.style_score || 0);
-
-  const rows = [
-    ['Combined Score', `${(breakdown.score || 0).toFixed(1)}`],
-    ['Color Compatibility', `<span class="q-badge ${colorQ.cls}">${colorQ.text}</span> <span class="q-val">${(breakdown.color_score || 0).toFixed(1)}</span>`],
-    ['Style Compatibility', `<span class="q-badge ${styleQ.cls}">${styleQ.text}</span> <span class="q-val">${(breakdown.style_score || 0).toFixed(1)}</span>`],
-    ['DIA Instructor', breakdown.is_dia ? 'Yes' : 'No'],
-  ];
+  const rows = [['Combined Score', breakdown.score.toFixed(1)]];
+  if (breakdown.member_scores) {
+    breakdown.member_scores.forEach((member, i) => {
+      rows.push([escapeHtml(labels[i]), member.score.toFixed(1)]);
+    });
+    rows.push(['Pair harmonic mean', breakdown.base_score.toFixed(1)]);
+  } else {
+    for (const [label, score] of [['Colour', breakdown.color_score], ['Style', breakdown.style_score]]) {
+      const quality = qualitativeLabel(score);
+      rows.push([label, `<span class="q-badge ${quality.cls}">${quality.text}</span> <span class="q-val">${score.toFixed(1)}</span>`]);
+    }
+    rows.push(['DIA Instructor', breakdown.is_dia ? 'Yes' : 'No']);
+  }
+  if (breakdown.request_bonus) rows.push(['Request bonus', '+' + breakdown.request_bonus.toFixed(1)]);
 
   rows.forEach(([label, value]) => {
     const tr = document.createElement('tr');
@@ -953,11 +977,11 @@ function openAuditModal() {
   // Set subtitle
   const subtitle = document.getElementById('audit-subtitle');
   if (subtitle) {
-    const instr = escapeHtml(_currentMatchData.breakdown.instructor_name || '—');
+    const instr = _currentMatchData.breakdown.instructor_name || '—';
     const swimmer = _currentMatchData.swimmer_label || '';
     subtitle.textContent = swimmer ? `${swimmer} → ${instr}` : instr;
   }
-  buildAuditTables(_currentMatchData.breakdown, _currentMatchData.alternatives);
+  buildAuditTables(_currentMatchData.breakdown, _currentMatchData.alternatives, _currentMatchData.labels);
   modal.classList.remove('hidden');
   backdrop.classList.remove('hidden');
   document.getElementById('btn-close-audit').focus();
@@ -970,27 +994,32 @@ function closeAuditModal() {
   _lastAuditFocusedElement = null;
 }
 
-function buildAuditTables(current, alternatives) {
+function buildAuditTables(current, alternatives, labels) {
   const container = document.getElementById('audit-tables');
   const top3 = (alternatives || []).slice(0, 3);
   const allScores = [current, ...top3];
   const headers = [
     current.instructor_name || 'Current',
-    ...top3.map(a => a.instructor_name || '?')
+    ...top3.map(a => (a.instructor_name || '?') + (a.eligible ? '' : ' (blocked)'))
   ];
 
   let html = '';
 
-  // Swimmer preferences card (collapsible)
-  html += buildSwimmerPrefsCard(current);
-
-  // Colour Compatibility
-  html += '<div class="audit-section-title">Colour Compatibility</div>';
-  html += buildAuditTable(allScores, headers, 'color');
-
-  // Style Compatibility
-  html += '<div class="audit-section-title">Teaching Style Compatibility</div>';
-  html += buildAuditTable(allScores, headers, 'style');
+  if (current.member_scores) {
+    html += '<p>Pair compatibility uses the harmonic mean of both swimmers’ scores before any request bonus.</p>';
+  } else {
+    html += buildSwimmerPrefsCard(current);
+  }
+  labels.forEach((label, i) => {
+    const scores = allScores.map(s => s.member_scores ? s.member_scores[i] : s);
+    if (current.member_scores) {
+      html += `<h3>${escapeHtml(label)} · ${scores[0].score.toFixed(1)} / 100 with the matched instructor</h3>`;
+    }
+    html += '<div class="audit-section-title">Colour Compatibility</div>';
+    html += buildAuditTable(scores, headers, 'color');
+    html += '<div class="audit-section-title">Teaching Style Compatibility</div>';
+    html += buildAuditTable(scores, headers, 'style');
+  });
 
   // Divider
   html += '<hr style="border-color:#2d2d4e; margin: 12px 0;">';
@@ -1083,7 +1112,6 @@ function buildAuditTable(allScores, headers, type) {
 
 function buildSwimmerPrefsCard(current) {
   const d = current.detail || {};
-  const isPair = !!(current.swimmer_name_2 || current.swimmer_id_2);
 
   function swimmerCol(avatarLabel, name, priColour, secColour, priStyle, secStyle) {
     if (!name) return '';
@@ -1106,10 +1134,6 @@ function buildSwimmerPrefsCard(current) {
     d.primary_style   || {}, d.secondary_style || {}
   );
 
-  const pairNote = isPair
-    ? `<div class="pref-pair-note">For a pair match, each swimmer is scored individually then combined using a <strong>harmonic mean</strong>.</div>`
-    : '';
-
   return `<div class="pref-card">
     <div class="pref-card-header" data-toggle="pref-body">
       <span class="pref-card-title">🏊 Swimmer Preferences Used in This Match</span>
@@ -1117,13 +1141,11 @@ function buildSwimmerPrefsCard(current) {
     </div>
     <div class="pref-card-body" id="pref-body">
       ${col1}
-      ${pairNote}
     </div>
   </div>`;
 }
 
 function buildCombinedPills(allScores) {
-  const best = Math.max(...allScores.map(s => s.score || 0));
   let html = '<div class="combined-pills">';
   allScores.forEach((s, i) => {
     const val  = (s.score || 0).toFixed(1);
@@ -1131,11 +1153,12 @@ function buildCombinedPills(allScores) {
     const cls  = s.score >= 70 ? 'ps-green' : s.score >= 40 ? 'ps-amber' : 'ps-red';
     const badge = isCurrent
       ? '<span class="pill-badge pb-matched">Matched</span>'
-      : (i === 1 ? '<span class="pill-badge pb-alt">alternative</span>' : '');
+      : `<span class="alt-reason">${escapeHtml(s.why_not || 'Eligibility unknown')}</span>`;
     html += `<div class="score-pill${isCurrent ? ' current' : ''}">
       <span class="pill-instructor">${escapeHtml(s.instructor_name || '?')}</span>
       <span class="pill-score ${cls}">${val}</span>
       <span class="pill-label">out of 100</span>
+      ${s.request_bonus ? `<span class="alt-reason">Includes +${s.request_bonus.toFixed(1)} request bonus</span>` : ''}
       ${badge}
     </div>`;
   });
@@ -1193,7 +1216,7 @@ function buildAlternativesChart(current, alternatives) {
 
   const all = [
     { name: current.instructor_name + ' (current)', score: current.score, isCurrent: true },
-    ...alternatives.map(a => ({ name: a.instructor_name, score: a.score, isCurrent: false }))
+    ...alternatives.map(a => ({ name: a.eligible ? a.instructor_name : a.instructor_name + ' (blocked)', score: a.score, isCurrent: false }))
   ];
 
   charts.alternatives = new Chart(ctx, {

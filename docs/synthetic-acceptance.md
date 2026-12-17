@@ -76,6 +76,25 @@ To exercise assignment choices, use `keep.csv` with Keep or `unsafe.csv` with
 Reassign and append `--classes keep.csv` or `--classes unsafe.csv` to the
 checker command. Keep must reject 0204 on `unsafe.csv`.
 
+## Check Explainability before and after restart
+
+With fresh application data, **Explainability** in the sidebar should be
+disabled. Opening `/xai/` or `/xai/#explorer` directly should explain that
+there is no result yet and offer a link back to Matching.
+
+After the seed 11 run, restart with the same data directory. Open
+**Explainability** from the sidebar and then by direct URL. Expect six
+assigned swimmers and six unassigned swimmers. Under **All decisions**, open
+the pair in class `001`. **Show Calculation** should list both swimmers.
+**Compare instructors** should show that `0204` lacks adapted qualification
+and is already assigned.
+
+Weight tuning and qualification relaxation are API-only comparisons. The
+colour share (`color_vs_style`) ranges from 0 to 1. The pair score uses the
+harmonic mean before any request bonus. Relaxing one qualification lists the
+affected instructors and remaining blockers without granting eligibility.
+Neither operation changes the saved proposal or runs the solver again.
+
 ## Evidence and limits
 
 - The saved-profile test opens the generated `profiles.db` in isolation and

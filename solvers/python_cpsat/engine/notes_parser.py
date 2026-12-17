@@ -16,6 +16,8 @@ Recognized patterns:
 import re
 from typing import Dict, List
 
+from .config import NOTES_BOOSTS
+
 
 _KEYWORD_MAP = {
     'prefer': 'prefer',
@@ -80,6 +82,17 @@ def parse_notes(notes: str) -> Dict[str, List[str]]:
             result[category].append(name)
 
     return result
+
+
+def apply_request_bonus(score: float, instructor_name: str, *member_requests: Dict[str, List[str]]) -> float:
+    """Apply the strongest matching request once per fixed booking."""
+    boost = 0
+    for parsed in member_requests:
+        if instructor_name in parsed["always"]:
+            boost = max(boost, NOTES_BOOSTS["always_bonus"])
+        elif instructor_name in parsed["prefer"]:
+            boost = max(boost, NOTES_BOOSTS["prefer_bonus"])
+    return min(score + boost, 100.0)
 
 
 def notes_exclude_instructor(notes: str, instructor_name: str) -> bool:

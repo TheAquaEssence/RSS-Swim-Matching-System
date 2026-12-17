@@ -6,9 +6,9 @@
   <title>Explainability — Aqua Essence</title>
   <link rel="stylesheet" href="/vendor/fonts/fonts.css">
   <link rel="stylesheet" href="/xai/static/dashboard.css?v=20260422a">
-  <link rel="stylesheet" href="/xai/static/ux-refresh.css?v=20260719a">
+  <link rel="stylesheet" href="/xai/static/ux-refresh.css?v=20261217">
   <link rel="stylesheet" href="/styles/workspace.css?v=20260812a">
-  <link rel="stylesheet" href="/xai/static/review-workspace.css?v=20260812b">
+  <link rel="stylesheet" href="/xai/static/review-workspace.css?v=20261217">
   <script src="/xai/static/vendor/chartjs/chart.umd.min.js"></script>
 </head>
 <body>
@@ -51,7 +51,7 @@
       <div class="sidebar-footer">
         <div class="header-status">
           <span class="status-dot online" aria-hidden="true"></span>
-          <span>Analysis ready</span>
+          <span id="analysis-status" role="status">Checking for results…</span>
         </div>
       </div>
     </aside>
@@ -80,6 +80,11 @@
 
       <div class="layout">
         <main class="content" id="main-content">
+          <div id="no-result" class="card hidden">
+            <h1>No matching result to review</h1>
+            <p>Generate a matching result to see how instructors were assigned.</p>
+            <a class="btn btn-primary" href="/">Go to Matching</a>
+          </div>
           <section id="view-overview" role="tabpanel" aria-labelledby="overviewTab">
             <div class="xai-page-heading">
               <div>
@@ -174,7 +179,7 @@
               <div>
                 <span class="section-kicker">Decision explorer</span>
                 <h1>All matching decisions</h1>
-                <p>Select a decision to inspect its rationale, score components, and available alternatives.</p>
+                <p>Select a decision to inspect its rationale, score components and instructor eligibility.</p>
               </div>
               <span id="explorer-result-count" class="result-count" aria-live="polite">0 decisions</span>
             </div>
@@ -271,8 +276,9 @@
             </details>
 
             <details class="detail-section">
-              <summary>Alternative instructors</summary>
+              <summary>Compare instructors</summary>
               <div class="detail-section-body">
+                <p class="alt-reason">These scores compare instructors for this booking only. They do not change assignments or rerun matching.</p>
                 <canvas id="chart-alternatives" height="200"></canvas>
                 <div id="alternatives-list"></div>
               </div>
@@ -303,6 +309,6 @@
   </div>
 
   <script src="/shared/ui_utils.js"></script>
-  <script src="/xai/static/dashboard.js?v=20260812b"></script>
+  <script src="/xai/static/dashboard.js?v=20261217"></script>
 </body>
 </html>

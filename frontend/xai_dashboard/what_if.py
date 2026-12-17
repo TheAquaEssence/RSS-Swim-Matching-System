@@ -7,9 +7,11 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
-from core.scoring.compatibility_scorer import CompatibilityScorer
+from core.scoring.compatibility_scorer import CompatibilityScorer, aggregate_pair_score
 from core.scoring.ranking_loader import RankingLoader
 from core.scoring.config import SCORING_WEIGHTS
+from frontend.xai_dashboard.data_manager import match_swimmer_ids
+from solvers.python_cpsat.engine.notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
 
 
 class WhatIfEngine:
@@ -31,6 +33,7 @@ class WhatIfEngine:
         # Load label lookups from source CSVs
         self._color_labels = {}
         self._style_labels = {}
+        self._style_codes = {}
         colors_path = os.path.join(source_dir, "personality_colors.csv")
         styles_path = os.path.join(source_dir, "instructor_styles.csv")
         if os.path.exists(colors_path):
@@ -39,29 +42,33 @@ class WhatIfEngine:
         if os.path.exists(styles_path):
             df = pd.read_csv(styles_path)
             self._style_labels = dict(zip(df["style_id"].astype(int), df["style_name"]))
-
-    def get_style_code(self, style_name: str) -> str:
-        """Derive style code from style name for DIA detection."""
-        if style_name and "Do-It-All" in style_name:
-            return "DIA"
-        return ""
+            self._style_codes = dict(zip(df["style_id"].astype(int), df["style_code"]))
 
     def group_profiles(self, swimmer_id):
         for match in self.dm.matches:
-            ids = [match.get('swimmer_id')] if match.get('type') != 'pair' else [match.get('swimmer_1_id'), match.get('swimmer_2_id')]
-            if str(swimmer_id) in {str(sid) for sid in ids if sid is not None}:
+            ids = match_swimmer_ids(match)
+            if str(swimmer_id) in map(str, ids):
+                return [self.dm.get_swimmer(sid) for sid in ids]
+        for group in self.dm.unassigned_groups:
+            ids = group["ids"]
+            if str(swimmer_id) in map(str, ids):
                 return [self.dm.get_swimmer(sid) for sid in ids]
         return [self.dm.get_swimmer(swimmer_id)]
 
-    def score_group(self, profiles, instructor):
-        if any(not profile or profile.get('swimmer_type_id') is None for profile in profiles):
-            return {'score': 0, 'detail': {}, 'profile_missing': True}
-        scores = [self.score_swimmer_instructor(profile, instructor) for profile in profiles]
-        if len(scores) == 1:
-            return scores[0]
-        a, b = [item['score'] for item in scores]
-        return {'score': round(2 * a * b / (a + b), 2) if a + b else 0,
-                'detail': {}, 'member_scores': scores, 'aggregation': 'harmonic_mean'}
+    def score_group(self, profiles, instructor, scorer=None):
+        """Compare a fixed booking using the same objective as compatibility matching."""
+        if any(not profile or profile.get("swimmer_type_id") is None for profile in profiles):
+            return {"score": 0, "detail": {}, "profile_missing": True}
+        members = [self.score_swimmer_instructor(profile, instructor, scorer) for profile in profiles]
+        if len(members) == 1:
+            result = members[0]
+            base = result["score"]
+        else:
+            base = aggregate_pair_score(members[0]["score"], members[1]["score"])
+            result = {"detail": {}, "member_scores": members, "aggregation": "harmonic_mean"}
+        requests = [parse_notes(profile.get("notes") or "") for profile in profiles]
+        score = apply_request_bonus(base, instructor.get("name", ""), *requests)
+        return {**result, "base_score": base, "request_bonus": round(score - base, 2), "score": score}
 
     def replacement_blocks(self, profiles, instructor):
         blocked = []
@@ -78,7 +85,7 @@ class WhatIfEngine:
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
         """Score a swimmer-instructor pair and return breakdown."""
         s = scorer or self._default_scorer
-        style_code = self.get_style_code(instructor_profile.get("primary_style_name", ""))
+        style_code = self._style_codes.get(instructor_profile["primary_style_id"], "")
         result = s.score(
             swimmer_type_id=swimmer_profile["swimmer_type_id"],
             primary_color_id=instructor_profile["primary_color_id"],
@@ -174,74 +181,62 @@ class WhatIfEngine:
 
         results = []
         for match in self.dm.matches:
-            if match["type"] == "individual":
-                swimmer = self.dm.get_swimmer(match["swimmer_id"])
-                instr = self.dm.get_instructor(match["instructor_id"])
-                if not swimmer or not instr:
-                    continue
-                original = self.score_swimmer_instructor(swimmer, instr)
-                tuned = self.score_swimmer_instructor(swimmer, instr, tuned_scorer)
-                results.append({
-                    "swimmer_id": match["swimmer_id"],
-                    "swimmer_name": match.get("swimmer_name", ""),
-                    "instructor_id": match["instructor_id"],
-                    "instructor_name": match.get("instructor_name", ""),
-                    "original_score": original["score"],
-                    "tuned_score": tuned["score"],
-                    "delta": round(tuned["score"] - original["score"], 2),
-                })
-            elif match["type"] == "pair":
-                # Score both swimmers in pair
-                s1 = self.dm.get_swimmer(match["swimmer_1_id"])
-                s2 = self.dm.get_swimmer(match["swimmer_2_id"])
-                instr = self.dm.get_instructor(match["instructor_id"])
-                if not s1 or not s2 or not instr:
-                    continue
-                orig1 = self.score_swimmer_instructor(s1, instr)
-                orig2 = self.score_swimmer_instructor(s2, instr)
-                tuned1 = self.score_swimmer_instructor(s1, instr, tuned_scorer)
-                tuned2 = self.score_swimmer_instructor(s2, instr, tuned_scorer)
-                orig_avg = round((orig1["score"] + orig2["score"]) / 2, 2)
-                tuned_avg = round((tuned1["score"] + tuned2["score"]) / 2, 2)
-                results.append({
-                    "swimmer_id": f"{match['swimmer_1_id']}+{match['swimmer_2_id']}",
-                    "swimmer_name": f"{match.get('swimmer_1_name', '')} & {match.get('swimmer_2_name', '')}",
-                    "instructor_id": match["instructor_id"],
-                    "instructor_name": match.get("instructor_name", ""),
-                    "original_score": orig_avg,
-                    "tuned_score": tuned_avg,
-                    "delta": round(tuned_avg - orig_avg, 2),
-                })
+            ids = match_swimmer_ids(match)
+            profiles = [self.dm.get_swimmer(sid) for sid in ids]
+            instructor = self.dm.get_instructor(match["instructor_id"])
+            if not instructor or not all(profiles):
+                continue
+            original = self.score_group(profiles, instructor)
+            tuned = self.score_group(profiles, instructor, tuned_scorer)
+            results.append({
+                "swimmer_id": "+".join(map(str, ids)) if len(ids) == 2 else ids[0],
+                "swimmer_ids": ids,
+                "swimmer_name": " & ".join(profile.get("name", "") for profile in profiles),
+                "instructor_id": match["instructor_id"],
+                "instructor_name": match.get("instructor_name", ""),
+                "original_score": original["score"],
+                "tuned_score": tuned["score"],
+                "delta": round(tuned["score"] - original["score"], 2),
+            })
         return results
 
-    def relax_constraint(self, swimmer_id: int, constraint: str) -> Dict:
-        """Show which instructors become eligible when a constraint is relaxed."""
-        swimmer = self.dm.get_swimmer(swimmer_id)
-        if not swimmer:
+    def relax_constraint(self, swimmer_id: str | int, constraint: str) -> Dict:
+        """Explain a hypothetical change without granting replacement eligibility."""
+        if not self.dm.get_swimmer(swimmer_id):
             return {"error": "Swimmer not found"}
 
-        eligible = []
-        for instr in self.dm.all_instructors():
-            blocked_by = self.check_constraints(swimmer, instr)
-            if constraint in blocked_by:
-                # This instructor is blocked by the relaxed constraint
-                scores = self.score_swimmer_instructor(swimmer, instr)
-                scores["instructor_id"] = instr["instructor_id"]
-                scores["instructor_name"] = instr.get("name", "")
-                scores["blocked_by"] = blocked_by
-                eligible.append(scores)
+        profiles = self.group_profiles(swimmer_id)
+        affected = []
+        for instructor in self.dm.all_instructors():
+            blocked = self.replacement_blocks(profiles, instructor)
+            if constraint not in blocked:
+                continue
+            affected.append({
+                **self.score_group(profiles, instructor),
+                "instructor_id": instructor["instructor_id"],
+                "instructor_name": instructor.get("name", ""),
+                "eligible": False,
+                "blocked_by": blocked,
+                "remaining_blockers": [reason for reason in blocked if reason != constraint],
+            })
 
-        eligible.sort(key=lambda x: x["score"], reverse=True)
-        return {"swimmer_id": swimmer_id, "relaxed": constraint, "eligible_instructors": eligible}
+        affected.sort(key=lambda item: item["score"], reverse=True)
+        return {
+            "hypothetical": True,
+            "swimmer_id": swimmer_id,
+            "relaxed": constraint,
+            "affected_instructors": affected,
+        }
 
     def check_constraints(self, swimmer: Dict, instructor: Dict) -> List[str]:
         """Check which hard constraints block this swimmer-instructor pair."""
         blocked = []
-        if any(swimmer.get(key) is None for key in ('has_special_needs', 'skill_level', 'swimmer_type_id')):
+        if swimmer.get("missing_information") or any(
+            swimmer.get(key) is None for key in ("has_special_needs", "skill_level", "swimmer_type_id")
+        ):
             blocked.append('missing swimmer information')
         if any(instructor.get(key) is None for key in ('can_teach_babies', 'can_teach_adults', 'can_teach_adapted')):
             blocked.append('missing instructor qualifications')
-        from solvers.python_cpsat.engine.notes_parser import notes_exclude_instructor
         if notes_exclude_instructor(swimmer.get('notes') or '', instructor.get('name') or ''):
             blocked.append('excluded by swimmer notes')
         # HC-2: Adapted

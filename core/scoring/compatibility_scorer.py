@@ -57,6 +57,13 @@ def _rank_to_points(rank: int, total_options: int) -> float:
     return float(total_options - (rank - 1))
 
 
+def aggregate_pair_score(score1: float, score2: float) -> float:
+    """Combine two member scores before any booking-level request bonus."""
+    if score1 == 0 or score2 == 0:
+        return 0.0
+    return round((2 * score1 * score2) / (score1 + score2), 2)
+
+
 class CompatibilityScorer:
     """
     Ranking-based compatibility scorer for swimmer-instructor matching.
@@ -248,12 +255,7 @@ class CompatibilityScorer:
             primary_style_id, secondary_style_id, primary_style_code,
         )
 
-        if score1 == 0 or score2 == 0:
-            pair_score = 0.0
-        else:
-            pair_score = round((2 * score1 * score2) / (score1 + score2), 2)
-
-        return pair_score, score1, score2
+        return aggregate_pair_score(score1, score2), score1, score2
 
     # =========================================================================
     # Convenience methods (domain objects — cleaner call sites)

@@ -10,6 +10,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from core.scoring import CompatibilityScorer, RankingLoader, SCORING_WEIGHTS
+
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_DIR = WORKSPACE_ROOT / "data" / "source"
 
@@ -141,7 +143,17 @@ def test_api_tune_returns_rescored_results(client):
         json={"weights": {"color_vs_style": 0.7}},
     ).json()
     assert data["ok"]
+    assert data["hypothetical"] is True
     assert isinstance(data["results"], list)
+
+
+def test_overview_distinguishes_missing_result_from_completed_empty_job(client, sample_job_dir):
+    result = sample_job_dir / "result.json"
+    result.unlink()
+    assert client.get("/xai/").status_code == 200
+    assert client.get("/xai/api/overview").json()["has_result"] is False
+    result.write_text('{"ok": true, "matches": []}', encoding="utf-8")
+    assert client.get("/xai/api/overview").json()["has_result"] is True
 
 
 def test_api_overview_shape(client):
@@ -174,3 +186,99 @@ def test_shared_ui_utils_is_served():
         resp = full_client.get("/shared/ui_utils.js")
     assert resp.status_code == 200
     assert "window.AquaUi" in resp.text
+
+
+@pytest.fixture
+def fixed_pair_job(sample_job_dir):
+    result_path = sample_job_dir / "result.json"
+    profile_path = sample_job_dir / "profiles.json"
+    profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+    swimmer = profiles["swimmers"]["1"]
+    profiles["swimmers"]["001"] = dict(swimmer, swimmer_id="001", age=17, notes="prefer Coach A")
+    profiles["swimmers"]["002"] = dict(
+        swimmer, swimmer_id="002", age=18, swimmer_type_id=1, has_special_needs=True,
+        notes="never Coach B",
+    )
+    current = profiles["instructors"]["10"]
+    current["can_teach_adults"] = True
+    profiles["instructors"]["11"] = dict(
+        current, instructor_id=11, name="Coach B", can_teach_adapted=False, can_teach_adults=False,
+    )
+    result = {
+        "ok": True,
+        "matches": [
+            {"type": "pair", "swimmer_1_id": "001", "swimmer_2_id": "002", "instructor_id": 10},
+            {"type": "individual", "swimmer_id": 1, "instructor_id": 11},
+        ],
+    }
+    result_path.write_text(json.dumps(result), encoding="utf-8")
+    profile_path.write_text(json.dumps(profiles), encoding="utf-8")
+    return result_path, profile_path
+
+
+def test_pair_comparisons_use_production_aggregation_and_bonus(client, fixed_pair_job):
+    before = [path.read_bytes() for path in fixed_pair_job]
+    rankings = RankingLoader(SOURCE_DIR).load_all()
+    scorer = CompatibilityScorer(*rankings)
+    weights = {"color_vs_style": 0.7}
+    tuned = CompatibilityScorer(*rankings, weights={**SCORING_WEIGHTS, **weights})
+    args = (2, 1, 1, 2, 1, 3, "NR")
+    base, first, second = scorer.score_pair(*args)
+    assert first != second
+    expected = base + 15
+    expected_tuned = tuned.score_pair(*args)[0] + 15
+    detail = client.get("/xai/api/match/0").json()
+    assert "swimmers" not in detail
+    assert detail["swimmer"]["swimmer_id"] == "001"
+    breakdown = detail["breakdown"]
+    assert [member["score"] for member in breakdown["member_scores"]] == [first, second]
+    assert breakdown["base_score"] == base
+    assert breakdown["request_bonus"] == 15
+    assert breakdown["score"] == expected
+    assert client.get("/xai/api/match/0/alternatives").json()["current"]["score"] == expected
+    comparison = client.post("/xai/api/what-if/tune", json={"weights": weights}).json()["results"][0]
+    assert comparison["swimmer_ids"] == ["001", "002"]
+    assert comparison["original_score"] == expected
+    assert comparison["tuned_score"] == expected_tuned
+    assert comparison["delta"] == round(expected_tuned - expected, 2)
+    assert [path.read_bytes() for path in fixed_pair_job] == before
+
+
+@pytest.mark.parametrize("missing_name", [False, True])
+def test_relax_preserves_other_blockers_and_fixed_booking(client, fixed_pair_job, missing_name):
+    result_path, profile_path = fixed_pair_job
+    if missing_name:
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        result["matches"].pop(0)
+        result["unassigned_groups"] = [{"class_id": "007", "ids": ["001", "002"]}]
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+        profiles["swimmers"]["002"]["missing_information"] = {"002": ["last_name"]}
+        profile_path.write_text(json.dumps(profiles), encoding="utf-8")
+    before = [path.read_bytes() for path in fixed_pair_job]
+    data = client.post(
+        "/xai/api/what-if/relax", json={"swimmer_id": "001", "constraint": "adapted"},
+    ).json()
+    assert data["ok"] and data["hypothetical"]
+    assert "eligible_instructors" not in data
+    affected, = data["affected_instructors"]
+    assert affected["instructor_id"] == 11
+    assert affected["eligible"] is False
+    assert affected["aggregation"] == "harmonic_mean"
+    remaining = {"excluded by swimmer notes", "adults", "instructor already assigned to another group"}
+    if missing_name:
+        remaining.add("missing swimmer information")
+    assert set(affected["blocked_by"]) == remaining | {"adapted"}
+    assert set(affected["remaining_blockers"]) == remaining
+    assert [path.read_bytes() for path in fixed_pair_job] == before
+
+
+@pytest.mark.parametrize("route, body", [
+    ("relax", {"swimmer_id": 1, "constraint": "instructor already assigned to another group"}),
+    ("tune", {"weights": {"color_vs_style": 1.5}}),
+    ("tune", {"weights": {"color_vs_style": False}}),
+    ("tune", {"weights": {"style_primary": 50}}),
+    ("tune", {"weights": {"unknown": 0.5}}),
+])
+def test_reject_invalid_scenarios(client, route, body):
+    assert client.post(f"/xai/api/what-if/{route}", json=body).status_code == 400

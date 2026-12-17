@@ -69,6 +69,16 @@ html[data-theme="light"] {
   gap: 7px;
 }
 
+.app-sidebar .product-nav-link.hidden,
+.tab-bar.hidden,
+#no-result.hidden {
+  display: none;
+}
+
+#no-result p {
+  margin-block: 10px 18px;
+}
+
 .tab-bar {
   display: flex;
   gap: 6px;
@@ -714,6 +724,23 @@ html[data-theme="light"] .filter-bar {
 
 .alt-reason {
   color: var(--x-muted);
+}
+
+.audit-table th,
+.score-pill {
+  background: var(--x-surface-2);
+  border-color: var(--x-border);
+}
+
+.score-pill {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+
+.score-pill .pill-score,
+.score-pill .pill-badge,
+.audit-table .current-badge {
+  color: var(--x-text);
 }
 
 .audit-modal {

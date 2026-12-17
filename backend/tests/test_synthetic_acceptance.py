@@ -169,6 +169,36 @@ def test_unassigned_booking_reason_survives_exports_and_restart(inputs, expected
             assert row[key] == original[key]
 
 
+def test_explainability_tracks_latest_result_across_restart(inputs):
+    client, _ = _app(inputs)
+    assert client.get("/api/latest_generation_result").json()["has_result"] is False
+    assert client.get("/xai/api/overview").json()["has_result"] is False
+
+    job, _, _ = _run(inputs)
+    before = _snapshot(job)
+    recovered, _ = _app(inputs)
+    latest = recovered.get("/api/latest_generation_result").json()
+    overview = recovered.get("/xai/api/overview").json()
+    assert latest["has_result"] is overview["has_result"] is True
+    assert overview["summary"] == latest["summary"]
+    matches = recovered.get("/xai/api/matches").json()["matches"]
+    assert matches == latest["matches"]
+    idx = next(i for i, match in enumerate(matches) if match["class_id"] == "001")
+    detail = recovered.get(f"/xai/api/match/{idx}").json()["breakdown"]
+    comparisons = recovered.get(f"/xai/api/match/{idx}/alternatives").json()
+    tuned = recovered.post("/xai/api/what-if/tune", json={}).json()["results"]
+    pair = next(row for row in tuned if row["swimmer_ids"] == ["0101", "0102"])
+    assert detail["aggregation"] == "harmonic_mean"
+    assert detail["score"] == comparisons["current"]["score"] == pair["tuned_score"]
+    scenario = recovered.post(
+        "/xai/api/what-if/relax", json={"swimmer_id": "0102", "constraint": "adapted"}
+    ).json()
+    occupied = next(row for row in scenario["affected_instructors"] if row["instructor_id"] == "0204")
+    assert "instructor already assigned to another group" in occupied["remaining_blockers"]
+    assert occupied["eligible"] is False
+    assert _snapshot(job) == before
+
+
 def test_unassigned_diagnosis_preserves_proposal_and_export_membership(inputs, monkeypatch):
     from solvers.python_cpsat import solver_wrapper
 
