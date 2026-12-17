@@ -15,6 +15,7 @@ function fakeElement(tag) {
     listeners: {},
     classList: { add() {}, remove() {}, toggle() {} },
     append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.append(node); return node; },
     addEventListener(type, listener) { this.listeners[type] = listener; },
     setAttribute() {},
     removeAttribute() {},
@@ -75,4 +76,66 @@ test("Generate asks about existing assignments and resends with the Keep choice"
   assert.match(output.innerHTML, /2 swimmers matched across 1 classes/);
   assert.deepEqual(views, ["results"]);
   assert.equal(generateButton.textContent, "Generate matching");
+});
+
+test("Result rows retain supplied booking and swimmer IDs and mark missing context unknown", () => {
+  const elements = Object.fromEntries(
+    ["results-section", "results-summary", "results-body", "unassigned-section", "unassigned-body"]
+      .map((id) => [id, fakeElement("div")]),
+  );
+  const context = vm.createContext({
+    window: {
+      AquaProfileDrawer: {
+        setLatestMatchResult() {},
+        normalizeFlags: () => [],
+        getHighestFlagSeverity: () => "none",
+        renderReviewText: () => "",
+        formatAge: () => "7 yrs",
+      },
+    },
+    document: {
+      createElement: (tag) => ({ ...fakeElement(tag), dataset: {} }),
+      getElementById: (id) => elements[id],
+      querySelectorAll: () => [],
+    },
+    setExplainabilityAvailable() {},
+    setResultsAvailable() {},
+    setReopenPdfButton() {},
+    setDownloadFilledClassesButton() {},
+  });
+  for (const file of ["shared/ui_utils.js", "generate_flow.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(FRONTEND, file), "utf8"), context, { filename: file });
+  }
+  vm.runInContext(`
+    const { escapeHtml: esc, formatConfidence } = window.AquaUi;
+    renderResults({
+      matches: [{
+        type: "pair",
+        class_id: "007",
+        day_of_week: "Monday",
+        start_time: "09:00",
+        end_time: "09:30",
+        swimmer_1_id: "0001",
+        swimmer_1_name: "First & Second",
+        swimmer_2_id: "0002",
+        swimmer_2_name: "Another swimmer",
+      }],
+      unassigned: [
+        { class_id: "008", day_of_week: "Monday", start_time: "09:00", end_time: "09:30", swimmer_id: "0003" },
+        { swimmer_id: '0004"<', swimmer_name: "Legacy swimmer", reason: "Class 009 on Monday" },
+      ],
+    });
+  `, context);
+
+  const [assigned] = elements["results-body"].children;
+  const [unassigned, legacy] = elements["unassigned-body"].children;
+  assert.match(assigned.innerHTML, /class="results-class-id">007</);
+  assert.match(assigned.innerHTML, /Monday <span class="results-slot-time">09:00–09:30</);
+  assert.match(assigned.innerHTML, /data-id="0001">First &amp; Second <span class="results-swimmer-id">\(0001\)/);
+  assert.match(assigned.innerHTML, /data-id="0002">Another swimmer/);
+  assert.match(unassigned.innerHTML, /class="results-class-id">008</);
+  assert.match(unassigned.innerHTML, /Monday <span class="results-slot-time">09:00–09:30</);
+  assert.match(unassigned.innerHTML, /data-id="0003">0003</);
+  assert.match(legacy.innerHTML, /class="results-class-id">Unknown<\/td><td class="results-slot">Unknown</);
+  assert.match(legacy.innerHTML, /data-id="0004&quot;&lt;">Legacy swimmer/);
 });
