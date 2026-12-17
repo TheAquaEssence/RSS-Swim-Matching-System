@@ -17,7 +17,7 @@ export function mountInstructorEditorPilot(doc: Document = document, win: Window
     // The build emits the pilot's utilities beside this module (same origin, style-src 'self').
     const link = doc.createElement("link");
     link.rel = "stylesheet";
-    link.href = new URL("./instructor-editor.css", import.meta.url).href;
+    link.href = new URL(/* @vite-ignore */ "./instructor-editor.css", import.meta.url).href;
     doc.head.append(link);
   }
   for (const id of REPLACED_DIALOG_IDS) doc.getElementById(id)?.remove();
