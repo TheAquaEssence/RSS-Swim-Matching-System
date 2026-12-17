@@ -43,20 +43,17 @@ class GenerationDependencies:
     logger: Any
     generate_job_id: Callable[[], str]
     resolve_from_root: Callable[[str], Path]
-    sanitize_instructor_profile: Callable[[dict | None], dict]
     input_file_problem: Callable[[Path], str | None]
     read_csv_id_set: Callable[[Path, str], set[str] | None]
     filter_historical_pairings: Callable[..., tuple[str, int, int]]
     should_default_to_empty_historical: Callable[[dict], bool]
     write_empty_historical_pairings: Callable[[Path], None]
     normalize_swimmers: Callable[..., int]
-    normalize_instructors: Callable[..., tuple[int, list[str]]]
     build_request_json: Callable[[dict, str], str]
     run_solver: Callable[[Path, Path, Path], None]
     read_solver_result: Callable[[Path], str]
     parse_solver_result: Callable[[str], dict]
     annotate_non_response_flags: Callable[[dict, Path, Path], None]
-    annotate_default_instructor_flags: Callable[[dict, Path], None]
     db_count_instructors: Callable[[], int]
     db_export_instructors_csv: Callable[[], str]
     db_load_historical_csv: Callable[..., str]
@@ -113,9 +110,6 @@ class GenerationService:
             "Generate job started",
             extra={"event": "generate_started", "job_id": job_id, "request_id": request_id},
         )
-        default_profile = self.deps.sanitize_instructor_profile(
-            settings_snapshot.get("default_instructor_profile")
-        )
         warnings: list[str] = []
 
         try:
@@ -141,13 +135,7 @@ class GenerationService:
         except ValueError as exc:
             return self._failure(f"Could not prepare this run's instructor pool: {exc}", 400, job_id=job_id)
 
-        failure = self._convert_partner_files(
-            settings_snapshot,
-            job_dir,
-            default_profile,
-            warnings,
-            job_id,
-        )
+        failure = self._convert_partner_files(settings_snapshot, job_dir, warnings, job_id)
         if failure:
             return failure
 
@@ -204,12 +192,7 @@ class GenerationService:
         if failure:
             return failure
 
-        failure = self._normalize_inputs(
-            settings_snapshot,
-            job_dir,
-            default_profile,
-            job_id,
-        )
+        failure = self._normalize_inputs(settings_snapshot, job_dir, job_id)
         if failure:
             return failure
 
@@ -369,7 +352,6 @@ class GenerationService:
         self,
         settings_snapshot: dict,
         job_dir: Path,
-        default_profile: dict,
         warnings: list[str],
         job_id: str,
     ) -> GenerationResult | None:
@@ -397,13 +379,7 @@ class GenerationService:
                         review_inputs[key] = raw_text
                     continue
                 self.deps.logger.info("Detected partner format for '%s', converting…", key)
-                if key == "instructors":
-                    converted, import_warnings = import_instructors(
-                        raw_text,
-                        default_profile=default_profile,
-                    )
-                else:
-                    converted, import_warnings = importer(raw_text)
+                converted, import_warnings = importer(raw_text)
                 if import_warnings:
                     # Converter messages contain operator-only field values.
                     warnings.extend(import_warnings)
@@ -476,7 +452,6 @@ class GenerationService:
         self,
         settings_snapshot: dict,
         job_dir: Path,
-        default_profile: dict,
         job_id: str,
     ) -> GenerationResult | None:
         swimmers = selected_path(settings_snapshot, "swimmers")
@@ -501,38 +476,6 @@ class GenerationService:
                         job_id=job_id,
                     )
 
-        instructors = selected_path(settings_snapshot, "instructors")
-        if self._is_fixed_roster(settings_snapshot):
-            # The worker partitions incomplete profiles without inventing defaults.
-            return None
-        colors = selected_path(settings_snapshot, "personality_colors")
-        styles = selected_path(settings_snapshot, "instructor_styles")
-        if instructors and colors and styles:
-            instructors_path = self.deps.resolve_from_root(instructors)
-            colors_path = self.deps.resolve_from_root(colors)
-            styles_path = self.deps.resolve_from_root(styles)
-            if instructors_path.exists() and colors_path.exists() and styles_path.exists():
-                destination = job_dir / "instructors_normalized.csv"
-                try:
-                    count, _ = self.deps.normalize_instructors(
-                        instructors_path,
-                        colors_path,
-                        styles_path,
-                        destination,
-                        default_profile,
-                    )
-                    if count:
-                        settings_snapshot["last_selected_files"]["instructors"] = str(destination)
-                        self.deps.logger.info(
-                            "Normalized instructor profile defaults before solve",
-                            extra={"event": "instructor_profiles_normalized", "rows_changed": count},
-                        )
-                except (csv.Error, ValueError):
-                    return self._failure(
-                        "Check the instructors CSV format and reference columns.",
-                        400,
-                        job_id=job_id,
-                    )
         return None
 
     def _annotate_result(self, result_payload: dict, settings_snapshot: dict) -> None:
@@ -543,12 +486,6 @@ class GenerationService:
             types_path = self.deps.resolve_from_root(swimmer_types)
             if swimmers_path.exists() and types_path.exists():
                 self.deps.annotate_non_response_flags(result_payload, swimmers_path, types_path)
-
-        instructors = selected_path(settings_snapshot, "instructors")
-        if instructors:
-            instructors_path = self.deps.resolve_from_root(instructors)
-            if instructors_path.exists():
-                self.deps.annotate_default_instructor_flags(result_payload, instructors_path)
 
     def _ensure_profiles(self, request_path: Path, job_dir: Path) -> None:
         if (job_dir / "profiles.json").exists():

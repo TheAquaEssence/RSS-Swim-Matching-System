@@ -48,7 +48,7 @@ def read_instructor_pool(source: Path, warnings: list[str]) -> dict[str, dict]:
         if "Staff ID" in headers:
             if "instructor_id" in headers:
                 raise ValueError("Choose one instructor ID column for this pool")
-            text, messages = import_instructors(text, preserve_missing=True)
+            text, messages = import_instructors(text)
             warnings.extend(messages)
         selected = _rows(text, "instructor_id")
     except csv.Error as exc:

@@ -32,6 +32,7 @@ def pool_readiness(
         "missing_ids": [],
         "incomplete_ids": [],
         "duplicate_ids": [],
+        "missing_fields": {},
     }
     if not selected:
         return dict(result, status="no_pool")
@@ -54,20 +55,21 @@ def pool_readiness(
     if not selected_ids:
         return dict(result, status="no_pool")
     result["selected_ids"] = selected_ids
-    if not using_db:
-        required = {"first_name", "last_name", *STYLE_COLOR_PROFILE_COLUMNS, *_QUALIFICATIONS}
-        has_profiles = required.issubset(rows[selected_ids[0]])
-        return dict(result, status="csv" if has_profiles else "csv_needs_profiles")
-
-    try:
-        # SQLite's normal connection would create a missing database on read.
-        if not repository.db_path.is_file():
+    if using_db:
+        try:
+            # SQLite's normal connection would create a missing database on read.
+            if not repository.db_path.is_file():
+                return dict(result, status="database_unavailable")
+            profiles = {row["instructor_id"]: row for row in repository.list_instructors()}
+        except Exception:
             return dict(result, status="database_unavailable")
-        profiles = {row["instructor_id"]: row for row in repository.list_instructors()}
-    except Exception:
-        return dict(result, status="database_unavailable")
-    if not profiles:
-        return dict(result, status="empty_database", missing_ids=selected_ids)
+        if not profiles:
+            return dict(result, status="empty_database", missing_ids=selected_ids)
+    else:
+        profiles = rows
+        required = {"first_name", "last_name", *STYLE_COLOR_PROFILE_COLUMNS, *_QUALIFICATIONS}
+        if not required.issubset(rows[selected_ids[0]]):
+            return dict(result, status="csv_needs_profiles")
 
     references = load_references()
     if not references["color_names"] or not references["style_names"]:
@@ -77,9 +79,11 @@ def pool_readiness(
         profile = profiles.get(instructor_id)
         if profile is None:
             result["missing_ids"].append(instructor_id)
-        elif not missing_instructor_fields(profile, trait_ids):
-            result["complete_ids"].append(instructor_id)
-        else:
+        elif missing := missing_instructor_fields(profile, trait_ids):
             result["incomplete_ids"].append(instructor_id)
+            # Identify the fields to complete without returning names or values.
+            result["missing_fields"][instructor_id] = missing
+        else:
+            result["complete_ids"].append(instructor_id)
     needs_completion = result["missing_ids"] or result["incomplete_ids"]
     return dict(result, status="needs_completion" if needs_completion else "complete")

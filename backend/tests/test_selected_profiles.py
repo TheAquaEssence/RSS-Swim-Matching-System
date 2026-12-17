@@ -129,12 +129,11 @@ def test_identity_refresh_preserves_edits_across_restart(tmp_path, monkeypatch):
 
 def test_identity_and_traits_require_explicit_qualifications(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
-    services.state.settings["default_instructor_profile"]["can_teach_adapted"] = True
     preview = client.post("/api/instructors/import/preview", json={"csv": STAFF.replace("00301", "009")}).json()
     client.post("/api/instructors/import/apply", json={"csv": preview["csv"], "accepted_ids": ["009"]})
     saved = services.repository.get_instructor("009")
     assert saved["needs_update"] is True
-    assert saved["can_teach_adapted"] == 0
+    assert saved["can_teach_adapted"] is None
     traits = dict(primary_color_id=1, secondary_color_id=2, primary_style_id=3, secondary_style_id=4)
     assert services.repository.update_instructor("009", traits)["needs_update"] is True
     explicit = dict(can_teach_babies=0, can_teach_adults=0, can_teach_adapted=0)
@@ -163,6 +162,31 @@ def test_explicit_csv_mode_rejects_defaults_but_allows_complete_rows(tmp_path, m
     assert generate(client).json()["matches"] == []
     select(services, tmp_path, STAFF, database=False)
     assert generate(client).json()["matches"] == []
+
+
+def test_csv_editor_completes_only_confirmed_instructors(tmp_path, monkeypatch):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    blank = PROFILE.replace(",1,1,1,", ",,,,")
+    source = select(services, tmp_path, HEADER + blank + blank.replace("00301", "00302"), database=False)
+    assert source.read_text().count(",,,,") == 2
+    assert generate(client).json()["matches"] == []
+
+    editor = "/api/instructor_style_color_editor"
+    loaded = client.post(f"{editor}/load", json={}).json()
+
+    def save(version, row, **fields):
+        response = client.post(f"{editor}/save", json={
+            "source_version": version, "updates": [{"source_row_number": row, **fields}],
+        })
+        assert response.status_code == 200
+        return response.json()["source_version"]
+
+    version = save(loaded["source_version"], 2, primary_color_id=1, can_teach_babies=True)
+    assert generate(client).json()["matches"] == []
+    save(version, 2, can_teach_adults=True, can_teach_adapted=True)
+    result = generate(client).json()
+    assert [m["instructor_id"] for m in result["matches"]] == ["00301"]
+    assert [e["instructor_id"] for e in result["excluded_instructors"]] == ["00302"]
 
 
 @pytest.mark.parametrize("database", [True, False])

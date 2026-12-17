@@ -8,6 +8,15 @@ All notable user-visible changes are recorded here. Versioning follows
 - Explain unassigned fixed bookings in review and exports, with reasons for
   missing information, qualifications, blocking requests, capacity and competing
   assignments.
+- Keep blank instructor qualifications, colors and styles as **Not set** until
+  staff choose a value. Both instructor editors offer **Yes**, **No** and **Not
+  set**, and Matching lists what each incomplete instructor still needs.
+- Edit qualifications in the selected instructor file with **Edit instructor
+  profiles**, which replaces **Edit styles and colors** and writes only the
+  fields that changed.
+- Remove the **Default instructor profile** setting.
+- Reset the qualifications of incomplete saved profiles to **Not set** when the
+  database is upgraded. Earlier app versions cannot open the upgraded database.
 - Upgrade Pillow, `python-multipart`, pytest, Electron and desktop build
   dependencies to patched versions.
 

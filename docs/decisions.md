@@ -45,9 +45,10 @@ identity remains available for editing and excluded from matching. Full-profile
 CSV mode uses the selected file independently of the database.
 
 An instructor needs a name, four traits and explicit baby, adult and adapted
-teaching qualifications. The editor submits all three qualifications together.
-Defaults cannot establish eligibility. Machine CSVs require explicit capability
-values. In the human spreadsheet format, X means yes, blank means no and a
+teaching qualifications. A blank or unreadable value is unknown. The app keeps
+it blank, shows it as Not set and names the gap in Matching and both instructor
+editors. There is no default profile, and defaults cannot establish eligibility.
+Machine CSVs require explicit capability values. In the human spreadsheet format, X means yes, blank means no and a
 question mark means confirmation is still required. A fresh identity import
 leaves existing profiles intact.
 

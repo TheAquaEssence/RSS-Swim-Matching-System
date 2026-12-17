@@ -113,7 +113,6 @@ class JackrabbitImportDependencies:
     get_settings: Callable[[], dict]
     validate_settings: Callable[[dict], None]
     save_settings: Callable[[dict], None]
-    sanitize_instructor_profile: Callable[[dict | None], dict]
     import_classes: Callable[..., tuple[str, list[str]]]
     import_students: Callable[..., tuple[str, list[str]]]
     import_instructors: Callable[..., tuple[str, list[str]]]
@@ -152,12 +151,6 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             bundle = parse_jackrabbit_bundle(await uploaded.read(MAX_BUNDLE_BYTES + 1))
             operator = deps.operator_name(form.get("operator"))
 
-            with deps.settings_lock:
-                settings = deps.get_settings()
-                default_profile = deps.sanitize_instructor_profile(
-                    settings.get("default_instructor_profile")
-                )
-
             classes_csv, class_warnings = deps.import_classes(bundle.files[CLASSES_FILE])
             swimmers_csv, swimmer_warnings = deps.import_students(bundle.files[STUDENTS_FILE])
             _require_converted_rows(CLASSES_FILE, classes_csv)
@@ -170,11 +163,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                     bundle.files[CLASSES_FILE],
                 )
             )
-            instructors_csv, instructor_warnings = deps.import_instructors(
-                supplemented_staff_csv,
-                default_profile=default_profile,
-                preserve_missing=True,
-            )
+            instructors_csv, instructor_warnings = deps.import_instructors(supplemented_staff_csv)
 
             import_dir = deps.app_data_root / "data" / "imports" / f"jackrabbit_{secrets.token_hex(16)}"
             if not import_dir.resolve().is_relative_to(deps.app_data_root.resolve()):

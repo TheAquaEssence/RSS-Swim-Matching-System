@@ -100,9 +100,8 @@ def test_generate_adds_non_response_review_flag(tmp_path):
     assert match["review_severity"] == "review"
 
 
-def test_generate_adds_default_instructor_profile_review_flag(tmp_path):
+def test_blank_instructor_values_reach_the_solver_unchanged(tmp_path):
     jobs_dir, solvers_dir, test_settings = _make_env(tmp_path)
-    # Use a known non-non-response swimmer_type_id so only default_instructor_profile flag fires
     swimmers_path = Path(test_settings["last_selected_files"]["swimmers"])
     swimmers_path.write_text(
         "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs,notes,pair_id\n"
@@ -116,26 +115,15 @@ def test_generate_adds_default_instructor_profile_review_flag(tmp_path):
         "10,Coach,One,,,,,0,,,,\n",
         encoding="utf-8",
     )
-    test_settings["default_instructor_profile"] = {
-        "primary_color_id": 4,
-        "secondary_color_id": 3,
-        "primary_style_id": 2,
-        "secondary_style_id": 1,
-        "is_team_captain": False,
-        "can_teach_NL": False,
-        "can_teach_babies": False,
-        "can_teach_adults": True,
-        "can_teach_adapted": False,
-    }
+    # An older settings file can still contain the retired setting.
+    test_settings["default_instructor_profile"] = {"primary_color_id": 4, "can_teach_adults": True}
 
     def fake_run_solver(_executable, request_path, output_path):
         request_data = json.loads(request_path.read_text(encoding="utf-8"))
         resolved_instructors = Path(request_data["data"]["instructors"])
         if not resolved_instructors.is_absolute():
             resolved_instructors = Path(request_data["app_root"]) / resolved_instructors
-        normalized_text = resolved_instructors.read_text(encoding="utf-8")
-        assert "used_default_profile" in normalized_text
-        assert ",4,3,2,1,0,0,0,1,0,1" in normalized_text.replace("\n", ",")
+        assert "10,Coach,One,,,,,0,,,," in resolved_instructors.read_text(encoding="utf-8")
 
         output_path.write_text(
             json.dumps(
@@ -179,7 +167,4 @@ def test_generate_adds_default_instructor_profile_review_flag(tmp_path):
             response = client.post("/api/generate")
 
     assert response.status_code == 200
-    match = response.json()["matches"][0]
-    assert "default_instructor_profile" in match["flag_codes"]
-    assert match["review_action"] == "update_instructor_profile"
-    assert match["review_severity"] == "review"
+    assert "default_instructor_profile" not in response.json()["matches"][0].get("flag_codes", [])

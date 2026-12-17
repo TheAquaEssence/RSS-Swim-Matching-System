@@ -279,7 +279,7 @@ def test_import_unknown_name_left_empty_with_warning(client):
 def test_import_unrecognized_capability_warns(client):
     csv_text = HUMAN_CSV.replace(",,X,Yes,true", ",,maybe,Yes,true")
     preview = client.post("/api/instructors/import/preview", json={"csv": csv_text}).json()
-    assert preview["new"][0]["can_teach_babies"] == 0
+    assert preview["new"][0]["can_teach_babies"] is None
     assert any("unrecognized can_teach_babies" in w for w in preview["warnings"])
 
 
@@ -301,7 +301,7 @@ def test_cleared_capability_requires_confirmation(client):
     response = client.patch("/api/instructors/101", json={"can_teach_adults": None})
     assert response.status_code == 200
     assert response.json()["instructor"]["needs_update"] is True
-    assert db.get_instructor("101")["can_teach_adults"] == 0
+    assert db.get_instructor("101")["can_teach_adults"] is None
 
 
 def test_ambiguous_staff_selection_rejected_before_filtering(client):

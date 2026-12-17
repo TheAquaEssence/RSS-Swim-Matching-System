@@ -96,10 +96,10 @@ async function checkTheme(browser, theme) {
   await year.press("Space");
   assert.equal(await year.getAttribute("aria-expanded"), "true");
   await checkActions();
-  await page.locator("#defaultInstructorEditButton").press("Enter");
-  await page.locator("#instructor-defaults-modal[open]").waitFor();
+  await page.locator("#manageInstructorsButton").press("Enter");
+  await page.locator("#instructor-editor-modal[open]").waitFor();
   await page.keyboard.press("Escape");
-  await page.locator("#defaultInstructorEditButton:focus").waitFor();
+  await page.locator("#manageInstructorsButton:focus").waitFor();
 
   await page.evaluate(() => {
     renderResults({ summary: { assigned_swimmers: 1 }, matches: [{

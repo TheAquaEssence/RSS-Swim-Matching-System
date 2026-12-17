@@ -7,7 +7,7 @@ APP_JS = FRONTEND_DIR / "app.js"
 PROFILE_DRAWER_JS = FRONTEND_DIR / "profile_drawer.js"
 SETTINGS_FILES_JS = FRONTEND_DIR / "settings_files.js"
 REFERENCE_EDITORS_JS = FRONTEND_DIR / "reference_editors.js"
-INSTRUCTOR_DEFAULTS_JS = FRONTEND_DIR / "instructor_defaults.js"
+INSTRUCTOR_FILE_EDITOR_JS = FRONTEND_DIR / "instructor_file_editor.js"
 INDEX_HTML = FRONTEND_DIR / "index.html"
 
 STYLESHEET_PATHS = (
@@ -339,64 +339,35 @@ def test_app_initializes_reference_editors_once_after_generic_file_wiring():
     assert source.index("settingsFiles.wireSettingsFiles({ setGenerateEnabled });") < source.index(initializer)
 
 
-def test_instructor_defaults_exposes_only_frozen_initializer_namespace():
-    source = INSTRUCTOR_DEFAULTS_JS.read_text(encoding="utf-8")
+def test_instructor_file_editor_exposes_only_its_initializer():
+    source = INSTRUCTOR_FILE_EDITOR_JS.read_text(encoding="utf-8")
     assert '"use strict";' in source
-    assert "function wireInstructorDefaults({" in source
-    assert "window.AquaInstructorDefaults = Object.freeze({ wireInstructorDefaults, loadInstructorDefaults });" in source
-    assert source.count("window.AquaInstructorDefaults =") == 1
-
-
-def test_instructor_defaults_module_owns_both_editors():
-    source = INSTRUCTOR_DEFAULTS_JS.read_text(encoding="utf-8")
-    assert 'postJson("/api/instructor_defaults", { profile })' in source
-    assert 'postJson("/api/settings/default_instructor_profile", { profile })' in source
+    assert "window.AquaInstructorFileEditor = Object.freeze({ wireInstructorFileEditor });" in source
+    assert source.count("window.AquaInstructorFileEditor =") == 1
     assert 'postJson("/api/instructor_style_color_editor/load", {})' in source
-    assert 'postJson("/api/instructor_style_color_editor/save", { updates })' in source
-    assert "function renderInstructorStyleColorEditor(" in source
-    assert "function applyInstructorDefaultsProfile(" in source
-    assert "const DEFAULT_INSTRUCTOR_APP_PROFILE = {" in source
-    assert "can_teach_NL: true" in source
-    assert "can_teach_babies: false" in source
-    assert "can_teach_adults: false" in source
-    assert "can_teach_adapted: false" in source
+    assert 'postJson("/api/instructor_style_color_editor/save", {' in source
 
 
-def test_instructor_defaults_script_loads_before_app():
+def test_instructor_file_editor_loads_before_app_and_is_wired_once():
     source = INDEX_HTML.read_text(encoding="utf-8")
     shared_index = source.index('<script src="./shared/ui_utils.js"></script>')
-    module_index = source.index('<script src="./instructor_defaults.js"></script>')
+    module_index = source.index('<script src="./instructor_file_editor.js"></script>')
     app_index = source.index('<script src="./app.js"></script>')
     assert shared_index < module_index < app_index
+    app = APP_JS.read_text(encoding="utf-8")
+    initializer = "window.AquaInstructorFileEditor.wireInstructorFileEditor({"
+    assert app.count(initializer) == 1
+    assert app.index(initializer) < app.index("await Promise.all([")
 
 
-def test_app_wires_instructor_defaults_before_first_refresh():
-    source = APP_JS.read_text(encoding="utf-8")
-    settings_source = SETTINGS_FILES_JS.read_text(encoding="utf-8")
-    initializer = "window.AquaInstructorDefaults.wireInstructorDefaults({"
-    delegation = "await window.AquaInstructorDefaults.loadInstructorDefaults(settings);"
-    assert source.count(initializer) == 1
-    assert settings_source.count(delegation) == 1
-    # Wiring injects the helpers before refreshUiFromHost first delegates to
-    # the module during initializeUserInterface().
-    assert source.index(initializer) < source.index("await Promise.all([")
-
-
-def test_app_no_longer_contains_instructor_defaults_state_or_functions():
-    source = APP_JS.read_text(encoding="utf-8")
-    assert "let instructorDefaultAppProfile" not in source
-    assert "let instructorStyleColorEditorState" not in source
-    assert "const DEFAULT_INSTRUCTOR_APP_PROFILE" not in source
-    assert "function applyInstructorDefaultsProfile(" not in source
-    assert "function collectInstructorDefaultsProfile(" not in source
-    assert "function saveInstructorDefaultsProfile(" not in source
-    assert "function renderInstructorStyleColorEditor(" not in source
-    assert "function openInstructorStyleColorEditor(" not in source
-    assert "function buildInlineSelect(" not in source
-    assert 'document.getElementById("instructor-defaults-close")' not in source
-    assert 'document.getElementById("instructor-style-color-editor-close")' not in source
-    assert "async function loadReferenceTableOptions(" not in source
-    assert "async function loadReferenceTableOptions(" in SETTINGS_FILES_JS.read_text(encoding="utf-8")
+def test_qualification_controls_offer_an_unset_choice():
+    source = INDEX_HTML.read_text(encoding="utf-8")
+    for name in ("babies", "adults", "adapted"):
+        assert (
+            f'<select id="instructor-edit-can-teach-{name}"><option value="">Not set</option>'
+            '<option value="1">Yes</option><option value="0">No</option></select>'
+        ) in source
+    assert "defaultInstructor" not in source
 
 
 def test_app_no_longer_contains_reference_editor_state_or_functions():

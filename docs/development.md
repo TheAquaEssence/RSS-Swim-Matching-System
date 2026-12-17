@@ -76,8 +76,7 @@ means `python path/to/file.py` instead of `python -m`.
 
 The other `data_generation/generate_*` modules are pipeline steps without
 argument parsing: any argument, including `--help`, runs them and writes files.
-Use `run_all`. `backend/instructor_source_editor.py` has no `--help` either and
-would write a file with that name.
+Use `run_all`.
 
 Packaging tools run **by path only**, because the installed `packaging` library
 shadows the folder under `-m`:

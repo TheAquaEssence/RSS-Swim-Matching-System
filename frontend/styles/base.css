@@ -639,16 +639,4 @@ details {
   font-size: 13px;
 }
 
-.instructor-defaults-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 14px;
-}
-
-.instructor-defaults-panel {
-  display: grid;
-  gap: 14px;
-}
-
 .hidden { display: none; }

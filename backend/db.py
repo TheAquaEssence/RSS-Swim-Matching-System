@@ -182,6 +182,69 @@ def _migration_5_bundle_recovery(con: sqlite3.Connection) -> None:
     )""")
 
 
+def _migration_6_unknown_qualifications(con: sqlite3.Connection) -> None:
+    """Let a teaching qualification be unknown instead of an unconfirmed No.
+
+    Earlier versions stored a placeholder value for every unconfirmed
+    qualification, so an incomplete profile cannot show which values staff
+    supplied. Those values become NULL. Complete profiles keep theirs.
+    """
+    con.execute(
+        """
+        CREATE TABLE instructors_nullable (
+            instructor_id        TEXT    PRIMARY KEY,
+            first_name           TEXT    NOT NULL,
+            last_name            TEXT    NOT NULL DEFAULT '',
+            primary_color_id     INTEGER,
+            secondary_color_id   INTEGER,
+            primary_style_id     INTEGER,
+            secondary_style_id   INTEGER,
+            is_team_captain      INTEGER NOT NULL DEFAULT 0,
+            can_teach_babies     INTEGER,
+            can_teach_adults     INTEGER,
+            can_teach_adapted    INTEGER,
+            used_default_profile INTEGER NOT NULL DEFAULT 1,
+            profile_source       INTEGER NOT NULL DEFAULT 1,
+            updated_at           TEXT,
+            updated_by           TEXT
+        )
+        """
+    )
+    confirmed = (
+        "profile_source = 0 AND used_default_profile = 0 AND can_teach_babies IN (0, 1) "
+        "AND can_teach_adults IN (0, 1) AND can_teach_adapted IN (0, 1)"
+    )
+    con.execute(
+        f"""
+        INSERT INTO instructors_nullable
+        SELECT instructor_id, first_name, last_name,
+               primary_color_id, secondary_color_id, primary_style_id, secondary_style_id,
+               is_team_captain,
+               CASE WHEN {confirmed} THEN can_teach_babies END,
+               CASE WHEN {confirmed} THEN can_teach_adults END,
+               CASE WHEN {confirmed} THEN can_teach_adapted END,
+               CASE WHEN {confirmed} THEN 0 ELSE 1 END,
+               CASE WHEN {confirmed} THEN 0 ELSE 1 END,
+               updated_at, updated_by
+        FROM instructors
+        """
+    )
+    con.execute("DROP TABLE instructors")
+    con.execute("ALTER TABLE instructors_nullable RENAME TO instructors")
+
+    # Undo restores these rows, so it must not bring the placeholders back.
+    for history_id, text in con.execute("SELECT id, snapshot FROM instructor_import_history").fetchall():
+        snapshot = json.loads(text)
+        for row in snapshot.get("previous_rows", []):
+            if (row.get("profile_source") or row.get("used_default_profile")
+                    or any(row.get(f) not in (0, 1) for f in _QUALIFICATIONS)):
+                row.update(dict.fromkeys(_QUALIFICATIONS), used_default_profile=1, profile_source=1)
+        con.execute(
+            "UPDATE instructor_import_history SET snapshot = ? WHERE id = ?",
+            (json.dumps(snapshot), history_id),
+        )
+
+
 # Position in this tuple is the schema version. Never reorder or rewrite a
 # released migration; append a new callable and increment the version instead.
 _MIGRATIONS = (
@@ -190,6 +253,7 @@ _MIGRATIONS = (
     _migration_3_pairing_ids_as_text,
     _migration_4_history_counts,
     _migration_5_bundle_recovery,
+    _migration_6_unknown_qualifications,
 )
 CURRENT_SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -662,18 +726,23 @@ _PROFILE_FIELD_ALIASES = {
 }
 
 _CAPABILITY_TRUE_VALUES = {"1", "true", "t", "yes", "y", "x"}
-_CAPABILITY_FALSE_VALUES = {"0", "false", "f", "no", "n", ""}
+_CAPABILITY_FALSE_VALUES = {"0", "false", "f", "no", "n"}
 
 
-def _parse_capability(value: Any, field: str, row_num: int, warnings: list[str]) -> int:
-    """Parse X/blank, T/F, True/False, Yes/No, or 1/0 into 1/0."""
+def _parse_capability(
+    value: Any, field: str, row_num: int, warnings: list[str], *, blank: Optional[int]
+) -> Optional[int]:
+    """Parse X, T/F, True/False, Yes/No or 1/0 into 1/0, and unknown into None."""
     v = str(value or "").strip().lower()
+    if not v:
+        return blank
     if v in _CAPABILITY_TRUE_VALUES:
         return 1
-    if v in _CAPABILITY_FALSE_VALUES or v == "?":
+    if v in _CAPABILITY_FALSE_VALUES:
         return 0
-    warnings.append(f"Row {row_num}: unrecognized {field} value {str(value).strip()!r} — review required")
-    return 0
+    if v != "?":
+        warnings.append(f"Row {row_num}: unrecognized {field} value {str(value).strip()!r} — review required")
+    return None
 
 
 def _resolve_reference_value(
@@ -712,9 +781,9 @@ def _resolve_reference_value(
     return None
 
 
-def _derived_profile_fields(row: dict, qualifications_known: bool) -> tuple[int, int]:
-    """SQLite stores unchecked and unknown as zero. Keep unknown profiles blocked."""
-    if not qualifications_known or any(row.get(f) not in (0, 1) for f in _QUALIFICATIONS):
+def _derived_profile_fields(row: dict) -> tuple[int, int]:
+    """Return (used_default_profile, profile_source). Zeroes mean complete."""
+    if any(row.get(f) not in (0, 1) for f in _QUALIFICATIONS):
         return 1, 1
     if not all(str(row.get(f) or "").strip() for f in _IMPORT_NAME_FIELDS):
         return 1, 2
@@ -736,7 +805,7 @@ def parse_instructors_csv_text(
     Preview warns on ambiguous IDs. Writes reject them before changing the database.
 
     Accepts both machine and human-friendly formats:
-    - capability columns: 1/0, True/False, T/F, Yes/No, X/blank
+    - capability columns: 1/0, True/False, T/F, Yes/No, X/blank, or ? for unknown
     - color/style columns: numeric ids or names (headers primary_color_id or
       primary_color, etc.); lookups map lowercase name → (id, canonical_name)
     """
@@ -746,9 +815,6 @@ def parse_instructors_csv_text(
     if len(headers) != len(set(headers)):
         raise ValueError("Duplicate instructor CSV columns")
     human_format = all(f.removesuffix("_id") in headers and f not in headers for f in _PROFILE_FIELDS)
-    valid_flags = _CAPABILITY_TRUE_VALUES | _CAPABILITY_FALSE_VALUES
-    if not human_format:
-        valid_flags.discard("")
     missing = required - set(headers)
     if missing:
         raise ValueError(f"Instructor CSV is missing columns: {sorted(missing)}")
@@ -778,23 +844,22 @@ def parse_instructors_csv_text(
         for f in _PROFILE_FIELDS:
             raw = next((r[alias] for alias in _PROFILE_FIELD_ALIASES[f] if alias in r), None)
             row[f] = _resolve_reference_value(raw, lookups[f], f, row_num, warnings)
-        for f in _IMPORT_BOOL_FIELDS:
-            row[f] = _parse_capability(r.get(f), f, row_num, warnings)
+        row["is_team_captain"] = _parse_capability(
+            r.get("is_team_captain"), "is_team_captain", row_num, warnings, blank=0
+        ) or 0
+        for f in _QUALIFICATIONS:
+            # Human X/blank exports explicitly use a blank for No. In machine
+            # inputs an absent or blank qualification is unknown.
+            row[f] = _parse_capability(
+                r.get(f), f, row_num, warnings, blank=0 if human_format and f in r else None
+            )
         defaulted = (
             (r.get("profile_source") or "").strip() not in {"", "0"}
             or (r.get("used_default_profile") or "").strip().lower() not in {"", "0", "false", "no", "n"}
         )
-        # Human X/blank exports explicitly use a blank for No. In machine
-        # inputs an absent, blank or invalid capability is unknown.
-        known = all(f in r and r[f].strip().lower() in valid_flags for f in _QUALIFICATIONS)
         if defaulted:
-            for f in _PROFILE_FIELDS:
-                row[f] = None
-            for f in _IMPORT_BOOL_FIELDS:
-                row[f] = 0
-        row["used_default_profile"], row["profile_source"] = _derived_profile_fields(
-            row, known and not defaulted
-        )
+            row.update(dict.fromkeys(_PROFILE_FIELDS + _QUALIFICATIONS), is_team_captain=0)
+        row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
         if row["profile_source"]:
             warnings.append(f"Row {row_num}: complete the instructor profile and teaching qualifications")
         by_id[iid] = row
@@ -840,11 +905,7 @@ def preview_instructors_import(
             new_val = row.get(f)
             if f in _IMPORT_NAME_FIELDS:
                 old_val = str(old_val or "").strip()
-            elif f in _QUALIFICATIONS and current["profile_source"] == 1:
-                # The editor submits only the fields offered for review. Stored
-                # placeholders need explicit confirmation even when the CSV says No.
-                old_val = None
-            elif f in _IMPORT_BOOL_FIELDS:
+            elif f == "is_team_captain":
                 old_val = 1 if old_val else 0
             if old_val != new_val:
                 changes.append({"field": f, "old": old_val, "new": new_val})
@@ -951,15 +1012,8 @@ def _apply_instructor_rows(rows: list[dict], accepted: list, imported_by: Option
                 ).fetchone())
                 previous_rows.append(before)
                 if fields is not None:
-                    # A partial profile may retain explicit qualifications
-                    # when this upload independently confirms the same values.
-                    confirmed = before["profile_source"] == 0 and not before["used_default_profile"]
-                    known = confirmed or all(
-                        f in fields or (before["profile_source"] == 2 and row[f] == before[f])
-                        for f in _QUALIFICATIONS
-                    )
                     row = {**before, **{f: row[f] for f in fields}}
-                    row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row, known)
+                    row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
             else:
                 created_ids.append(iid)
             used_default, profile_source = row["used_default_profile"], row["profile_source"]
@@ -1102,9 +1156,9 @@ def undo_instructors_import(history_id: Optional[int] = None) -> dict:
                     prev.get("primary_style_id"),
                     prev.get("secondary_style_id"),
                     prev.get("is_team_captain", 0),
-                    prev.get("can_teach_babies", 0),
-                    prev.get("can_teach_adults", 0),
-                    prev.get("can_teach_adapted", 0),
+                    prev.get("can_teach_babies"),
+                    prev.get("can_teach_adults"),
+                    prev.get("can_teach_adapted"),
                     prev.get("used_default_profile", 1),
                     prev.get("profile_source", 1),
                     prev.get("updated_at"),
@@ -1155,8 +1209,9 @@ def update_instructor(
     """
     Update editable fields on an instructor row.
     Automatically recalculates used_default_profile and profile_source from
-    the merged traits and explicit qualifications. updated_by records who made the
-    change (None when no operator name was provided).
+    the merged traits and qualifications. A qualification of None is not set.
+    updated_by records who made the change (None when no operator name was
+    provided).
     Returns the updated instructor dict, or None if not found.
     """
     # Filter to allowed fields only
@@ -1174,21 +1229,10 @@ def update_instructor(
         if existing is None:
             return None
 
-        # Build merged state to recalculate derived fields
-        merged = dict(existing)
-        merged.update(allowed)
-
-        # An older partial record may include default capabilities. Require
-        # explicit confirmation before a panel edit can promote it.
-        confirmed = existing["profile_source"] == 0 and not existing["used_default_profile"]
-        known = confirmed or set(_QUALIFICATIONS) <= allowed.keys()
-        used_default, profile_source = _derived_profile_fields(merged, known)
-
-        # Non-null SQLite fields cannot represent unknown. The completion
-        # marker above keeps malformed or cleared capabilities ineligible.
         for field in _QUALIFICATIONS:
             if field in allowed and allowed[field] not in (0, 1):
-                allowed[field] = 0
+                allowed[field] = None
+        used_default, profile_source = _derived_profile_fields({**dict(existing), **allowed})
 
         # Apply update
         set_clause = ", ".join(f"{k} = ?" for k in allowed)
@@ -1284,7 +1328,7 @@ def export_instructors_csv(
 ) -> str:
     """
     Return a human-friendly CSV of instructors for editing in a spreadsheet:
-    - capability columns use 'X' (can teach) / blank (can't) / '?' (unconfirmed)
+    - capability columns use 'X' (can teach) / blank (can't) / '?' (not set)
     - color/style columns contain names when id→name maps are provided
       (falling back to the raw id), under primary_color/primary_style headers
     - derived columns (used_default_profile) are omitted
@@ -1314,8 +1358,6 @@ def export_instructors_csv(
     writer = csv.DictWriter(out, fieldnames=headers, lineterminator="\n")
     writer.writeheader()
     for r in rows:
-        # An unchecked box on an unconfirmed record is not an explicit No.
-        unchecked = "?" if r["profile_source"] == 1 else ""
         writer.writerow({
             "instructor_id": r["instructor_id"],
             "first_name": r.get("first_name", ""),
@@ -1325,6 +1367,7 @@ def export_instructors_csv(
             "primary_style": ref_name(r.get("primary_style_id"), style_names),
             "secondary_style": ref_name(r.get("secondary_style_id"), style_names),
             "is_team_captain": "X" if r.get("is_team_captain") else "",
-            **{field: "X" if r[field] == 1 else unchecked for field in _QUALIFICATIONS},
+            # A value staff never supplied is not an explicit No.
+            **{field: {1: "X", 0: ""}.get(r[field], "?") for field in _QUALIFICATIONS},
         })
     return out.getvalue()

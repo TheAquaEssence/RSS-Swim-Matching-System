@@ -70,7 +70,6 @@ class InstructorsDependencies:
     _load_reference_options: Callable[..., tuple[list[dict], Path | None]]
     xlsx_bytes_to_csv_text: Callable[[bytes], str]
     is_partner_instructors_csv: Callable[[str], bool]
-    _sanitize_instructor_default_profile: Callable[[dict | None], dict]
     import_instructors: Callable[..., tuple[str, list[str]]]
     repository: "SqliteRepository"
     _operator_name: Callable[[Any], str | None]
@@ -134,7 +133,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
     def _convert_partner_instructors_if_needed(csv_text: str) -> tuple[str, list[str]]:
         """Auto-convert a partner ActiveStaff export to the internal format."""
         if deps.is_partner_instructors_csv(csv_text):
-            return deps.import_instructors(csv_text, preserve_missing=True)
+            return deps.import_instructors(csv_text)
         return csv_text, []
 
     @router.get("/api/instructors")
@@ -217,6 +216,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
           first_name, last_name,
           primary_color_id, secondary_color_id, primary_style_id, secondary_style_id,
           is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted
+        A teaching qualification may be null, which means it is not set.
         profile_source and used_default_profile are recalculated automatically.
         """
         fields = await read_body(request, InstructorEdit)

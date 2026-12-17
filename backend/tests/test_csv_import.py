@@ -338,63 +338,25 @@ def test_import_students_notes_count_zero_no_warning():
     assert not any("notes count" in w.lower() for w in warnings)
 
 
-def test_import_instructors_from_active_staff_defaults_missing_profile_fields():
+def test_import_instructors_leaves_missing_profile_fields_blank():
     converted, warnings = import_instructors(ACTIVE_STAFF_CSV)
     rows = list(csv.DictReader(io.StringIO(converted)))
 
     assert [row["first_name"] for row in rows] == ["Synthetic", "Synthetic"]
     assert [row["last_name"] for row in rows] == ["Instructor A", "Instructor B"]
-    assert all(row["primary_style_id"] == "6" for row in rows)
-    assert all(row["can_teach_babies"] == "0" for row in rows)
-    assert all(row["can_teach_adults"] == "0" for row in rows)
-    assert all(row["can_teach_adapted"] == "0" for row in rows)
+    for field in ("primary_style_id", "can_teach_babies", "can_teach_adults", "can_teach_adapted"):
+        assert all(row[field] == "" for row in rows)
     assert all(row["used_default_profile"] == "1" for row in rows)
-    assert any("default instructor profile values" in warning for warning in warnings)
-
-
-def test_import_instructors_uses_configured_default_profile():
-    converted, _ = import_instructors(
-        ACTIVE_STAFF_CSV,
-        default_profile={
-            "primary_color_id": 4,
-            "secondary_color_id": 3,
-            "primary_style_id": 2,
-            "secondary_style_id": 1,
-            "is_team_captain": True,
-            "can_teach_NL": False,
-            "can_teach_babies": False,
-            "can_teach_adults": True,
-            "can_teach_adapted": False,
-        },
-    )
-    row = next(csv.DictReader(io.StringIO(converted)))
-
-    assert row["primary_color_id"] == "4"
-    assert row["secondary_style_id"] == "1"
-    assert row["is_team_captain"] == "1"
-    assert row["can_teach_NL"] == "0"
+    assert any("incomplete" in warning for warning in warnings)
 
 
 def test_import_instructors_filters_to_editable_positions_and_preserves_source_profile_values():
     source_csv = """Staff ID,Name,Status,Position,Instructor,primary_color_id,secondary_color_id,primary_style_id,secondary_style_id,is_team_captain,can_teach_NL,can_teach_babies,can_teach_adults,can_teach_adapted,used_default_profile
 00301,Synthetic Coach,Active,Coach,1,4,3,2,1,0,1,1,1,1,0
-00303,Synthetic Front Desk,Active,Customer Service,1,2,1,6,5,0
-00302,Synthetic Youth Leader,Active,Youth Leader,1,,,,,
+00303,Synthetic Front Desk,Active,Customer Service,1,2,1,6,5,0,,,,,
+00302,Synthetic Youth Leader,Active,Youth Leader,1,,,,,,,,,,
 """
-    converted, _ = import_instructors(
-        source_csv,
-        default_profile={
-            "primary_color_id": 1,
-            "secondary_color_id": 2,
-            "primary_style_id": 6,
-            "secondary_style_id": 5,
-            "is_team_captain": False,
-            "can_teach_NL": True,
-            "can_teach_babies": True,
-            "can_teach_adults": True,
-            "can_teach_adapted": True,
-        },
-    )
+    converted, _ = import_instructors(source_csv)
     rows = list(csv.DictReader(io.StringIO(converted)))
 
     assert [f"{row['first_name']} {row['last_name']}".strip() for row in rows] == [
@@ -404,7 +366,7 @@ def test_import_instructors_filters_to_editable_positions_and_preserves_source_p
     assert rows[0]["primary_color_id"] == "4"
     assert rows[0]["secondary_style_id"] == "1"
     assert rows[0]["used_default_profile"] == "0"
-    assert rows[1]["primary_color_id"] == "1"
+    assert rows[1]["primary_color_id"] == ""
     assert rows[1]["used_default_profile"] == "1"
 
 
@@ -488,7 +450,13 @@ def test_imported_jackrabbit_classes_without_instructor_id_yield_no_instructor(t
 )
 def test_imported_active_staff_resolves_full_instructor_names(tmp_path, loader_cls):
     sample_dir = _workspace_root() / "examples" / "demo" / "matching"
-    instructors_csv, _ = import_instructors(ACTIVE_STAFF_CSV)
+    # Staff exports carry no matching profile, so supply one for the strict loader.
+    header, *staff = ACTIVE_STAFF_CSV.splitlines()
+    instructors_csv, _ = import_instructors("\n".join([
+        f"{header},primary_color_id,secondary_color_id,primary_style_id,secondary_style_id,"
+        "can_teach_babies,can_teach_adults,can_teach_adapted",
+        *(f"{row},1,2,3,4,0,0,0" for row in staff),
+    ]))
     instructors_path = tmp_path / "instructors.csv"
     instructors_path.write_text(instructors_csv, encoding="utf-8")
 

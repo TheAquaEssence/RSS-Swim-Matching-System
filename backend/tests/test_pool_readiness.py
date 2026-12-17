@@ -56,16 +56,17 @@ def test_selected_profiles(pool):
     assert data["complete_ids"] == ["007"]
     assert data["missing_ids"] == ["7"]
     assert data["incomplete_ids"] == ["008", "009"]
+    assert data["missing_fields"] == {
+        "008": ["secondary_color_id", "profile_completion"],
+        "009": ["can_teach_adapted", "profile_completion"],
+    }
     for private in ("Synthetic", "Ignored", "unselected", str(source.parent)):
         assert private not in response.text
     assert before == (settings, source.read_bytes(), repository.list_instructors())
 
-    repository.update_instructor("008", {"secondary_color_id": 2})
     source.write_text("instructor_id\n008\n", encoding="utf-8")
     assert client.get(URL).json()["incomplete_ids"] == ["008"]
-    repository.update_instructor("008", {
-        "can_teach_babies": 1, "can_teach_adults": 0, "can_teach_adapted": 0,
-    })
+    repository.update_instructor("008", {"secondary_color_id": 2})
     refreshed = client.get(URL).json()
     assert refreshed["status"] == "complete"
     assert refreshed["complete_ids"] == ["008"]
@@ -132,8 +133,14 @@ def test_csv_mode(pool, monkeypatch):
     response = client.get(URL)
     assert response.status_code == 200
     data = response.json()
-    assert data["mode"] == "csv" and data["status"] == "csv"
-    assert not data["complete_ids"] and not data["missing_ids"]
+    assert data["mode"] == "csv" and data["status"] == "needs_completion"
+    assert data["complete_ids"] == ["007", "009", "010"] and not data["missing_ids"]
+    assert data["missing_fields"] == {"008": ["secondary_color_id"]}
+    assert "Synthetic" not in response.text
+    source.write_text(PROFILES.replace("unselected", "010").replace("1,,3,4", "1,2,3,4"), encoding="utf-8")
+    assert client.get(URL).json()["status"] == "complete"
+    source.write_text("instructor_id\n007\n", encoding="utf-8")
+    assert client.get(URL).json()["status"] == "csv_needs_profiles"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node required for renderer workflow")
@@ -142,12 +149,12 @@ def test_pool_controls():
     script = r"""
     const elements = {};
     const element = id => elements[id] ??= {
-      disabled: false, classList: {add(){}, remove(){}, toggle(){}},
+      disabled: false, classList: {add(){}, remove(){}, toggle(name, on) { this[name] = on; }},
+      replaceChildren(...items) { this.items = items.map(item => item.textContent); },
       addEventListener(type, fn) { this[type] = fn; }
     };
-    global.document = {getElementById: element};
+    global.document = {getElementById: element, createElement: () => ({})};
     global.window = {
-      AquaInstructorDefaults: {loadInstructorDefaults: async () => {}},
       AquaDesktop: {dialogs: {openInputFile: async () => ({path: "/synthetic/slot.csv"})}}
     };
     const settings = {use_db_instructors: true, last_selected_files: {instructors: ""}};
@@ -160,9 +167,10 @@ def test_pool_controls():
         files[body.purpose] = body.selected_path || "";
       }
       if (url === "/api/settings/use_db_instructors") settings.use_db_instructors = body.enabled;
-      const status = !files.instructors ? "no_pool" : settings.use_db_instructors ? "needs_completion" : "csv";
+      const status = files.instructors ? "needs_completion" : "no_pool";
       const data = {ok: true, status, mode: settings.use_db_instructors ? "database" : "csv",
-        selected_ids: ["007", "008", "<x>"], complete_ids: ["007"], incomplete_ids: ["008"], missing_ids: ["<x>"]};
+        selected_ids: ["007", "008", "<x>"], complete_ids: ["007"], incomplete_ids: ["008"], missing_ids: ["<x>"],
+        missing_fields: {"008": ["secondary_color_id", "can_teach_adapted", "profile_completion"]}};
       return {ok: true, json: async () => url === "/api/settings" ? settings : data};
     };
     require("./settings_files.js");
@@ -177,6 +185,8 @@ def test_pool_controls():
       result.canClear = !clear.disabled;
       result.selected = meta.textContent;
       result.unsafe = Boolean(meta.innerHTML);
+      result.warning = element("instructorsIncompleteList").items;
+      result.warned = !element("instructorsIncomplete").classList.hidden;
       toggle.checked = false;
       await toggle.change();
       result.csv = meta.textContent;
@@ -184,6 +194,9 @@ def test_pool_controls():
       await toggle.change();
       await clear.click();
       result.cleared = meta.textContent;
+      result.warningCleared = element("instructorsIncomplete").classList.hidden;
+      result.words = [["profile_completion"], ["first_name", "can_teach_babies", "can_teach_adults", "can_teach_adapted"]]
+        .map(api.describeMissingFields);
       console.log(JSON.stringify(result));
     })();
     """
@@ -196,7 +209,11 @@ def test_pool_controls():
     assert not view["unsafe"]
     for detail in ("slot.csv", "007", "008", "<x>", "missing", "incomplete", "Manage Instructors"):
         assert detail in view["selected"]
-    assert "CSV" in view["csv"] and "007" not in view["csv"]
+    assert view["warned"] and view["warningCleared"]
+    assert view["warning"] == ["Instructor 008: secondary color, adapted qualification"]
+    assert view["words"] == ["confirmed values", "first name, all teaching qualifications"]
+    assert "CSV" in view["csv"] and "Edit instructor profiles" in view["csv"]
+    assert "Manage Instructors" not in view["csv"]
 
 
 @pytest.mark.parametrize("text", [

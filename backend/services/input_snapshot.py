@@ -77,7 +77,6 @@ def freeze_inputs(
         "history": history,
         "files": {},
         "use_db_instructors": bool(settings.get("use_db_instructors")),
-        "default_instructor_profile": settings.get("default_instructor_profile", {}),
     }
     sources = dict(paths)
     for key in REFERENCE_KEYS:
