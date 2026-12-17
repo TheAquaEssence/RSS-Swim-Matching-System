@@ -372,13 +372,30 @@ This is especially useful when:
 
 - the selected instructors file is a partner staff export that already contains profile columns
 - you need to correct style or color IDs before generating
-- you want to reduce how many rows fall back to the default instructor profile
+
+**Before you open this editor**, fill in the baby, adult and adapted
+qualifications for every instructor in the file. The editor does not show them.
+
+- Opening it writes the [default instructor profile](#77-edit-the-default-instructor-profile)
+  values into blank fields, including qualifications. Those rows show
+  **Using defaults**.
+- **Save** marks every listed instructor as complete, including rows you did not
+  change. An instructor can then be matched on a qualification nobody confirmed.
+
+If you already saved with blanks, correct the `can_teach_babies`,
+`can_teach_adults` and `can_teach_adapted` columns in the file before matching.
 
 ### 7.7 Edit The Default Instructor Profile
 
 In **Data & settings**, click **Edit** beside **Default instructor profile**.
 
-This controls the fallback values used when an instructor row is missing:
+These values fill blank fields in a selected instructor file. They do not
+complete a profile. Matching leaves out an instructor whose profile still relies
+on them until someone completes it. The exception is **Save** in
+[Edit styles and colors](#76-edit-instructor-styles-and-colors-directly-on-the-selected-instructor-file),
+which marks filled rows as complete.
+
+The default profile covers:
 
 - primary color
 - secondary color
@@ -390,7 +407,7 @@ This controls the fallback values used when an instructor row is missing:
 - adult qualification
 - adapted qualification
 
-Any match that depends on this fallback is flagged for review.
+To complete an instructor, see [An instructor was left out of matching](#an-instructor-was-left-out-of-matching).
 
 ## 8. Review Flags
 
@@ -422,7 +439,7 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | `continuity_blocked_by_baby_capability` | Baby capability blocked continuity | `review` | A baby swimmer had continuity, but that instructor is not baby-capable | Verify the instructor qualification record |
 | `continuity_pairing_conflict` | Pairing continuity conflict | `review` | A pair lost continuity because the prior instructor was assigned to a private continuity swimmer | Review the pairing decision |
 | `non_response_swimmer_type` | Default swimmer type used | `review` | The swimmer used the `Non-Response / Unknown` type because survey data was not provided | Update the swimmer type |
-| `default_instructor_profile` | Default instructor profile used | `review` | The instructor was missing profile data, so fallback values were used | Update the instructor profile |
+| `default_instructor_profile` | Default instructor profile used | `review` | An older result used default values for missing profile data. Current runs leave that instructor out instead | Complete the instructor profile |
 | `pre_assigned_instructor` | Pre-assigned instructor | `info` | Older compatibility input preserved an existing assignment; outside the blank-instructor release workflow | Verify that the correct input workflow was used |
 | `registered_class_not_found` | Registered class not found | `review` | The swimmer's registered class name was not found in the selected classes file | Verify class registration |
 | `registered_class_full` | Registered class full | `review` | The swimmer's class exists, but the fixed-roster import could not place them into that class row | Verify class registration |
@@ -438,7 +455,8 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 - Review all `review` and `urgent` flags before finalizing the schedule.
 - Finalizing here means staff approval of the proposal; an in-app Finalize
   action and saved reassignment workflow are not implemented release features.
-- Treat `Non-Response / Unknown` swimmers and defaulted instructor profiles as items that still need staff cleanup.
+- Treat `Non-Response / Unknown` swimmers as items that still need staff cleanup.
+- Complete instructor profiles before generating. Instructors with incomplete profiles are left out of matching.
 
 ## 10. Output Files
 
@@ -478,13 +496,20 @@ Check:
 - staff did not assume `Notes` alone would drive this field
 - the selected instructors file has accurate `can_teach_adapted` values
 
-### Many instructors are flagged with `Default instructor profile used`
+### An instructor was left out of matching
 
-Check:
+The run warnings list each excluded instructor and the missing fields. Every
+instructor needs both names, both colors, both styles, and a yes or no for baby,
+adult and adapted teaching.
 
-- whether the selected instructor file contains profile columns already
-- whether the default instructor profile needs to be updated
-- whether staff should use **Edit styles and colors** to complete missing instructor data before generating
+- With saved profiles: open **Manage Instructors**, click **Edit** beside the
+  instructor, complete the fields and save.
+- With a full-profile CSV: complete the columns in the file. Use `1` for yes and
+  `0` for no. If the file has a `used_default_profile` column, check every value
+  in that row, then set it to `0`.
+
+Run matching again afterwards. Changing the default instructor profile does not
+complete anyone.
 
 ### The results look technically valid but not operationally ready
 
