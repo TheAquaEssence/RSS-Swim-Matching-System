@@ -566,8 +566,11 @@ class GenerationService:
                 cwd=str(self.deps.app_root),
                 timeout=30,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            self.deps.logger.debug(
+                "Profile generation subprocess failed",
+                extra={"event": "profile_generation_failed", "exception_type": diagnostic_exception_type(exc)},
+            )
 
     @staticmethod
     def _failure(
