@@ -89,14 +89,19 @@ What it does **not** prove (future work):
 - The Electron GUI is not launched in CI. The renderer workflow is automated
   for a local interactive Windows session with `npm run smoke:renderer`; CI
   exercises only the backend process contract.
-- No code signing: CI produces unsigned artifacts only. Signing is a later
-  release gate (see below) and no signing secrets exist in the repository or
-  workflow.
+- No code signing: CI produces unsigned artifacts only, including the installer
+  in a tagged GitHub release (see below). No signing secrets exist in the
+  repository or workflow.
 
 ## Signing warning
 
-Local builds are intentionally unsigned. Windows SmartScreen can warn or block
-an unsigned installer, and users cannot verify a publisher identity. Public
-GitHub releases must add a protected code-signing identity to CI and sign both
-the application executable and NSIS installer before publication. Never commit
-certificate files or signing secrets.
+Local builds and public releases are unsigned for now. Windows SmartScreen can
+warn about or block an unsigned installer, and users cannot verify the
+publisher. The [release posture](../../docs/decisions.md#release-posture)
+allows this, provided the release notes say so. Put that warning in the
+version's `CHANGELOG.md` section before tagging, because the release workflow
+copies its notes from there.
+
+[#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82)
+tracks signing the application executable and the NSIS installer in CI. Never
+commit certificate files or signing secrets.
