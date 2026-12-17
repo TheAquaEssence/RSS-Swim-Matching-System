@@ -78,8 +78,11 @@ def test_old_database_history_does_not_influence_new_run(tmp_path, monkeypatch):
 
 def test_latest_result_recovers_without_becoming_history(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
+    assert services.repository.list_sessions_with_counts() == []
     result = client.post('/api/generate', json={'assignment_choice': 'reassign'})
     assert result.status_code == 200, result.text
+    assert result.json()['matches']
+    assert services.repository.list_sessions_with_counts() == []
     next_classes = tmp_path / 'next_classes.csv'
     next_classes.write_text('class_id\n00999\n', encoding='utf-8')
     services.state.settings['last_selected_files']['classes'] = str(next_classes)

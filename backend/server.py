@@ -706,10 +706,6 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             generate_job_id=generate_job_id,
             resolve_from_root=resolve_from_root,
             input_file_problem=_input_file_problem,
-            read_csv_id_set=_read_csv_id_set,
-            filter_historical_pairings=filter_historical_pairings_csv,
-            should_default_to_empty_historical=_should_default_to_empty_historical,
-            write_empty_historical_pairings=_write_empty_historical_pairings_csv,
             normalize_swimmers=normalize_swimmers_csv,
             build_request_json=build_request_json,
             run_solver=run_solver,
@@ -718,10 +714,8 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             annotate_non_response_flags=annotate_non_response_flags,
             db_count_instructors=services.repository.count_instructors,
             db_export_instructors_csv=services.repository.export_instructors_solver_csv,
-            db_load_historical_csv=services.repository.load_historical_pairings_csv,
             db_history_snapshot=services.repository.history_snapshot,
             db_generation_read=services.repository.generation_read,
-            db_save_session=services.repository.save_session_pairings,
             set_last_job_dir=lambda path: setattr(services.state, "last_job_dir", path),
         )
     )

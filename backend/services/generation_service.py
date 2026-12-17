@@ -44,10 +44,6 @@ class GenerationDependencies:
     generate_job_id: Callable[[], str]
     resolve_from_root: Callable[[str], Path]
     input_file_problem: Callable[[Path], str | None]
-    read_csv_id_set: Callable[[Path, str], set[str] | None]
-    filter_historical_pairings: Callable[..., tuple[str, int, int]]
-    should_default_to_empty_historical: Callable[[dict], bool]
-    write_empty_historical_pairings: Callable[[Path], None]
     normalize_swimmers: Callable[..., int]
     build_request_json: Callable[[dict, str], str]
     run_solver: Callable[[Path, Path, Path], None]
@@ -56,10 +52,10 @@ class GenerationDependencies:
     annotate_non_response_flags: Callable[[dict, Path, Path], None]
     db_count_instructors: Callable[[], int]
     db_export_instructors_csv: Callable[[], str]
-    db_load_historical_csv: Callable[..., str]
-    db_save_session: Callable[..., int]
     set_last_job_dir: Callable[[str], None]
+    # Capture only the sessions explicitly selected in database history mode.
     db_history_snapshot: Callable | None = None
+    # Exclude concurrent writes while reading saved profiles and selected sessions.
     db_generation_read: Callable = nullcontext
 
 
