@@ -5,7 +5,7 @@ rows still pass through the normal strict loader and hard-constraint validator.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field as dataclass_field
 from pathlib import Path
 
 from core.roster_scope import InputValidationError, validate_single_slot
@@ -30,12 +30,12 @@ class ReviewSwimmer:
 @dataclass
 class PartialRoster:
     paths: dict
-    swimmers: list = field(default_factory=list)
-    diagnostics: dict = field(default_factory=dict)
-    groups: dict = field(default_factory=dict)
-    excluded_instructors: list = field(default_factory=list)
+    swimmers: list = dataclass_field(default_factory=list)
+    diagnostics: dict = dataclass_field(default_factory=dict)
+    groups: dict = dataclass_field(default_factory=dict)
+    excluded_instructors: list = dataclass_field(default_factory=list)
     # Private profile data stays separate from unassigned results and reports.
-    review_rows: dict = field(default_factory=dict, repr=False)
+    review_rows: dict = dataclass_field(default_factory=dict, repr=False)
 
 
 _INSTRUCTOR_NAMES = ("first_name", "last_name")

@@ -1,5 +1,4 @@
 """Tests for P3 notes keyword integration in CP-SAT solver."""
-import pytest
 from unittest.mock import MagicMock
 from solvers.python_cpsat.engine.data_loader import Swimmer, Instructor
 from solvers.python_cpsat.engine.phase2_cpsat import _compute_all_scores

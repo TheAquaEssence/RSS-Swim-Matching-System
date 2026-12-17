@@ -31,7 +31,7 @@ from .phase3_explainability import (
 )
 
 
-def main(data_dir: str = None, output_dir: str = None) -> None:
+def main(data_dir: str | None = None, output_dir: str | None = None) -> None:
     """
     Main entry point for the matching system.
 
@@ -220,7 +220,7 @@ def main(data_dir: str = None, output_dir: str = None) -> None:
     os.makedirs(output_dir, exist_ok=True)
 
     output_csv_path = os.path.join(output_dir, 'classes_completed.csv')
-    df = generate_output_csv(
+    generate_output_csv(
         annotated_matches,
         data_loader.classes,
         output_csv_path,

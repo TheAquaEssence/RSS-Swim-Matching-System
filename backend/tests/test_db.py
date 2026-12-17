@@ -2,7 +2,6 @@
 import csv
 import io
 import pytest
-from pathlib import Path
 
 from backend.db import (
     init_db,
@@ -53,7 +52,7 @@ def test_save_individual_match(db):
 
 def test_save_pair_match(db):
     matches = [{"swimmer_1_id": 2, "swimmer_2_id": 3, "instructor_id": 20}]
-    session_id = save_session_pairings(matches, label="Spring 2026")
+    save_session_pairings(matches, label="Spring 2026")
     csv_text = load_historical_pairings_csv()
     reader = list(csv.DictReader(io.StringIO(csv_text)))
     swimmer_ids = {int(r["swimmer_id"]) for r in reader}

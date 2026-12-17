@@ -3,9 +3,6 @@
 import pytest
 from core.scoring.compatibility_scorer import (
     CompatibilityScorer,
-    CompatibilityResult,
-    ColorScore,
-    StyleScore,
     _rank_to_points,
 )
 

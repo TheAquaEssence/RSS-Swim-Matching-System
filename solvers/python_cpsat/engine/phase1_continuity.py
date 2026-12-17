@@ -22,7 +22,7 @@ def continuity_pass(
     swimmers: List[Swimmer],
     instructors: List[Instructor],
     historical_pairings: List[HistoricalPairing]
-) -> Tuple[List[Dict], List[Swimmer], List[Instructor], Set[int], Dict[int, List[str]]]:
+) -> Tuple[List[Dict], List[Swimmer], List[Instructor], Set[str | int], Dict[str | int, List[str]]]:
     """
     Phase 1: Greedy continuity matching.
 
@@ -39,23 +39,23 @@ def continuity_pass(
     """
     continuity_matches = []
     unmatched_swimmers = []
-    disputed_swimmer_ids: Set[int] = set()
-    swimmer_blocked_flags: Dict[int, List[str]] = {}
+    disputed_swimmer_ids: Set[str | int] = set()
+    swimmer_blocked_flags: Dict[str | int, List[str]] = {}
 
     # Track instructor capacity (each instructor can teach 1 entity per slot)
-    instructor_capacity: Dict[int, int] = {
+    instructor_capacity: Dict[str | int, int] = {
         instr.instructor_id: 1 for instr in instructors
     }
     # Track which instructors were claimed by an individual this pass
-    individual_claimants: Set[int] = set()  # set of instructor_ids
+    individual_claimants: Set[str | int] = set()  # set of instructor_ids
 
     # Build lookup for historical pairings
-    history_lookup: Dict[int, HistoricalPairing] = {
+    history_lookup: Dict[str | int, HistoricalPairing] = {
         hp.swimmer_id: hp for hp in historical_pairings
     }
 
     # Build instructor lookup for notes checking
-    instructor_lookup: Dict[int, Instructor] = {i.instructor_id: i for i in instructors}
+    instructor_lookup: Dict[str | int, Instructor] = {i.instructor_id: i for i in instructors}
 
     # Separate individuals and pairs
     individuals, pairs = _separate_swimmers(swimmers)

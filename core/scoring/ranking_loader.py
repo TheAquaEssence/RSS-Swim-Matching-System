@@ -102,5 +102,5 @@ class RankingLoader:
 
         if errors:
             raise ValueError(
-                f"Ranking validation failed:\n" + "\n".join(errors)
+                "Ranking validation failed:\n" + "\n".join(errors)
             )

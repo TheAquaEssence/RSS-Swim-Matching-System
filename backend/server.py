@@ -7,7 +7,6 @@ discovers solvers, and runs the solver subprocess.
 import csv
 import io
 import json
-import math
 import os
 import secrets
 import signal
@@ -39,7 +38,7 @@ from backend.xai_router import create_xai_router
 from backend.csv_import import (
     import_classes, import_students,
     import_instructors,
-    is_partner_classes_csv, is_partner_students_csv, is_partner_instructors_csv,
+    is_partner_instructors_csv,
     generate_historical_pairings,
 )
 from backend.spreadsheet_import import read_tabular_file_text, xlsx_bytes_to_csv_text

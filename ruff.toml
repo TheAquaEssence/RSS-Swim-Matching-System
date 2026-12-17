@@ -1,9 +1,7 @@
-# Minimal correctness gate (D3). Intentionally narrow: syntax errors,
-# comparison/assert bugs, and undefined names only. F401 (unused imports) is
-# excluded because backend/server.py's _db_* aliases are consumed dynamically
-# by the routers via the host module (host._db_get_instructor, ...).
-# Tighten incrementally once the backlog's cleanup items land.
+# Check syntax (E9), all Pyflakes rules (F, including F63), and bare excepts
+# (E722). Before removing an unused import, check dynamic consumers, re-exports,
+# and test patches. If used, keep it with a targeted noqa and the reason.
 target-version = "py312"
 
 [lint]
-select = ["E9", "F63", "F7", "F82"]
+select = ["E9", "F63", "F", "E722"]

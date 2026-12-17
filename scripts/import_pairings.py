@@ -56,7 +56,7 @@ def main() -> None:
         print(f"Error: {e}")
         sys.exit(1)
 
-    print(f"\nDone.")
+    print("\nDone.")
     print(f"  Imported : {result['imported']:,} pairings")
     print(f"  Skipped  : {result['skipped']:,} rows (duplicates / missing fields)")
     print(f"  Sessions : {len(result['sessions'])}")

@@ -20,7 +20,7 @@ Known gaps (to be filled by future work):
 import csv
 import io
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
 from backend.student_conversion import normalize_needs, normalize_request
@@ -158,7 +158,7 @@ _SPECIAL_NEEDS_COLUMN_VARIANTS = {
 }
 
 
-def _find_special_needs_column(fieldnames: list[str] | None) -> str | None:
+def _find_special_needs_column(fieldnames: Sequence[str] | None) -> str | None:
     """Reject conflicting candidate columns instead of silently choosing one."""
     columns = [
         col for col in fieldnames or []

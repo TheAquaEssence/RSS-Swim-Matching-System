@@ -35,6 +35,9 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
 
+      - name: Type check (mypy)
+        run: python -m mypy
+
       - name: Run tests
         run: python -m pytest -q
 

@@ -93,12 +93,17 @@ ways from source.
 
 ## Verification
 
-Use the activated interpreter for full Python discovery and Ruff.
+Use the activated interpreter to run the Python tests, Ruff and mypy.
 
 ```powershell
 python -m pytest -q
 python -m ruff check .
+python -m mypy
 ```
+
+Mypy checks `backend/`, `core/` and `solvers/` outside test directories, using
+the Windows platform on every host. The existing module exemptions in
+[`mypy.ini`](../mypy.ini) may only shrink.
 
 For Electron changes, run the desktop tests and syntax checks.
 

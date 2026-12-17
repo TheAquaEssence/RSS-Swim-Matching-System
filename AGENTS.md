@@ -45,6 +45,7 @@ See [checks](docs/agents/checks.md). Report skips and gaps.
 ```sh
 python -m pytest -q -rs
 python -m ruff check .
+python -m mypy
 npm --prefix desktop run check
 npm --prefix desktop test
 python scripts/check_commit_attribution.py

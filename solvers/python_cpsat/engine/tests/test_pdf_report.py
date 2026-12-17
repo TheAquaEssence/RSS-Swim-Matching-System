@@ -1,7 +1,6 @@
 """Tests for PDF report generation."""
 import os
 import tempfile
-import pytest
 from unittest.mock import MagicMock
 
 from solvers.python_cpsat.engine.pdf_report import generate_pdf_report
@@ -75,7 +74,7 @@ class TestPdfReportGeneration:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'report.pdf')
 
-            result = generate_pdf_report(path, [], [], 0, 0, {})
+            generate_pdf_report(path, [], [], 0, 0, {})
 
             assert os.path.exists(path)
             assert os.path.getsize(path) > 0
@@ -88,7 +87,7 @@ class TestPdfReportGeneration:
             matches = [_make_annotated_match()]
             classes = {1: MagicMock()}
 
-            result = generate_pdf_report(path, matches, unassigned, 0, 1, classes)
+            generate_pdf_report(path, matches, unassigned, 0, 1, classes)
 
             assert os.path.exists(path)
             assert os.path.getsize(path) > 1000  # Should be substantial
@@ -125,7 +124,7 @@ class TestPdfReportGeneration:
             matches = [_make_pair_match()]
             classes = {1: MagicMock()}
 
-            result = generate_pdf_report(path, matches, [], 0, 1, classes)
+            generate_pdf_report(path, matches, [], 0, 1, classes)
 
             assert os.path.exists(path)
 
@@ -137,7 +136,7 @@ class TestPdfReportGeneration:
             classes = {1: MagicMock()}
             disputed = {1}  # swimmer_id 1 is disputed
 
-            result = generate_pdf_report(path, matches, [], 1, 0, classes, disputed_ids=disputed)
+            generate_pdf_report(path, matches, [], 1, 0, classes, disputed_ids=disputed)
 
             assert os.path.exists(path)
 
@@ -153,7 +152,7 @@ class TestPdfReportGeneration:
             ]
             classes = {i: MagicMock() for i in range(1, 5)}
 
-            result = generate_pdf_report(path, matches, [], 0, 4, classes)
+            generate_pdf_report(path, matches, [], 0, 4, classes)
 
             assert os.path.exists(path)
 
@@ -162,6 +161,6 @@ class TestPdfReportGeneration:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'sub', 'dir', 'report.pdf')
 
-            result = generate_pdf_report(path, [], [], 0, 0, {})
+            generate_pdf_report(path, [], [], 0, 0, {})
 
             assert os.path.exists(path)
