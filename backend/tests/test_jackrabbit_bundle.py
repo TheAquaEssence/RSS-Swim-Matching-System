@@ -3,8 +3,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-from copy import deepcopy
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,118 +10,15 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.jackrabbit_bundle import (
-    BUNDLE_FORMAT,
     CLASSES_FILE,
-    FILE_HEADERS,
     PAIRINGS_FILE,
     STAFF_FILE,
     STUDENTS_FILE,
     parse_jackrabbit_bundle,
 )
-
-
-def _csv_text(filename: str, rows: list[list[str]] | None = None) -> str:
-    output = io.StringIO()
-    writer = csv.writer(output, lineterminator="\r\n")
-    writer.writerow(FILE_HEADERS[filename])
-    writer.writerows(rows or [])
-    return output.getvalue()
-
-
-def _complete_files() -> dict[str, str]:
-    return {
-        STUDENTS_FILE: _csv_text(
-            STUDENTS_FILE,
-            [[
-                "00101", "Ada, Jr.", "Example", "Example Family", "Active",
-                "1/1/2018", "8 yrs, 0 mths", "RSS 4 Monday", "4",
-                'Line one\r\nLine "two"', "",
-            ]],
-        ),
-        CLASSES_FILE: _csv_text(
-            CLASSES_FILE,
-            [
-                [
-                    "00201", "RSS 4 Monday", "00301", "Grace Coach", "Mon",
-                    "04:00 PM", "04:30 PM", "Pool", "Active", "Fall 2026",
-                    "9/1/2026", "12/1/2026", "RSS", "1", "2",
-                ],
-                [
-                    "00201", "RSS 4 Monday", "00302", "Robin Coach", "Mon",
-                    "04:00 PM", "04:30 PM", "Pool", "Active", "Fall 2026",
-                    "9/1/2026", "12/1/2026", "RSS", "1", "2",
-                ],
-            ],
-        ),
-        STAFF_FILE: _csv_text(
-            STAFF_FILE,
-            [
-                ["00301", "Grace Coach", "Active", "Instructor", "1"],
-                ["00302", "Robin Coach", "Active", "Instructor", "1"],
-            ],
-        ),
-        PAIRINGS_FILE: _csv_text(
-            PAIRINGS_FILE,
-            [
-                ["00101", "00199", "00301", "RSS 3 Monday", "Spring 2026", "archived"],
-                ["00101", "00201", "", "RSS 4 Monday", "", "active"],
-            ],
-        ),
-    }
-
-
-def make_bundle(
-    *,
-    version: object = 1,
-    bundle_format: str = BUNDLE_FORMAT,
-    exported_at: str = "2026-08-12T12:00:00.000Z",
-    exporter: dict | None = None,
-    files: dict[str, str] | None = None,
-) -> bytes:
-    return json.dumps(
-        {
-            "format": bundle_format,
-            "format_version": version,
-            "exported_at": exported_at,
-            "exporter": exporter or {"name": "Jackrabbit Exporter", "version": "1.1.0"},
-            "files": _complete_files() if files is None else files,
-        }
-    ).encode("utf-8")
-
-
-def _test_services(tmp_path):
-    paths = replace(
-        server.DEFAULT_BACKEND_PATHS,
-        app_data_root=tmp_path,
-        jobs_dir=tmp_path / "jobs",
-        settings_path=tmp_path / "settings" / "user_settings.json",
-        database_path=tmp_path / "data" / "aqua_essence.db",
-        writable_resources_dir=tmp_path / "resources",
-    )
-    return server.create_application_services(
-        paths=paths,
-        initial_settings=deepcopy(server.make_default_settings()),
-        persist_settings=False,
-    )
-
-
-def _post_bundle(
-    client: TestClient,
-    raw: bytes,
-    *,
-    filename: str = "aqua_essence_jackrabbit_export.json",
-):
-    return client.post(
-        "/api/jackrabbit/import",
-        files={"file": (filename, raw, "application/json")},
-        data={"operator": "Synthetic Operator"},
-    )
-
-
-def _selected_csv(services, key: str) -> list[dict[str, str]]:
-    path = services.state.settings["last_selected_files"][key]
-    with open(path, encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
+from backend.tests.roster_support import (
+    _complete_files, _csv_text, _post_bundle, _selected_csv, _test_services, make_bundle,
+)
 
 
 def test_parse_complete_bundle_validates_metadata_headers_and_csv_escaping():

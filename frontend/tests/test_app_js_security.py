@@ -173,7 +173,8 @@ def test_result_profile_controls_are_keyboard_native_buttons():
     source = (FRONTEND_DIR / "generate_flow.js").read_text(encoding="utf-8")
     overlays_css = (FRONTEND_DIR / "styles" / "overlays.css").read_text(encoding="utf-8")
 
-    assert source.count('<button type="button" class="profile-link') == 5
+    assert '<button type="button" class="profile-link swimmer-link"' in source
+    assert '<button type="button" class="profile-link instructor-link"' in source
     assert '<span class="profile-link' not in source
     assert ".profile-link {" in overlays_css
     for reset in ("padding: 0;", "border: 0;", "background: none;", "font: inherit;"):
@@ -187,7 +188,8 @@ def test_unassigned_review_renders_the_shared_reason_for_each_swimmer():
 
     assert "unassigned.forEach((u, index) => {" in unassigned
     assert "row.dataset.reasonCode = u.reason_code" in unassigned
-    assert 'data-id="${esc(u.swimmer_id ?? "")}"' in unassigned
+    assert "renderResultSwimmer(u.swimmer_id, u.swimmer_name)" in unassigned
+    assert 'data-id="${esc(swimmerId)}"' in _extract_function(source, "renderResultSwimmer", "renderResults")
     assert '<td class="reason-cell">${esc(u.reason ?? "")}</td>' in unassigned
     assert re.search(r"has_result[\s\S]+?renderResults\(", APP_JS.read_text(encoding="utf-8"))
 

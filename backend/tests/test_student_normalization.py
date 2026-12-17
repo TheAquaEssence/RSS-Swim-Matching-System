@@ -10,12 +10,11 @@ from backend import server
 from backend.csv_import import import_students, is_partner_students_csv
 from backend.jackrabbit_bundle import STUDENTS_FILE
 from backend.services.generation_service import GenerationService
-from backend.tests.test_generation_service import _dependencies, _settings
-from backend.tests.test_jackrabbit_bundle import (
-    _csv_text, _post_bundle, _selected_csv, _test_services, make_bundle,
+from backend.tests.roster_support import (
+    _csv_text, _post_bundle, _selected_csv, _test_services, complete_profile, make_bundle,
+    mixed_files, pair_files,
 )
-from backend.tests.test_jackrabbit_roster import pair_files
-from backend.tests.test_partial_run import complete_profile, mixed_files
+from backend.tests.test_generation_service import _dependencies, _settings
 from solvers.python_cpsat.engine.data_loader import _coerce_bool
 from solvers.python_cpsat.engine.notes_parser import parse_notes
 

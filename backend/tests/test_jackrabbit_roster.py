@@ -6,24 +6,10 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE, STUDENTS_FILE
-from backend.tests.test_jackrabbit_bundle import (
+from backend.tests.roster_support import (
     _complete_files, _csv_text, _post_bundle, _selected_csv, _test_services, make_bundle,
+    pair_files,
 )
-
-
-def pair_files():
-    files = _complete_files()
-    rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE])))[1:]
-    second = list(rows[0])
-    second[0] = "00102"
-    second[1] = "Second Synthetic"
-    files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, [*rows, second])
-    files[PAIRINGS_FILE] = _csv_text(PAIRINGS_FILE, [
-        ["00101", "00201", "", "Synthetic group", "", "active"],
-        ["00102", "00201", "", "Synthetic group", "", "active"],
-        ["00101", "00201", "00301", "Synthetic group", "", "active"],
-    ])
-    return files
 
 
 def test_pair_enrollment_without_instructor_or_session_imports_as_fixed_roster(tmp_path):

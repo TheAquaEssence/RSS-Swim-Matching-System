@@ -460,11 +460,22 @@ def main(argv=None):
                 "avg_confidence": round(avg_confidence, 2),
             }
 
+            booking_slots = {
+                cls.class_id: {
+                    'day_of_week': cls.day_of_week,
+                    'start_time': cls.start_time,
+                    'end_time': cls.end_time,
+                }
+                for cls in loader.classes.values()
+            } if use_fixed_class_rosters else {}
+
             serialized_matches = []
             for m in annotated_matches:
                 flag_codes = m.get('flag_codes', [])
+                class_id = _result_class_id(m, loader.classes)
                 entry = {
-                    'class_id': _result_class_id(m, loader.classes),
+                    'class_id': class_id,
+                    **booking_slots.get(class_id, {}),
                     'type': m['type'],
                     'instructor_id': m['instructor_id'],
                     'instructor_name': m.get('instructor_name', ''),
@@ -522,6 +533,7 @@ def main(argv=None):
                 for key, value in diagnostic.items():
                     if key != 'flag_codes':
                         entry[key] = value
+                entry.update(booking_slots.get(entry.get('class_id'), {}))
                 serialized_unassigned.append(entry)
 
             result = {

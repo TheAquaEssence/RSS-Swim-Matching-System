@@ -230,7 +230,7 @@
       <div class="results-toolbar" aria-label="Filter matching results">
         <label class="results-search-field">
           <span class="visually-hidden">Search results</span>
-          <input id="resultsSearchInput" type="search" placeholder="Search swimmer, instructor, or reason" autocomplete="off" />
+          <input id="resultsSearchInput" type="search" placeholder="Search results" autocomplete="off" />
         </label>
         <label class="results-filter-field">
           <span class="visually-hidden">Filter by review status</span>
@@ -243,15 +243,17 @@
         </label>
         <span class="results-filter-summary" id="resultsFilterSummary" aria-live="polite"></span>
       </div>
-      <div class="results-table-wrap" id="resultsAssignmentsTableWrap">
+      <div class="results-table-wrap" id="resultsAssignmentsTableWrap" role="region" aria-label="Assigned bookings" tabindex="0">
         <table class="results-table" id="results-table">
           <thead>
             <tr>
-              <th>Instructor</th>
-              <th>Swimmer(s)</th>
-              <th>Confidence</th>
-              <th>Flags</th>
-              <th>Reason</th>
+              <th scope="col">Class ID</th>
+              <th scope="col">Slot</th>
+              <th scope="col">Instructor</th>
+              <th scope="col">Swimmer(s)</th>
+              <th scope="col" class="results-number">Confidence</th>
+              <th scope="col">Flags</th>
+              <th scope="col">Reason</th>
             </tr>
           </thead>
           <tbody id="results-body"></tbody>
@@ -259,18 +261,20 @@
       </div>
 
       <div id="unassigned-section" class="unassigned-section hidden">
-        <h3 class="card-title">Unassigned Swimmers</h3>
-        <div class="results-table-wrap">
+        <h2 class="card-title" id="unassignedHeading">Unassigned Swimmers</h2>
+        <div class="results-table-wrap" role="region" aria-labelledby="unassignedHeading" tabindex="0">
           <table class="results-table" id="unassigned-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Skill Level</th>
-                <th>Age</th>
-                <th>Requires adapted teaching</th>
-                <th>Reason</th>
-                <th>Flags</th>
-                <th>Best Legal Match</th>
+                <th scope="col">Class ID</th>
+                <th scope="col">Slot</th>
+                <th scope="col">Swimmer</th>
+                <th scope="col" class="results-number">RSS level</th>
+                <th scope="col" class="results-number">Age</th>
+                <th scope="col">Requires adapted teaching</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Flags</th>
+                <th scope="col">Best Legal Match</th>
               </tr>
             </thead>
             <tbody id="unassigned-body"></tbody>

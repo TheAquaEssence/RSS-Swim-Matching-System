@@ -1,0 +1,36 @@
+{
+  "files": {
+    "classes-blank.csv": [
+      "class_id,class_name,day_of_week,start_time,end_time,swimmer_1_id,swimmer_2_id,instructor_id,instructor_name",
+      "001,\"Smoke, Pair\",Monday,09:00,09:30,0101,0102,,",
+      "002,Smoke Individual,Monday,09:00,09:30,0103,,,"
+    ],
+    "classes-existing.csv": [
+      "class_id,class_name,day_of_week,start_time,end_time,swimmer_1_id,swimmer_2_id,instructor_id,instructor_name",
+      "001,\"Smoke, Pair\",Monday,09:00,09:30,0101,0102,0201,Coach Reed",
+      "002,Smoke Individual,Monday,09:00,09:30,0103,,,"
+    ],
+    "swimmers.csv": [
+      "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs,notes,pair_id",
+      "0101,Sam,Pair,1,3,8,0,,",
+      "0102,Alex,Pair,1,4,9,0,,",
+      "0103,Jo,Individual,1,3,10,0,,"
+    ],
+    "instructors.csv": [
+      "instructor_id,first_name,last_name,primary_color_id,secondary_color_id,primary_style_id,secondary_style_id,is_team_captain,can_teach_NL,can_teach_babies,can_teach_adults,can_teach_adapted,used_default_profile,profile_source",
+      "0201,Coach,Reed,1,2,1,2,0,1,0,0,0,0,0",
+      "0202,Coach,Bell,2,1,2,1,0,1,0,0,0,0,0"
+    ],
+    "historical_pairings.csv": [
+      "swimmer_id,instructor_id,session,num_sessions",
+      "0101,0202,Synthetic,2",
+      "0102,0202,Synthetic,2",
+      "0103,0201,Synthetic,2"
+    ]
+  },
+  "expected_instructors": {
+    "keep": {"001": "0201", "002": "0202"},
+    "reassign": {"001": "0202", "002": "0201"},
+    "blank": {"001": "0202", "002": "0201"}
+  }
+}

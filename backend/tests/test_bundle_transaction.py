@@ -10,11 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
-from backend.tests.test_jackrabbit_bundle import (
-    _post_bundle,
-    _test_services,
-    make_bundle,
-)
+from backend.tests.roster_support import _post_bundle, _test_services, make_bundle
 
 
 @pytest.mark.parametrize("failure", ["files", "instructors", "history", "settings"])

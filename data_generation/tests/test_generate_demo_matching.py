@@ -73,7 +73,7 @@ def test_demo_has_fixed_bookings():
 def test_demo_matching_in_source_app(tmp_path, monkeypatch, reduced):
     monkeypatch.setenv("AQUA_APP_DATA_DIR", str(tmp_path / "app"))
     from backend import server
-    from backend.tests.test_jackrabbit_bundle import _test_services
+    from backend.tests.roster_support import _test_services
 
     # Keep the whole reduced example together as a separate synthetic demo.
     root = DEMO

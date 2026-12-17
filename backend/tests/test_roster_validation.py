@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
-from backend.tests.test_jackrabbit_bundle import _test_services
+from backend.tests.roster_support import _test_services
 
 
 SLOT = "class_id,day_of_week,start_time,end_time,instructor_id"

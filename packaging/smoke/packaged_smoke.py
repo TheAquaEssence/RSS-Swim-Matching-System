@@ -2,14 +2,14 @@
 
 Runs the frozen ``aqua-backend.exe`` exactly the way the Electron shell does:
 disposable application-data directory, per-launch capability token in the
-environment, free loopback port. It then exercises a realistic workflow using
-only the bundled synthetic demo dataset (``examples/demo``): generate matches,
-read the latest result, open the XAI dashboard, export instructors, preview a
-tiny synthetic instructors import, and finally request authenticated shutdown.
+environment, free loopback port. It selects a disposable synthetic roster,
+exercises assignment review and matching, compares the completed results and
+CSV exports, opens the XAI dashboard, previews an instructor import, and
+finally requests authenticated shutdown.
 
 Isolation guarantees asserted by the run:
-  * the installation directory is byte-for-byte untouched (file set, sizes,
-    and mtimes are snapshotted before and after);
+  * the installation directory has the same file set, sizes and mtimes before
+    and after the run;
   * all runtime writes land under the disposable app-data directory;
   * neither the backend child nor any solver worker survives shutdown.
 
@@ -27,7 +27,10 @@ file by path.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
+import re
 import subprocess
 import sys
 import time
@@ -38,8 +41,7 @@ _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPOSITORY_ROOT))
 
-from backend.process_harness import BackendProcessHarness  # noqa: E402
-from core.aqua_logging import configure_component_logger  # noqa: E402
+from backend.process_harness import BackendProcessError, BackendProcessHarness, BackendResponse  # noqa: E402
 
 BACKEND_IMAGE_NAME = "aqua-backend.exe"
 ELECTRON_IMAGE_NAME = "Aqua Essence.exe"
@@ -48,10 +50,11 @@ PACKAGED_BACKEND_CANDIDATES = (
     Path(".dist/pyinstaller/aqua-backend/aqua-backend.exe"),
 )
 GENERATE_TIMEOUT_SECONDS = 300.0
+# The route rate-limits consecutive successful runs from their start time.
+GENERATE_INTERVAL_SECONDS = 5.1
 JSON_HEADERS = {"Content-Type": "application/json"}
 SYNTHETIC_IMPORT_CSV = "instructor_id,first_name,last_name\n900001,Smoke,Tester\n"
-
-LOGGER = configure_component_logger("packaging_smoke")
+ASSIGNMENT_FIXTURE_PATH = Path(__file__).with_name("assignment_fixture.json")
 
 
 class SmokeFailure(AssertionError):
@@ -73,7 +76,6 @@ class SmokeReport:
 
     def record(self, step: str) -> None:
         self.steps.append(step)
-        LOGGER.info("Smoke step passed", extra={"event": "smoke_step", "route": step})
 
     def summary(self) -> str:
         lines = [
@@ -148,25 +150,179 @@ def _require(condition: bool, message: str) -> None:
         raise SmokeFailure(message)
 
 
+def _class_rows(content: bytes, label: str) -> dict[str, dict[str, str]]:
+    rows = {}
+    try:
+        with io.StringIO(content.decode("utf-8-sig"), newline="") as stream:
+            reader = csv.DictReader(stream, strict=True)
+            fields = reader.fieldnames or []
+            required = {"class_id", "swimmer_1_id", "swimmer_2_id", "instructor_id"}
+            _require(required <= set(fields) and len(set(fields)) == len(fields),
+                     f"{label}: invalid class CSV header")
+            for row in reader:
+                class_id = row["class_id"]
+                _require(None not in row and None not in row.values(), f"{label}: malformed class row")
+                _require(class_id and class_id not in rows, f"{label}: missing or duplicate class_id")
+                rows[class_id] = row
+    except (UnicodeError, csv.Error):
+        raise SmokeFailure(f"{label}: invalid class CSV") from None
+    return rows
+
+
+def verify_assignment_result(source: bytes, expected: dict[str, str], result: dict, export: bytes) -> None:
+    """Compare every fixed booking and assignment, using IDs as strings throughout."""
+
+    bookings = _class_rows(source, "source")
+    filled = _class_rows(export, "CSV export")
+    _require(bookings.keys() == expected.keys() == filled.keys(), "CSV export: class IDs differ from source")
+    _require(result.get("ok") is True and result.get("unassigned") == [],
+             "generation did not assign the full synthetic roster")
+    matches = result.get("matches")
+    _require(isinstance(matches, list), "generation is missing the matches array")
+    indexed = {}
+    for match in matches:
+        _require(isinstance(match, dict), "generation contains an invalid match")
+        class_id = match.get("class_id")
+        _require(isinstance(class_id, str) and bool(class_id), "match is missing its class_id")
+        _require(class_id not in indexed, "matches contain a duplicate class_id")
+        indexed[class_id] = match
+    _require(indexed.keys() == bookings.keys(), "matches: class IDs differ from source")
+
+    for class_id, booking in bookings.items():
+        first, second = booking["swimmer_1_id"], booking["swimmer_2_id"]
+        match, row = indexed[class_id], filled[class_id]
+        if second:
+            _require(match.get("type") == "pair"
+                     and (match.get("swimmer_1_id"), match.get("swimmer_2_id")) == (first, second),
+                     f"match: wrong booked members for class {class_id}")
+        else:
+            _require(match.get("type") == "individual" and match.get("swimmer_id") == first,
+                     f"match: wrong booked members for class {class_id}")
+        _require((row["swimmer_1_id"], row["swimmer_2_id"]) == (first, second),
+                 f"CSV export: wrong booked members for class {class_id}")
+        _require(match.get("instructor_id") == row["instructor_id"] == expected[class_id],
+                 f"unexpected instructor in match or CSV export for class {class_id}")
+
+
+def _post_json(harness: BackendProcessHarness, route: str, body: dict, *, timeout: float) -> BackendResponse:
+    return harness.request(route, method="POST", body=json.dumps(body).encode("utf-8"),
+                           headers=JSON_HEADERS, timeout=timeout)
+
+
+def run_assignment_workflow(harness: BackendProcessHarness, work_dir: Path, report: SmokeReport) -> None:
+    """Run the same assignment requests against the source or frozen HTTP host."""
+
+    fixture = json.loads(ASSIGNMENT_FIXTURE_PATH.read_text(encoding="utf-8"))
+    inputs = work_dir.resolve() / "assignment-inputs"
+    inputs.mkdir()
+    sources = {name: ("\n".join(lines) + "\n").encode("utf-8") for name, lines in fixture["files"].items()}
+    for name, content in sources.items():
+        (inputs / name).write_bytes(content)
+
+    def select(roster: str) -> None:
+        for purpose, name in (("classes", roster), ("swimmers", "swimmers.csv"),
+                              ("instructors", "instructors.csv"), ("historical_pairings", "historical_pairings.csv")):
+            picked = _post_json(harness, "/api/pick_file", {"purpose": purpose, "selected_path": str(inputs / name)},
+                                timeout=10.0)
+            _require(picked.status == 200 and picked.json().get("ok") is True,
+                     f"selecting synthetic {purpose} CSV failed (HTTP {picked.status})")
+
+    def check_source_bytes() -> None:
+        for name, content in sources.items():
+            _require((inputs / name).read_bytes() == content, f"generation changed the source {name}")
+
+    history = {"history_source": "csv", "selected_session_ids": []}
+    assigned_roster = "classes-existing.csv"
+    expected_review = [
+        {"class_id": class_id, "instructors": [[row["instructor_id"], row["instructor_name"]]]}
+        for class_id, row in _class_rows(sources[assigned_roster], "source").items() if row["instructor_id"]
+    ]
+    _require(bool(expected_review), "the existing-assignment fixture has no assignments")
+
+    def request_review() -> str:
+        pending = _post_json(harness, "/api/generate", history, timeout=GENERATE_TIMEOUT_SECONDS)
+        _require(pending.status == 409, f"assignment review returned HTTP {pending.status}, expected 409")
+        review = pending.json()
+        _require(review.get("ok") is False and review.get("error_kind") == "assignment_choice_required",
+                 "HTTP 409 did not request existing-assignment review")
+        _require(review.get("existing_assignments") == expected_review, "review assignments differ from the source")
+        fingerprint = review.get("assignment_fingerprint")
+        _require(isinstance(fingerprint, str) and bool(fingerprint.strip()), "review fingerprint is missing")
+        return fingerprint
+
+    def latest_result() -> dict:
+        latest = harness.request("/api/latest_generation_result", timeout=10.0)
+        _require(latest.status == 200, f"/api/latest_generation_result returned HTTP {latest.status}")
+        return latest.json()
+
+    select(assigned_roster)
+    request_review()
+    # Cancel is represented over HTTP by leaving the review unanswered.
+    latest = latest_result()
+    _require(latest.get("ok") is True and latest.get("has_result") is False,
+             "an unanswered review produced a latest result")
+    jobs = harness.app_data_dir / "jobs"
+    _require(not any(jobs.glob("*/result.json")) and not any(jobs.glob("*/classes_filled.csv")),
+             "an unanswered review left completed job files")
+    check_source_bytes()
+    report.record("cancel assignment review: sources unchanged and no completed result")
+
+    last_generate_started = None
+    for case in ("keep", "reassign", "blank"):
+        roster = "classes-blank.csv" if case == "blank" else assigned_roster
+        if case == "blank":
+            select(roster)
+            _require(not any(row["instructor_id"] or row["instructor_name"]
+                             for row in _class_rows(sources[roster], "source").values()),
+                     "the blank-assignment fixture has existing assignments")
+        if last_generate_started is not None:
+            time.sleep(max(0.0, GENERATE_INTERVAL_SECONDS - (time.monotonic() - last_generate_started)))
+        body = history if case == "blank" else {
+            **history, "assignment_choice": case, "assignment_fingerprint": request_review(),
+        }
+        last_generate_started = time.monotonic()
+        generated = _post_json(harness, "/api/generate", body, timeout=GENERATE_TIMEOUT_SECONDS)
+        report.generate_seconds += time.monotonic() - last_generate_started
+        _require(generated.status == 200, f"/api/generate ({case}) returned HTTP {generated.status}")
+        result = generated.json()
+        export_url = result.get("result_files", {}).get("filled_classes_export")
+        _require(isinstance(export_url, str) and bool(re.fullmatch(r"/jobs/job_[0-9a-f]{32}/classes_filled\.csv", export_url)),
+                 "generation is missing a local filled-classes CSV export URL")
+        export = harness.request(export_url, timeout=15.0)
+        _require(export.status == 200, f"filled-classes CSV export returned HTTP {export.status}")
+        expected = fixture["expected_instructors"][case]
+        verify_assignment_result(sources[roster], expected, result, export.body)
+        report.record(f"/api/generate and CSV export preserve class IDs, members and assignments ({case})")
+
+        latest = latest_result()
+        _require(latest.get("has_result") is True
+                 and latest.get("result_files", {}).get("filled_classes_export") == export_url,
+                 "latest result does not point to the completed generation")
+        verify_assignment_result(sources[roster], expected, latest, export.body)
+        check_source_bytes()
+        report.match_count = len(result["matches"])
+        report.unassigned_count = len(result["unassigned"])
+    report.record("/api/latest_generation_result matches the generate responses")
+
+
 _DIAGNOSTIC_LOG_LINES = 40
 _DIAGNOSTIC_LINE_LIMIT = 400
 
 
-def _redact(text: str, app_data_dir: Path, launch_token: str | None) -> str:
-    replacements = [
-        (str(app_data_dir), "<app-data>"),
-        (app_data_dir.as_posix(), "<app-data>"),
-        (str(_REPOSITORY_ROOT), "<repo>"),
-        (_REPOSITORY_ROOT.as_posix(), "<repo>"),
-    ]
+def _redact(text: str, app_data_dir: Path, install_root: Path, launch_token: str | None) -> str:
+    replacements = {}
+    for directory, placeholder in ((app_data_dir, "<app-data>"), (app_data_dir.parent, "<scratch>"),
+                                   (install_root, "<install>"), (_REPOSITORY_ROOT, "<repo>")):
+        for form in (str(directory), directory.as_posix(), str(directory).replace("\\", "\\\\")):
+            replacements[form] = placeholder
     if launch_token:
-        replacements.append((launch_token, "<token>"))
-    for needle, placeholder in replacements:
-        text = text.replace(needle, placeholder)
+        replacements[launch_token] = "<token>"
+    for needle in sorted(replacements, key=len, reverse=True):
+        text = text.replace(needle, replacements[needle])
     return text
 
 
-def _failure_diagnostics(app_data_dir: Path, launch_token: str | None) -> str:
+def _failure_diagnostics(app_data_dir: Path, install_root: Path, launch_token: str | None) -> str:
     """Bounded, redacted backend-side evidence for a failed smoke step.
 
     Collects the newest JSONL log lines and any solver job ``result.json``
@@ -180,8 +336,9 @@ def _failure_diagnostics(app_data_dir: Path, launch_token: str | None) -> str:
     )
     if log_files:
         newest = log_files[-1]
-        lines = newest.read_text(encoding="utf-8", errors="replace").splitlines()
-        tail = [line[:_DIAGNOSTIC_LINE_LIMIT] for line in lines[-_DIAGNOSTIC_LOG_LINES:]]
+        raw_lines = newest.read_text(encoding="utf-8", errors="replace").splitlines()
+        tail = [_redact(line, app_data_dir, install_root, launch_token)[:_DIAGNOSTIC_LINE_LIMIT]
+                for line in raw_lines[-_DIAGNOSTIC_LOG_LINES:]]
         sections.append(
             f"--- log tail ({newest.parent.name}/{newest.name}, last {len(tail)} lines) ---\n"
             + "\n".join(tail)
@@ -200,18 +357,19 @@ def _failure_diagnostics(app_data_dir: Path, launch_token: str | None) -> str:
                 else:
                     for key in ("ok", "error", "error_kind", "message", "detail"):
                         if key in result:
-                            sections.append(f"result.{key}={str(result[key])[:_DIAGNOSTIC_LINE_LIMIT]}")
+                            value = _redact(str(result[key]), app_data_dir, install_root, launch_token)
+                            sections.append(f"result.{key}={value[:_DIAGNOSTIC_LINE_LIMIT]}")
     if not sections:
         return "no backend-side diagnostics were written under the app-data directory"
-    return _redact("\n".join(sections), app_data_dir, launch_token)
+    return "\n".join(sections)
 
 
-def _demo_classes_path(backend_executable: Path) -> Path:
-    """Locate the bundled synthetic demo classes.csv next to the frozen exe."""
+def _check_bundled_demo(backend_executable: Path) -> None:
+    """The smoke uses its own roster, so check separately that the demo shipped."""
 
-    bundled = backend_executable.parent / "_internal" / "examples" / "demo" / "matching" / "classes.csv"
-    _require(bundled.is_file(), "bundled demo dataset (classes.csv) is missing from the package")
-    return bundled
+    demo = backend_executable.parent / "_internal" / "examples" / "demo" / "matching"
+    for name in ("classes.csv", "swimmers.csv", "instructors.csv"):
+        _require((demo / name).is_file(), f"bundled demo dataset ({name}) is missing from the package")
 
 
 def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
@@ -226,11 +384,20 @@ def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
     started = time.monotonic()
 
     install_root = installation_root(backend_executable)
+    work_dir = work_dir.resolve()
+    _require(not work_dir.is_relative_to(install_root), "smoke data must be outside the installation directory")
     install_before = snapshot_tree(install_root)
     report.install_tree_files = len(install_before)
     backend_pids_before = list_image_pids(BACKEND_IMAGE_NAME)
 
+    _check_bundled_demo(backend_executable)
+    report.record("bundled demo dataset present")
+
     app_data_dir = work_dir / "smoke-app-data"
+    try:
+        app_data_dir.mkdir(parents=True)
+    except OSError:
+        raise SmokeFailure("could not create a fresh smoke app-data directory") from None
     harness = BackendProcessHarness(
         app_data_dir,
         repository_root=_REPOSITORY_ROOT,
@@ -257,63 +424,7 @@ def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
         )
         report.record("launch-token auth (401 without header, 200 with)")
 
-        picked = harness.request(
-            "/api/pick_file",
-            method="POST",
-            body=json.dumps(
-                {
-                    "purpose": "classes",
-                    "selected_path": str(_demo_classes_path(backend_executable)),
-                }
-            ).encode("utf-8"),
-            headers=JSON_HEADERS,
-            timeout=10.0,
-        )
-        _require(
-            picked.status == 200 and picked.json().get("ok") is True,
-            f"selecting the bundled demo classes.csv failed (status {picked.status})",
-        )
-        report.record("select bundled demo classes.csv via /api/pick_file")
-
-        generate_started = time.monotonic()
-        generated = harness.request(
-            "/api/generate",
-            method="POST",
-            body=b"{}",
-            headers=JSON_HEADERS,
-            timeout=GENERATE_TIMEOUT_SECONDS,
-        )
-        report.generate_seconds = time.monotonic() - generate_started
-        _require(
-            generated.status == 200,
-            f"/api/generate returned status {generated.status}",
-        )
-        generation = generated.json()
-        _require(generation.get("ok") is True, "/api/generate result payload was not ok")
-        matches = generation.get("matches")
-        unassigned = generation.get("unassigned")
-        _require(isinstance(matches, list), "generation result is missing the matches array")
-        _require(isinstance(unassigned, list), "generation result is missing the unassigned array")
-        _require(len(matches) > 0, "generation produced zero matches from the demo dataset")
-        report.match_count = len(matches)
-        report.unassigned_count = len(unassigned)
-        report.record(
-            f"/api/generate ({report.match_count} matches, "
-            f"{report.unassigned_count} unassigned, {report.generate_seconds:.1f}s)"
-        )
-
-        latest = harness.request("/api/latest_generation_result", timeout=10.0)
-        _require(latest.status == 200, f"/api/latest_generation_result status {latest.status}")
-        latest_payload = latest.json()
-        _require(
-            latest_payload.get("ok") is True and latest_payload.get("has_result") is True,
-            "latest generation result was not available after generate",
-        )
-        _require(
-            len(latest_payload.get("matches", [])) == report.match_count,
-            "latest generation result match count differs from the generate response",
-        )
-        report.record("/api/latest_generation_result matches the generate response")
+        run_assignment_workflow(harness, work_dir, report)
 
         xai_page = harness.request("/xai/", timeout=15.0)
         _require(xai_page.status == 200, f"/xai/ dashboard page status {xai_page.status}")
@@ -351,9 +462,10 @@ def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
             "import preview did not classify the synthetic instructor as new",
         )
         report.record("/api/instructors/import/preview with synthetic CSV")
-    except SmokeFailure as failure:
-        diagnostics = _failure_diagnostics(app_data_dir, harness.launch_token)
-        raise SmokeFailure(f"{failure}\n{diagnostics}") from None
+    except (SmokeFailure, BackendProcessError, OSError, ValueError) as failure:
+        message = _redact(str(failure), app_data_dir, install_root, harness.launch_token)
+        diagnostics = _failure_diagnostics(app_data_dir, install_root, harness.launch_token)
+        raise SmokeFailure(f"{message}\n{diagnostics}") from None
     finally:
         harness.stop()
 
