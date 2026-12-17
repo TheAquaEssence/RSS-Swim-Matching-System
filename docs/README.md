@@ -21,12 +21,22 @@
 - [Reference-data provenance](reference-data-provenance.md)
 - [Versioning policy](versioning.md)
 - [Jackrabbit integration boundary](jackrabbit-exporter.md)
+- [Synthetic acceptance fixtures](synthetic-acceptance.md), [demo](../examples/demo/README.md)
+  and [accessibility checks](accessibility-checks.md)
+- [Desktop shell](../desktop/README.md), [Electron packaging](../packaging/electron/README.md),
+  [frozen backend](../packaging/pyinstaller/README.md) and [scripts](../scripts/README.md)
+
+Staff tasks, startup and troubleshooting live in the user manual, source launch
+options in Run the application, and setup and verification in the developer guide.
 
 ## Task tracking and retained references
 
 - [GitHub task tracker](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues)
 - [Jackrabbit data sources and manager input](jackrabbit-data-map.md)
-- [Electron migration and release checklist](plans/2026-07-17-electron-migration-checklist.md)
+- [Electron migration and release checklist](plans/2026-07-17-electron-migration-checklist.md):
+  open release items, recorded decisions and limits
+- [Cleanup baseline](cleanup-baseline.md): dated evidence for
+  [#57](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/57)
 
 ## Historical records
 

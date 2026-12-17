@@ -157,12 +157,8 @@ cannot establish the supported single-slot scope.
 
 The owner confirmed that conflicting instructors in unordered history should
 disable continuity only for the affected swimmer and produce a review flag.
-Compatibility matching continues. Same-instructor records retain their supplied
-session counts, summed across distinct selected sessions with exact duplicates
-counted once. The previous forced count of one was an unintended priority change
-and has been removed. Chronological history support remains deferred; these
-counts do not by themselves prove consecutive teaching.
-
-Each job snapshots the selected reference files for both matching and XAI.
-Alternative comparisons check both swimmers and existing instructor capacity;
-they do not apply reassignments or rerun global optimization.
+The current rules for history counts, reference snapshots and alternative
+comparisons are in the
+[product contract](product-contract.md#scoring-confidence-and-history).
+An earlier forced session count of one was an unintended priority change and
+has been removed.

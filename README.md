@@ -31,28 +31,11 @@ Incomplete instructor profiles are excluded. Saved instructor profiles can
 only supply instructors in the selected pool; trial assignments are not
 automatically saved as teaching history.
 
-Use **Edit swimmers** beside the selected swimmer file to enter survey types,
-age, current RSS level, adapted needs and notes for this run. Save, then rerun
-matching. A fresh import starts with fresh swimmer data. Fixed-roster imports
-and generation reject mixed slots and durations other than 30 minutes.
-
-Conflicting unordered teaching history is flagged and excluded from continuity
-for the affected swimmer; compatibility matching continues. Each run snapshots
-the selected reference tables so later explanations use the same inputs.
-
-See the [product contract](docs/product-contract.md) for confirmed decisions,
-the archive/release discrepancies, and the implementation sequence. The intended
-two-file operator workflow still needs its swimmer-profile format resolved;
-the current candidate retains a separate swimmers input.
-
-Swimmer profiles stay in the imported CSV; a permanent swimmer registry is
-deferred. Non-RSS baby levels await company clarification. Fresh runs must use
-their supplied historical pairings for continuity without silently carrying over
-old stored history. Use **History for this run** or **Use no history** to control
-continuity inputs. New bundle imports supply their own archived history; selecting
-a different class file clears the previous history selection. The latest completed
-result is restored after restart if its files remain valid and available, without
-becoming teaching history.
+The [user manual](USER_MANUAL.md) covers swimmer edits, history choices and
+result review. The [product contract](docs/product-contract.md) records
+confirmed decisions, archive/release discrepancies and remaining work. The
+intended two-file operator workflow still needs its swimmer-profile format
+resolved; the current candidate retains a separate swimmers input.
 
 Aqua Essence 0.2.0 targets Windows and packages the existing web interface,
 FastAPI backend, and Python solver inside an Electron application. Operational
@@ -97,7 +80,7 @@ contracts.
 
 Run the supplied **Aqua Essence** setup executable once. Open **Aqua Essence**
 from the Start menu or desktop shortcut. Python, Electron and the solver are
-bundled. See [desktop launch](docs/RUN_APP.md#windows-desktop).
+bundled. See [starting the app](USER_MANUAL.md#2-starting-the-app).
 
 ## Run the Electron desktop app from source
 

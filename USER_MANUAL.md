@@ -29,13 +29,15 @@ If you use Excel workbooks, the app reads the first worksheet in the file. If yo
 
 ## 2. Starting The App
 
-Run the Windows setup file once, then use **Aqua Essence** on your desktop
-or in the Start menu. The app opens in its own window and starts the matching
-service automatically. Closing the window stops the service. No command prompt,
-browser or separate software installation is needed.
+Run the Windows setup file (**Aqua-Essence-Setup-0.2.0-x64.exe**) once, then
+use **Aqua Essence** on your desktop or in the Start menu. The app opens in its
+own window and starts the matching service automatically. Closing the window
+stops the service. No command prompt, browser, Python or other separate
+software is needed. Press Alt for the menu bar.
 
-If you have two shortcuts, use **Aqua Essence** with the blue wave icon.
-See [Windows desktop](docs/RUN_APP.md#windows-desktop) for details.
+If you have two shortcuts, use **Aqua Essence** with the blue wave icon. An
+older **AquaEssence** shortcut pointing into `backend/build/Release` launches
+the legacy program.
 
 ## 3. Core Files You Need
 
@@ -265,14 +267,20 @@ Exporter 1.1.0 bundle contract.
 
 ## 6. Recommended Jackrabbit Export Checklist
 
-For the normal desktop workflow, capture students and classes in the browser
-extension, capture the available staff and active enrollment links, then choose **Download
-Aqua Essence bundle**. In Aqua Essence, choose **Import export** and select
-`aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
-the run sources, adds missing instructors without replacing edited profiles,
-and imports archived teaching history separately. The bundle always contains all
-four version-1 CSV names. A header-only staff or pairing file is accepted, but
-does not establish the available instructors or registered swimmer groups.
+For the normal desktop workflow:
+
+1. Capture fresh students and classes with Jackrabbit Exporter 1.1.0 in the
+   browser extension. Capture the available staff, active enrollment links and
+   pairing history when available.
+2. Choose **Download Aqua Essence bundle**.
+3. In Aqua Essence, choose **Import export** and select
+   `aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
+   the run sources, adds missing instructors without replacing edited profiles,
+   and imports archived teaching history separately.
+
+The bundle always contains all four version-1 CSV names. A header-only staff or
+pairing file is accepted, but does not establish the available instructors or
+registered swimmer groups.
 
 Before running a real session, verify:
 
@@ -280,11 +288,15 @@ Before running a real session, verify:
   pairing counts.
 - Every warning about missing skill levels and special-needs values has been
   reviewed.
-- Every new instructor has an explicitly completed profile and teaching
-  qualifications.
+- Missing swimmer fields are completed, and every new instructor has an
+  explicitly completed profile and teaching qualifications.
 - Every multi-instructor class shows each expected Class ID/instructor ID row.
 - The source summary shows the imported classes, swimmers, and database
   instructors as ready.
+- Swimmer types, colors, styles, qualifications and rankings are current.
+
+After generating, review flags, unassigned swimmers and low-confidence matches,
+then download the filled classes CSV and matching report.
 
 ## 7. Editing Swimmer Types, Colors, Styles, And Rankings
 
@@ -483,17 +495,3 @@ Check:
 - RSS skill levels
 - instructor profile completeness
 - review and urgent flags
-
-## 12. Suggested Best Practice
-
-For the cleanest workflow:
-
-1. Capture fresh students and classes with Jackrabbit Exporter 1.1.0; capture
-   staff and pairing history when available.
-2. Download `aqua_essence_jackrabbit_export.json` and import it into Aqua Essence.
-3. Review the import counts, warnings, and selected sources.
-4. Complete missing swimmer fields and every new instructor profile.
-5. Confirm swimmer types, colors, styles, qualifications, and rankings are current.
-6. Generate the matching.
-7. Review flags, unassigned swimmers, and low-confidence matches.
-8. Download the filled classes CSV and matching report for operational use.
