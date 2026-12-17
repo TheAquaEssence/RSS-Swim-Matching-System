@@ -16,7 +16,8 @@ python start.py --no-browser --port 19207 --data-dir $scratch
 ```
 
 In a second PowerShell window at the same root, use the printed URL. This
-standalone test runs separately from the desktop unit tests.
+standalone test runs separately from the desktop unit tests and reads
+[`AQUA_SMOKE_URL`](development.md#environment-variables).
 
 ```powershell
 $env:AQUA_SMOKE_URL = "http://127.0.0.1:19207/"

@@ -16,8 +16,8 @@ npm run check
 npm start
 ```
 
-Set `AQUA_PYTHON_EXECUTABLE` when the desired Python interpreter is not
-available as `python.exe` on Windows or `python3` elsewhere.
+To use another Python interpreter, set
+[`AQUA_PYTHON_EXECUTABLE`](../docs/development.md#environment-variables).
 
 ## Packaged runtime layout
 
@@ -31,8 +31,7 @@ resources/
 
 Electron validates that file before reserving a port or spawning a process. A
 missing backend stops startup with a path-redacted reinstall message. The
-packaged command invokes the executable directly; `AQUA_PYTHON_EXECUTABLE` is
-source-mode only.
+packaged command invokes the executable directly.
 
 ## Runtime contract
 

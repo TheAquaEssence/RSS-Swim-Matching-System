@@ -39,7 +39,8 @@ Browser development uses synthetic data and does not require an Electron token.
 
 ### Desktop launch token
 
-Electron passes a fresh `AQUA_LAUNCH_TOKEN` through the child environment.
+Electron passes a fresh [`AQUA_LAUNCH_TOKEN`](development.md#environment-variables)
+through the child environment.
 It adds `X-Aqua-Launch-Token` only to requests for the exact backend origin.
 All pages, assets and APIs require that token except `/api/health` and
 `/api/ready`. Keep it out of URLs, command lines, logs and responses.
@@ -72,7 +73,8 @@ to the workspace.
 python start.py --data-dir "C:\path\to\AquaEssenceData"
 ```
 
-Alternatively set the environment variable before launching from source.
+Alternatively set the [environment variable](development.md#environment-variables)
+before launching from source.
 
 ```powershell
 $env:AQUA_APP_DATA_DIR="C:\path\to\AquaEssenceData"
@@ -125,10 +127,9 @@ shutdown endpoint to terminate/kill within bounded timeouts.
 The directory can contain children's personal information and staff records.
 See [Privacy and Data Retention](privacy-and-data-retention.md) before using
 operational exports. Application-created jobs expire after 30 days and logs
-after 14 days by default. Override these limits with non-negative whole-day
-values in `AQUA_JOB_RETENTION_DAYS` and `AQUA_LOG_RETENTION_DAYS`; `0` expires
-eligible artifacts at the next cleanup. Cleanup never deletes source files or
-exports selected outside the application-data directory.
+after 14 days by default. Override these limits with the
+[retention variables](development.md#environment-variables). Cleanup never deletes
+source files or exports selected outside the application-data directory.
 
 The database schema upgrades automatically at startup using explicit SQLite
 versions and transactional migrations. Back up the database while the app is

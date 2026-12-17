@@ -57,3 +57,45 @@ Run `python scripts/task.py solver --test` for hard constraints, age boundaries
 and synthetic end-to-end results. Use `python scripts/task.py scores --test`
 for scoring and alternative comparisons. The worker validates the combined
 assignments before reporting success.
+
+## Comparing runs
+
+Current settings, from [config.py](../solvers/python_cpsat/engine/config.py)
+and `_resolve_time_limit_seconds` in
+[phase2_cpsat.py](../solvers/python_cpsat/engine/phase2_cpsat.py):
+
+- **Workers:** `num_workers` is `0`, meaning all cores.
+- **Seed:** not set, so the OR-Tools default `random_seed` of 1 applies. It does
+  not make parallel search repeatable.
+- **Time limit:** by the number of groups and instructors left to optimize:
+  20 s up to 75 of each, 30 s up to 250, 45 s up to 450, otherwise 60 s. A
+  positive `config.max_time_seconds` in `request.json` overrides it; the app
+  sets none. `CPSAT['max_time_seconds']` is not read. The backend stops the
+  solver process after 300 s.
+
+To compare solver changes, generate one job from synthetic inputs
+([headless recipe](../examples/demo/README.md#run-headless)), then replay its
+saved request before and after the change:
+
+```sh
+python -m solvers.python_cpsat.solver_wrapper DATA_DIR/jobs/JOB_ID/request.json SCRATCH/before/result.json
+```
+
+Use `after/` for the second run. Compare `matches`, `unassigned` and `summary`
+in `result.json`, or `classes_filled.csv`; paths and report timestamps differ
+anyway. The request points at the job's saved inputs, so keep that job folder.
+Replay skips the backend steps (assignment choice, history and pool
+preparation). For changes there, generate both jobs through the app with the
+same selections.
+
+Results may differ without a code change when:
+
+- Several assignments tie on the objective. Any of them can be returned, and
+  which one can change between runs or machines. Equal `assigned_swimmers` and
+  an equal total `compatibility_score` mean equally good results.
+- CP-SAT hits the time limit. It returns the best found so far, which depends on
+  machine speed and load. The result does not record this; check
+  `optimization_ms` in the `solver.python_cpsat` [log](development.md#environment-variables).
+  Well below the limit means the solve finished and the result is optimal.
+- Inputs differ: class row order, history selection, saved instructor profiles,
+  reference tables or the OR-Tools version.

@@ -21,7 +21,8 @@ directory, uploading a report, or selecting an input from a cloud-synced folder.
 
 Use a dedicated, access-controlled app-data directory on an encrypted device.
 Electron uses its per-user application-data directory. [Browser development](RUN_APP.md#browser-only-development)
-defaults to the repository root unless you set `AQUA_APP_DATA_DIR` or pass
+defaults to the repository root unless you set
+[`AQUA_APP_DATA_DIR`](development.md#environment-variables) or pass
 `--data-dir` to [the launcher](../start.py). The command-line option takes precedence. For development, use only
 [synthetic demo inputs](../examples/demo/) and start with a fresh directory
 outside the checkout. Run these commands from the repository root in PowerShell.
@@ -79,10 +80,8 @@ procedure when secure destruction is required.
 ## Retention configuration and safety boundary
 
 The centralized defaults are 30 days for generated jobs and 14 days for logs.
-Desktop/process hosts can set `AQUA_JOB_RETENTION_DAYS` and
-`AQUA_LOG_RETENTION_DAYS` to non-negative whole numbers. `0` makes eligible
-artifacts expire at the next cleanup; an unset, negative, or malformed value
-uses the safe default. Shorter periods reduce exposure but can remove reports
+Desktop/process hosts can override them with the
+[retention variables](development.md#environment-variables). Shorter periods reduce exposure but can remove reports
 needed for operational review, so align overrides with the organization's
 approved schedule and backup obligations.
 

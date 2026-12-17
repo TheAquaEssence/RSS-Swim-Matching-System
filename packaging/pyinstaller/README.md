@@ -44,8 +44,9 @@ load CP-SAT.
 
 ## Run and smoke test
 
-The packaged backend requires a desktop launch token, including in a smoke
-test. It rejects browser mode. For an isolated backend check, run
+The packaged backend requires a desktop
+[launch token](../../docs/development.md#environment-variables), including in a
+smoke test. It rejects browser mode. For an isolated backend check, run
 
 ```powershell
 $env:AQUA_LAUNCH_TOKEN = "a-random-per-launch-secret"
