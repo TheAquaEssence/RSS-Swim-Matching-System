@@ -114,7 +114,7 @@ summary:focus-visible {
 }
 
 .button-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary-strong) 86%, white 14%);
+  background: color-mix(in srgb, var(--primary-strong) 86%, black 14%);
   box-shadow: 0 8px 18px color-mix(in srgb, var(--primary) 24%, transparent);
 }
 

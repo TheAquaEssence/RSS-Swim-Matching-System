@@ -101,7 +101,7 @@ html[data-theme="light"] .results-table th {
 .confidence-high { background: rgba(61, 220, 151, 0.2); color: var(--success); }
 .confidence-good { background: rgba(122, 167, 255, 0.2); color: var(--primary); }
 .confidence-moderate { background: rgba(255, 193, 7, 0.2); color: #ffc107; }
-.confidence-low { background: rgba(255, 107, 122, 0.2); color: var(--danger); }
+.confidence-low { background: rgba(255, 107, 122, 0.1); color: var(--danger); }
 .confidence-unknown { background: rgba(166, 176, 195, 0.2); color: var(--muted); }
 
 html[data-theme="light"] .confidence-high {
@@ -145,13 +145,18 @@ html[data-theme="light"] .confidence-low {
 }
 
 .review-clickable:hover td,
-.review-clickable:focus-visible td {
+.review-clickable:focus-within td {
   background: rgba(122, 167, 255, 0.06);
 }
 
-.review-clickable:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
+.review-button {
+  padding: 0;
+  min-height: 24px;
+  min-width: 24px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 
 .reason-cell {
@@ -252,18 +257,6 @@ html[data-theme="light"] .review-text-urgent {
 .needs-review {
   border-left: 3px solid var(--danger, #dc3545);
   background: color-mix(in srgb, var(--danger, #dc3545) 5%, transparent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .needs-review .confidence-badge {
-    animation: pulse-warning 2s ease-in-out infinite;
-    animation-delay: calc(var(--row-index, 0) * 0.15s);
-  }
-
-  @keyframes pulse-warning {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.6; }
-  }
 }
 
 .unassigned-section {

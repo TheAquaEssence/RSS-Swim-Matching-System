@@ -49,7 +49,9 @@
     backdrop.classList.add("open");
     drawer.classList.add("open");
     backdrop.setAttribute("aria-hidden", "false");
+    drawer.inert = false;
     drawer.setAttribute("aria-hidden", "false");
+    document.querySelector(".app-shell").inert = true;
     drawerVersion++;
     drawerOpen = true;
     document.getElementById("drawer-close")?.focus();
@@ -60,6 +62,8 @@
     const backdrop = document.getElementById("drawer-backdrop");
     if (drawer) drawer.classList.remove("open");
     if (backdrop) backdrop.classList.remove("open");
+    document.querySelector(".app-shell").inert = false;
+    if (drawer) drawer.inert = true;
     drawer?.setAttribute("aria-hidden", "true");
     backdrop?.setAttribute("aria-hidden", "true");
     drawerVersion++;
@@ -130,10 +134,11 @@
 
   function renderReviewText(item) {
     const flags = normalizeFlags(item);
-    if (flags.length === 0) return '<span class="review-text review-text-none">\u2014</span>';
-    const severity = getHighestFlagSeverity(flags, item.review_severity);
-    const label = FLAG_SEVERITY_LABELS[severity] || "Review";
-    return `<span class="review-text review-text-${esc(severity)}">${esc(label)}<span class="review-chevron" aria-hidden="true"> \u203a</span></span>`;
+    const severity = flags.length ? getHighestFlagSeverity(flags, item.review_severity) : "none";
+    const label = flags.length ? FLAG_SEVERITY_LABELS[severity] || "Review" : "Details";
+    const name = `${label} — open review details for ${matchSwimmerNames(item)}`;
+    return `<button type="button" class="review-button" aria-label="${esc(name)}">` +
+      `<span class="review-text review-text-${esc(severity)}">${esc(label)}<span class="review-chevron" aria-hidden="true"> ›</span></span></button>`;
   }
 
   function formatPercent(value, digits = 1) {
@@ -302,14 +307,8 @@
         return;
       }
       const row = event.target.closest("tr[data-review-kind]");
-      if (row) showReviewDetails(row.dataset.reviewKind, Number(row.dataset.reviewIndex));
-    });
-    table.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      if (event.target.closest(".profile-link")) return;
-      const row = event.target.closest("tr[data-review-kind]");
       if (!row) return;
-      event.preventDefault();
+      row.querySelector(".review-button")?.focus({ preventScroll: true });
       showReviewDetails(row.dataset.reviewKind, Number(row.dataset.reviewIndex));
     });
   }

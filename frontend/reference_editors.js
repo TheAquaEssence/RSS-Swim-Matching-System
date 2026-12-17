@@ -149,7 +149,10 @@
     if (hint) {
       hint.textContent = `Drag, use arrows, or delete items here. Adding a new ${rankingsEditorState.item_singular} inserts it at rank #1 for every swimmer type.`;
     }
-    if (input) input.placeholder = `Add a new ${rankingsEditorState.item_singular}`;
+    if (input) {
+      input.placeholder = `Add a new ${rankingsEditorState.item_singular}`;
+      input.setAttribute("aria-label", input.placeholder);
+    }
 
     picker.innerHTML = "";
     rankingsEditorState.swimmer_types.forEach((entry) => {
@@ -227,6 +230,7 @@
       moveUp.className = "rankings-editor-icon-button";
       moveUp.textContent = "\u2191";
       moveUp.title = "Move up";
+      moveUp.setAttribute("aria-label", `${moveUp.title} ${item.name}`);
       moveUp.disabled = index === 0;
       moveUp.addEventListener("click", (event) => {
         event.preventDefault();
@@ -239,6 +243,7 @@
       moveDown.className = "rankings-editor-icon-button";
       moveDown.textContent = "\u2193";
       moveDown.title = "Move down";
+      moveDown.setAttribute("aria-label", `${moveDown.title} ${item.name}`);
       moveDown.disabled = index === swimmerType.items.length - 1;
       moveDown.addEventListener("click", (event) => {
         event.preventDefault();
@@ -607,6 +612,7 @@
       editButton.className = "rankings-editor-icon-button";
       editButton.textContent = "\u270E";
       editButton.title = `Edit ${titleValue || referenceEditorState.item_singular}`;
+      editButton.setAttribute("aria-label", editButton.title);
       editButton.addEventListener("click", (event) => {
         event.preventDefault();
         openReferenceEditorForm("edit", item.client_key);
@@ -617,6 +623,7 @@
       removeButton.className = "rankings-editor-icon-button danger";
       removeButton.textContent = "\u00D7";
       removeButton.title = `Delete ${titleValue || referenceEditorState.item_singular}`;
+      removeButton.setAttribute("aria-label", removeButton.title);
       removeButton.addEventListener("click", (event) => {
         event.preventDefault();
         deleteReferenceEditorItem(item.client_key);
