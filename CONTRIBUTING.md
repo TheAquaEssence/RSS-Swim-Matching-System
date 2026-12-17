@@ -20,6 +20,8 @@ additional `Co-Authored-By` trailers.
 ## Changes
 
 - Keep commits focused and preserve unrelated working-tree changes.
+- Keep pull requests small: one issue or concern each. Split cleanup batches by
+  area so each can be reviewed and reverted on its own.
 - Add tests for behavior changes and update the relevant current document.
 - Use synthetic fixtures and invented identifiers only.
 - Do not weaken matching hard constraints, local-host security, process
@@ -38,7 +40,9 @@ swimmer, instructor, enrollment, medical, job, report, or log data.
 ## Task tracking
 
 Use [GitHub issues](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues)
-for accepted work. Search existing issues before creating one. Describe the
+for accepted work, starting from the
+[issue template](.github/ISSUE_TEMPLATE/task.md). Search existing issues before
+creating one. Describe the
 observed problem and supporting source or synthetic reproduction. Include explicit
 Scope, Acceptance criteria, Dependencies, and Verification limits sections in
 each issue. State when there are no dependencies, distinguish required decisions

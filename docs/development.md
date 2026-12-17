@@ -35,6 +35,62 @@ in `desktop/` for desktop source checks.
 With `.venv` active, run `python start.py` for Electron.
 Use `python start.py --dev-browser` for [browser-only development](RUN_APP.md#browser-only-development).
 
+## Environment variables
+
+| Variable | Default | Effect | Read in |
+|---|---|---|---|
+| `AQUA_APP_DATA_DIR` | Repository root from source; Electron's `userData` under Electron | Writable root for the database, settings, jobs, logs and resources. `--data-dir` overrides it. Electron replaces it for its backend; `python start.py` passes it on as `AQUA_USER_DATA` if that is unset. | [app_paths.py](../core/app_paths.py), [start.py](../start.py) |
+| `AQUA_USER_DATA` | Electron's per-user `userData` | Moves Electron's `userData` folder. Ignored unless an absolute path below a filesystem root. `python start.py --data-dir` sets it. | [main.cjs](../desktop/main.cjs), [start.py](../start.py) |
+| `AQUA_PYTHON_EXECUTABLE` | The interpreter running `start.py`; otherwise `python.exe` on Windows, `python3` elsewhere | Python that Electron uses for the source backend. Packaged builds ignore it. | [backend-process.cjs](../desktop/backend-process.cjs) |
+| `AQUA_LAUNCH_TOKEN` | Unset: no token check | Requires `X-Aqua-Launch-Token` on every route except `/api/health` and `/api/ready`, refuses `--dev-browser` and makes a bare `python start.py` run the backend instead of Electron. The packaged backend will not start without it. Electron and the test harness set a new one per launch. | [launch_auth.py](../backend/launch_auth.py) |
+| `AQUA_LOG_DIR` | `logs/` under the app-data root | Log directory. | [aqua_logging.py](../core/aqua_logging.py) |
+| `AQUA_LOG_LEVEL` | `INFO` | Log level, such as `DEBUG` or `WARNING`. Unknown names mean `INFO`. | [aqua_logging.py](../core/aqua_logging.py) |
+| `AQUA_JOB_RETENTION_DAYS` | `30` | Days before job folders expire. `0` expires them at the next cleanup; blank, negative or non-integer values use the default. | [retention.py](../core/retention.py) |
+| `AQUA_LOG_RETENTION_DAYS` | `14` | The same for log files. | [retention.py](../core/retention.py) |
+| `AQUA_SMOKE_GUI` (test only) | Unset: test skipped | `1` runs the packaged GUI smoke test, which opens a window. Needs Windows and a build. | [test_packaged_smoke.py](../backend/tests/test_packaged_smoke.py) |
+| `AQUA_SMOKE_URL` (test only) | None; required | URL of an isolated synthetic backend for the standalone `*.smoke.cjs` scripts. | [desktop/tests](../desktop/tests/) |
+
+`AQUA_RENDERER_REPORT=` in the renderer smoke is an output prefix, not a variable.
+
+## Python entry points
+
+Run these from the repository root with the environment active. "By path"
+means `python path/to/file.py` instead of `python -m`.
+
+| Command | Purpose | By path |
+|---|---|---|
+| `python start.py` | Electron app; `--dev-browser` or `--no-browser` for source work | Script only |
+| `python -m backend.server` | Same launcher and options | Works |
+| `python -m backend.solver_worker REQUEST RESULT` | Isolated solver worker | **Fails** |
+| `python -m solvers.python_cpsat.solver_wrapper REQUEST RESULT` | Solver run for one `request.json` | Works |
+| `python -m core.profiles.generate_profiles REQUEST OUTPUT_DIR` | Review profiles | **Fails** |
+| `python -m solvers.python_cpsat.engine --data-dir DIR` | Legacy per-swimmer CLI, not app behavior | **Fails** (`engine/main.py`) |
+| `python -m data_generation.acceptance_fixtures` | Synthetic acceptance inputs | **Fails** |
+| `python -m data_generation.reconcile_fixed_roster INPUTS JOB` | Check a job against its inputs | **Fails** |
+| `python -m data_generation.generate_sized --num-instructors N --output DIR` | Size-controlled dataset | **Fails** |
+| `python -m data_generation.run_all` | Legacy synthetic pipeline into `data/generated/` | Works |
+| `python -m data_generation.generate_demo_matching` | Rewrite the [demo fixtures](../examples/demo/README.md) | Works |
+| `python -m data_generation.generate_demo_source` | Rewrite the demo database inputs | Works |
+| `python -m data_generation.generate_reference_data` | Reference tables; `--force` overwrites | Works |
+| `python scripts/NAME.py` | [Maintenance and release tools](../scripts/README.md) | Works, as does `-m scripts.NAME` |
+
+The other `data_generation/generate_*` modules are pipeline steps without
+argument parsing: any argument, including `--help`, runs them and writes files.
+Use `run_all`. `backend/instructor_source_editor.py` has no `--help` either and
+would write a file with that name.
+
+Packaging tools run **by path only**, because the installed `packaging` library
+shadows the folder under `-m`:
+
+- `python packaging/pyinstaller/generate_release_metadata.py --output DIR`
+  (needs an environment matching the Windows runtime lock)
+- `python packaging/pyinstaller/smoke_solver.py BACKEND_EXE`
+- `python packaging/smoke/packaged_smoke.py [BACKEND_EXE]`
+- `python packaging/smoke/electron_gui_smoke.py [APP_EXE]` (Windows only)
+
+`packaging/pyinstaller/backend_entry.py` is PyInstaller input and fails both
+ways from source.
+
 ## Verification
 
 Use the activated interpreter for full Python discovery and Ruff.
@@ -58,7 +114,8 @@ and the [Windows build and packaged smoke guide](../packaging/electron/README.md
 To verify matching end to end, [run the demo headless](../examples/demo/README.md#run-headless)
 through the app API, which dispatches through `solver_wrapper.py`.
 `python -m solvers.python_cpsat.engine` is the legacy per-swimmer CLI and does
-not verify app behavior.
+not verify app behavior. Before comparing results across a change, read
+[comparing runs](CP_SAT_specification.md#comparing-runs).
 
 ## Architecture and ownership
 

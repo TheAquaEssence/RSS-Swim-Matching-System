@@ -7,7 +7,8 @@ database over an existing database.
 
 ## Run the automated check
 
-In a new PowerShell session with the development environment activated, run
+In a new PowerShell session with the development environment activated, run the
+following ([variables](development.md#environment-variables)).
 
 ```powershell
 $env:AQUA_APP_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())

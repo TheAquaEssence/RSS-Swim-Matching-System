@@ -55,6 +55,12 @@ Desktop tests expect Windows paths: 5 of 29 fail on Linux
 For matching changes, [run the demo headless](examples/demo/README.md#run-headless)
 through the app API. `python -m solvers.python_cpsat.engine` is the legacy CLI.
 
+Select `classes.csv` first: selecting a class file clears the history selection.
+Then select swimmers, instructors and history, and generate.
+
+See [environment variables and entry points](docs/development.md#environment-variables)
+and [comparing runs](docs/CP_SAT_specification.md#comparing-runs).
+
 ## Where things live
 
 See [architecture](docs/architecture.md).
