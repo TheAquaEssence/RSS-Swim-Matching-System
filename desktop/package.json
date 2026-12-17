@@ -15,7 +15,7 @@
     "verify:package": "node verify-package.cjs ../.dist/electron/win-unpacked"
   },
   "devDependencies": {
-    "electron": "43.1.1",
+    "electron": "43.8.1",
     "electron-builder": "26.15.3",
     "playwright-core": "1.61.1"
   },
@@ -74,5 +74,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Aqua Essence"
     }
+  },
+  "overrides": {
+    "semver@~7.7.3": "7.8.6"
   }
 }

@@ -31,7 +31,7 @@ MIT-licensed under the repository's `LICENSE` file.
 | Python transitive | `pydantic` | `2.13.4` | MIT | [source](https://pypi.org/project/pydantic/2.13.4/) | `licenses/python/pydantic-2.13.4/` |
 | Python transitive | `pydantic-core` | `2.46.4` | MIT | [source](https://pypi.org/project/pydantic-core/2.46.4/) | `licenses/python/pydantic-core-2.46.4/` |
 | Python transitive | `python-dateutil` | `2.9.0.post0` | BSD-3-Clause OR Apache-2.0 | [source](https://pypi.org/project/python-dateutil/2.9.0.post0/) | `licenses/python/python-dateutil-2.9.0.post0/` |
-| Python direct | `python-multipart` | `0.0.20` | Apache-2.0 | [source](https://pypi.org/project/python-multipart/0.0.20/) | `licenses/python/python-multipart-0.0.20/` |
+| Python direct | `python-multipart` | `0.0.31` | Apache-2.0 | [source](https://pypi.org/project/python-multipart/0.0.31/) | `licenses/python/python-multipart-0.0.31/` |
 | Python transitive | `pytz` | `2026.2` | MIT | [source](https://pypi.org/project/pytz/2026.2/) | `licenses/python/pytz-2026.2/` |
 | Python direct | `reportlab` | `4.4.10` | BSD-3-Clause | [source](https://pypi.org/project/reportlab/4.4.10/) | `licenses/python/reportlab-4.4.10/` |
 | Python transitive | `six` | `1.17.0` | MIT | [source](https://pypi.org/project/six/1.17.0/) | `licenses/python/six-1.17.0/` |
@@ -43,7 +43,7 @@ MIT-licensed under the repository's `LICENSE` file.
 | Vendored web asset | `chart.js` | `4.5.1` | MIT | [source](https://github.com/chartjs/Chart.js) | `frontend/xai_dashboard/static/vendor/chartjs/LICENSE.md` |
 | Vendored web asset | `@fontsource/outfit` | `5.3.0` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/outfit/LICENSE` |
 | Vendored web asset | `@fontsource/jetbrains-mono` | `5.3.0` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/jetbrains-mono/LICENSE` |
-| Desktop runtime | `electron` | `43.1.1` | MIT | [source](https://github.com/electron/electron) | Electron `LICENSE` and `LICENSES.chromium.html` |
+| Desktop runtime | `electron` | `43.8.1` | MIT | [source](https://github.com/electron/electron) | Electron `LICENSE` and `LICENSES.chromium.html` |
 
 ## Distribution obligations
 
