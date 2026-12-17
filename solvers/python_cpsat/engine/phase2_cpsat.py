@@ -18,7 +18,7 @@ from ortools.sat.python import cp_model
 
 from core.scoring import CompatibilityScorer
 
-from .config import CPSAT, AGE_THRESHOLDS, NOTES_BOOSTS
+from .config import CPSAT, NOTES_BOOSTS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
 from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
 from .notes_parser import notes_exclude_instructor, parse_notes
@@ -518,55 +518,17 @@ def _build_model(
         )
         model.Add(individuals_assigned + pairs_assigned <= 1)
 
-    # HC-2: Adapted routing
+    # HC-2/HC-3: Every swimmer in the group needs a qualified instructor
     for swimmer in individuals:
-        if swimmer.has_special_needs:
-            for instructor in instructors:
-                if not instructor.can_teach_adapted:
-                    model.Add(
-                        x[(swimmer.swimmer_id, instructor.instructor_id)] == 0
-                    )
+        for instructor in instructors:
+            if not instructor_is_qualified(swimmer, instructor):
+                model.Add(x[(swimmer.swimmer_id, instructor.instructor_id)] == 0)
 
     for swimmer1, swimmer2 in pairs:
-        if swimmer1.has_special_needs or swimmer2.has_special_needs:
-            pair_key = _get_pair_key(swimmer1, swimmer2)
-            for instructor in instructors:
-                if not instructor.can_teach_adapted:
-                    model.Add(y[(pair_key, instructor.instructor_id)] == 0)
-
-    # HC-3: Age category capabilities
-    baby_threshold = AGE_THRESHOLDS['baby_max']
-    adult_threshold = AGE_THRESHOLDS['adult_min']
-
-    for swimmer in individuals:
-        if swimmer.age < baby_threshold:
-            for instructor in instructors:
-                if not instructor.can_teach_babies:
-                    model.Add(
-                        x[(swimmer.swimmer_id, instructor.instructor_id)] == 0
-                    )
-
-    for swimmer1, swimmer2 in pairs:
-        if swimmer1.age < baby_threshold or swimmer2.age < baby_threshold:
-            pair_key = _get_pair_key(swimmer1, swimmer2)
-            for instructor in instructors:
-                if not instructor.can_teach_babies:
-                    model.Add(y[(pair_key, instructor.instructor_id)] == 0)
-
-    for swimmer in individuals:
-        if swimmer.age >= adult_threshold:
-            for instructor in instructors:
-                if not instructor.can_teach_adults:
-                    model.Add(
-                        x[(swimmer.swimmer_id, instructor.instructor_id)] == 0
-                    )
-
-    for swimmer1, swimmer2 in pairs:
-        if swimmer1.age >= adult_threshold or swimmer2.age >= adult_threshold:
-            pair_key = _get_pair_key(swimmer1, swimmer2)
-            for instructor in instructors:
-                if not instructor.can_teach_adults:
-                    model.Add(y[(pair_key, instructor.instructor_id)] == 0)
+        pair_key = _get_pair_key(swimmer1, swimmer2)
+        for instructor in instructors:
+            if not all(instructor_is_qualified(swimmer, instructor) for swimmer in (swimmer1, swimmer2)):
+                model.Add(y[(pair_key, instructor.instructor_id)] == 0)
 
     # P3/HC: Notes exclusions (avoid/never) prevent assignment
     for swimmer in individuals:

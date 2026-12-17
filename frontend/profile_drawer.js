@@ -257,6 +257,11 @@
   function renderInstructorProfile(profile) {
     function cert(label, value) {
       const badge = document.createElement("span");
+      if (value == null) {
+        badge.className = "profile-cert";
+        badge.textContent = label + ": Unknown";
+        return badge;
+      }
       badge.className = "profile-cert " + (value ? "yes" : "no");
       badge.textContent = (value ? "\u2705" : "\u274C") + " " + label;
       return badge;

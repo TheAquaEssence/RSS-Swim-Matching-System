@@ -78,7 +78,8 @@ from core.aqua_logging import (
 from solvers.python_cpsat.engine.data_loader import DataLoader
 from solvers.python_cpsat.engine.phase1_continuity import continuity_pass
 from solvers.python_cpsat.engine.phase2_cpsat import compatibility_pass, diagnose_unassigned_swimmers
-from solvers.python_cpsat.engine.hard_constraints import validate_hard_constraints
+from solvers.python_cpsat.engine.hard_constraints import instructor_is_qualified, validate_hard_constraints
+from solvers.python_cpsat.engine.qualifications import qualification_gaps
 from solvers.python_cpsat.engine.phase3_explainability import (
     generate_explanations,
     generate_summary_report,
@@ -102,25 +103,17 @@ COMPONENT = "solver.python_cpsat"
 
 def _get_unassigned_reason(swimmer, instructors):
     """Determine why a swimmer couldn't be matched."""
-    from solvers.python_cpsat.engine.config import AGE_THRESHOLDS
-
-    eligible = []
-    for instr in instructors:
-        if swimmer.has_special_needs and not instr.can_teach_adapted:
-            continue
-        if swimmer.age < AGE_THRESHOLDS['baby_max'] and not instr.can_teach_babies:
-            continue
-        if swimmer.age >= AGE_THRESHOLDS['adult_min'] and not instr.can_teach_adults:
-            continue
-        eligible.append(instr)
-
-    if not eligible:
-        if swimmer.has_special_needs:
-            return "No adapted-capable instructor available"
-        if swimmer.age < AGE_THRESHOLDS['baby_max']:
-            return "No baby-capable instructor available"
-        if swimmer.age >= AGE_THRESHOLDS['adult_min']:
-            return "No adult-capable instructor available"
+    if not any(instructor_is_qualified(swimmer, instructor) for instructor in instructors):
+        # With no capabilities, the gaps are everything this swimmer requires.
+        required = qualification_gaps(
+            age=swimmer.age,
+            has_special_needs=swimmer.has_special_needs,
+            can_teach_babies=False,
+            can_teach_adults=False,
+            can_teach_adapted=False,
+        )
+        if required:
+            return f"No {required[0]}-capable instructor available"
         return "Hard constraints eliminate all instructors"
 
     return "No instructor capacity remaining"

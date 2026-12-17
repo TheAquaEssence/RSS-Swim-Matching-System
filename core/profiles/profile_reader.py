@@ -56,6 +56,11 @@ def _safe_bool(val: Any) -> bool:
     raise ValueError(f"Invalid boolean value: {val!r}")
 
 
+def _optional_bool(val: Any) -> Optional[bool]:
+    """Keep a blank value unknown instead of reporting a confirmed negative."""
+    return None if str(val).strip() == "" else _safe_bool(val)
+
+
 def build_swimmer_profile(row, type_lookup: dict) -> dict:
     """Select review fields from one swimmer row, including incomplete profiles."""
     type_id = coerce_swimmer_type_id(
@@ -134,9 +139,9 @@ def build_profiles(
             "secondary_style_name": style_lookup.get(ss_id, f"Style {ss_id}"),
             "is_team_captain": _safe_bool(row["is_team_captain"]),
             "can_teach_NL": _safe_bool(row["can_teach_NL"]),
-            "can_teach_babies": _safe_bool(row["can_teach_babies"]),
-            "can_teach_adults": _safe_bool(row["can_teach_adults"]),
-            "can_teach_adapted": _safe_bool(row["can_teach_adapted"]),
+            "can_teach_babies": _optional_bool(row["can_teach_babies"]),
+            "can_teach_adults": _optional_bool(row["can_teach_adults"]),
+            "can_teach_adapted": _optional_bool(row["can_teach_adapted"]),
         }
 
     return {"swimmers": swimmers, "instructors": instructors}

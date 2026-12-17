@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import asdict
 from itertools import product
 from pathlib import Path
@@ -5,6 +6,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from ortools.sat.python import cp_model
 
 from backend.services.assignment_choice import validate_kept
 from core.roster_scope import InputValidationError
@@ -17,6 +19,10 @@ from solvers.python_cpsat.engine.fixed_class_workflow import (
     preassigned_pass_fixed_rosters,
 )
 from solvers.python_cpsat.engine.hard_constraints import instructor_qualification_violations
+from solvers.python_cpsat.engine.phase1_continuity import _continuity_hc_check, _hc_allows
+from solvers.python_cpsat.engine.phase2_cpsat import _build_model
+from solvers.python_cpsat.engine.phase3_explainability import _count_eligible_instructors
+from solvers.python_cpsat.solver_wrapper import _get_unassigned_reason
 
 
 SOURCE_DIR = Path(__file__).resolve().parents[2] / "data" / "source"
@@ -28,24 +34,25 @@ def dashboard():
 
 
 @pytest.mark.parametrize(
-    "age, partner_age, age_requirement, baby_threshold",
+    "age, partner_age, age_requirement, thresholds",
     [
-        (2.49, 3, "baby", None),
-        (2.5, 3, None, None),
-        (17.99, 17, None, None),
-        (18, 17, "adult", None),
-        pytest.param(2.5, 3, "baby", 2.75, id="configured-baby-threshold"),
+        (2.49, 3, "baby", {}),
+        (2.5, 3, None, {}),
+        (17.99, 17, None, {}),
+        (18, 17, "adult", {}),
+        pytest.param(2.5, 3, "baby", {"baby_max": 2.75}, id="configured-baby-threshold"),
+        pytest.param(17.99, 17, "adult", {"adult_min": 17.75}, id="configured-adult-threshold"),
     ],
 )
 @pytest.mark.parametrize("needs_adapted", [False, True])
 @pytest.mark.parametrize("capabilities", list(product([False, True], repeat=3)))
 @pytest.mark.parametrize("reverse", [False, True], ids=["first-member", "second-member"])
 def test_pair_qualification_decisions(
-    tmp_path, monkeypatch, dashboard, age, partner_age, age_requirement, baby_threshold,
+    tmp_path, monkeypatch, dashboard, age, partner_age, age_requirement, thresholds,
     needs_adapted, capabilities, reverse,
 ):
-    if baby_threshold is not None:
-        monkeypatch.setitem(AGE_THRESHOLDS, "baby_max", baby_threshold)
+    for name, value in thresholds.items():
+        monkeypatch.setitem(AGE_THRESHOLDS, name, value)
 
     babies, adults, adapted = capabilities
     expected_age_gap = (age_requirement == "baby" and not babies) or (age_requirement == "adult" and not adults)
@@ -82,10 +89,24 @@ def test_pair_qualification_decisions(
         expected_codes.append("HC-3")
     assert instructor_qualification_violations(swimmer, instructor) == tuple(expected_codes)
 
+    assert _hc_allows(swimmer, instructor) is eligible
+    assert _count_eligible_instructors(swimmer, [instructor]) == int(eligible)
+    reason = "No instructor capacity remaining"
+    if not eligible:
+        reason = f"No {'adapted' if needs_adapted else age_requirement}-capable instructor available"
+    assert _get_unassigned_reason(swimmer, [instructor]) == reason
+
+    for individuals, pairs in (([swimmer], []), ([], [members])):
+        model, _, _ = _build_model(individuals, pairs, [instructor], defaultdict(lambda: 100))
+        solver = cp_model.CpSolver()
+        assert solver.Solve(model) == cp_model.OPTIMAL
+        assert bool(solver.ObjectiveValue()) is eligible
+
     history = [HistoricalPairing(member.swimmer_id, instructor.instructor_id, "Prior", 2) for member in members]
     continuity, _, unmatched_pairs, _, _, flags = continuity_pass_fixed_rosters([], [pair], [instructor], history)
     assert bool(continuity) is eligible
     assert unmatched_pairs == ([] if eligible else [pair])
+    assert _continuity_hc_check(swimmer, instructor) == (eligible, flags.get("001", []))
     if expected_age_gap:
         assert flags == {"001": [f"continuity_blocked_by_{age_requirement}_capability"]}
     elif expected_adapted_gap:

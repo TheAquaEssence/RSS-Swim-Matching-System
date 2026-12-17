@@ -8,8 +8,9 @@ from core.scoring import CompatibilityScorer
 
 from .config import CPSAT
 from .data_loader import Class, DataLoader, Instructor, Swimmer
-from .hard_constraints import instructor_is_qualified, instructor_qualification_gaps, pair_satisfies_constraints
+from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
 from .notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
+from .phase1_continuity import _continuity_hc_check
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
 
@@ -428,18 +429,6 @@ def _pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor
         and _individual_candidate_is_feasible(swimmer1, instructor)
         and _individual_candidate_is_feasible(swimmer2, instructor)
     )
-
-
-def _continuity_hc_check(swimmer: Swimmer, instructor: Instructor) -> Tuple[bool, List[str]]:
-    gaps = instructor_qualification_gaps(swimmer, instructor)
-    # Continuity reports only the first applicable flag, with age flags first.
-    if "baby" in gaps:
-        return False, ["continuity_blocked_by_baby_capability"]
-    if "adult" in gaps:
-        return False, ["continuity_blocked_by_adult_capability"]
-    if "adapted" in gaps:
-        return False, ["continuity_blocked_by_adapted_capability"]
-    return True, []
 
 
 def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
