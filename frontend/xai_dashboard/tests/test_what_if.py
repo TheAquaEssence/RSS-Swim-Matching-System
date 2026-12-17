@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 from frontend.xai_dashboard.what_if import WhatIfEngine
 
 
@@ -61,8 +61,28 @@ class TestWeightTuner:
 
 
 class TestConstraintRelaxer:
-    def test_relax_returns_new_eligible(self, mock_data_manager):
-        engine = WhatIfEngine(mock_data_manager, source_dir="data/source")
-        result = engine.relax_constraint(swimmer_id=1, constraint="adapted")
-        assert "eligible_instructors" in result
-        assert isinstance(result["eligible_instructors"], list)
+    @pytest.mark.parametrize(
+        "constraint, first_age, second_age",
+        [("adapted", 7, 7), ("babies", 2.5, 2), ("adults", 17, 18)],
+    )
+    def test_second_member_qualification_stays_hypothetical(
+        self, mock_data_manager, constraint, first_age, second_age
+    ):
+        dm = mock_data_manager
+        first = dict(dm.get_swimmer.return_value, swimmer_id="001", age=first_age)
+        second = dict(first, swimmer_id="002", age=second_age, has_special_needs=constraint == "adapted")
+        dm.get_swimmer.side_effect = {"001": first, "002": second}.get
+        dm.matches = [{"type": "pair", "swimmer_1_id": "001", "swimmer_2_id": "002", "instructor_id": 10}]
+        current, other = dm.all_instructors.return_value
+        current.update(can_teach_babies=True, can_teach_adults=True, can_teach_adapted=True)
+        other.update(can_teach_babies=False, can_teach_adults=False, can_teach_adapted=False)
+        engine = WhatIfEngine(dm)
+        for sid in ("001", "002"):
+            result = engine.relax_constraint(sid, constraint)
+            assert result["hypothetical"] is True
+            assert "eligible_instructors" not in result
+            affected, = result["affected_instructors"]
+            assert affected["instructor_id"] == 11
+            assert affected["blocked_by"] == [constraint]
+            assert affected["remaining_blockers"] == []
+            assert affected["eligible"] is False

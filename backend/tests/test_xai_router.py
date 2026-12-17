@@ -12,6 +12,7 @@ def client():
          patch("backend.xai_router.WhatIfEngine") as mock_engine_cls:
 
         mock_dm = MagicMock()
+        mock_dm.has_result = True
         mock_dm.summary = {"assigned": 10, "unassigned": 2, "avg_confidence": 75.0, "total_classes": 5}
         mock_dm.matches = [{"idx": 0, "swimmer_id": 1, "instructor_id": 1, "confidence": 80}]
         mock_dm.unassigned = []

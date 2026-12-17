@@ -10,15 +10,16 @@ Design note: create_xai_router accepts a *get_job_dir* callable rather
 than a static path so the router always serves data from the most-recent
 completed solver job without needing an explicit reload call.
 """
-import traceback
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Annotated, Callable, Literal, NotRequired, Optional, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import Field
 
-from frontend.xai_dashboard.data_manager import DataManager
+from backend.request_validation import InvalidRequest, NonBlank, read_body
+from frontend.xai_dashboard.data_manager import DataManager, match_swimmer_ids
 from frontend.xai_dashboard.what_if import WhatIfEngine
 
 _XAI_DIR = Path(__file__).resolve().parent.parent / "frontend" / "xai_dashboard"
@@ -28,6 +29,20 @@ _NO_CACHE_HEADERS = {
     "Pragma": "no-cache",
     "Expires": "0",
 }
+
+
+class RelaxRequest(TypedDict):
+    swimmer_id: NonBlank | int
+    constraint: Literal["adapted", "babies", "adults"]
+
+
+class TuneWeights(TypedDict, total=False):
+    # Changing the trait weights would also require new normalization bounds.
+    color_vs_style: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+
+
+class TuneRequest(TypedDict):
+    weights: NotRequired[TuneWeights]
 
 
 def _require_json(content_type: Optional[str]) -> Optional[JSONResponse]:
@@ -108,6 +123,7 @@ def create_xai_router(
         return JSONResponse(
             {
                 "ok": True,
+                "has_result": dm.has_result,
                 "summary": dm.summary,
                 "confidence_distribution": dm.get_confidence_distribution(),
                 "type_breakdown": dm.get_type_breakdown(),
@@ -123,18 +139,16 @@ def create_xai_router(
         if not match:
             return JSONResponse({"ok": False, "error": "Match not found"}, status_code=404)
 
-        swimmer_id = match.get("swimmer_id") or match.get("swimmer_1_id")
-        instr_id = match["instructor_id"]
-        swimmer = dm.get_swimmer(swimmer_id)
-        instructor = dm.get_instructor(instr_id)
+        swimmers = [dm.get_swimmer(sid) for sid in match_swimmer_ids(match)]
+        instructor = dm.get_instructor(match["instructor_id"])
 
         breakdown = None
-        if swimmer and instructor:
-            breakdown = _engine(dm).score_swimmer_instructor(swimmer, instructor)
+        if all(swimmers) and instructor:
+            breakdown = _engine(dm).score_group(swimmers, instructor)
 
         return JSONResponse(
             {"ok": True, "match": match, "breakdown": breakdown,
-             "swimmer": swimmer, "instructor": instructor},
+             "swimmer": swimmers[0], "instructor": instructor},
             headers=_NO_CACHE_HEADERS,
         )
 
@@ -145,18 +159,14 @@ def create_xai_router(
         if not match:
             return JSONResponse({"ok": False, "error": "Match not found"}, status_code=404)
 
-        swimmer_id = match.get("swimmer_id") or match.get("swimmer_1_id")
         instr_id = match["instructor_id"]
-        swimmer = dm.get_swimmer(swimmer_id)
+        profiles = [dm.get_swimmer(sid) for sid in match_swimmer_ids(match)]
         instructor = dm.get_instructor(instr_id)
 
-        if not swimmer or not instructor:
+        if not all(profiles) or not instructor:
             return JSONResponse({"ok": False, "error": "Profile data missing"}, status_code=404)
 
         engine = _engine(dm)
-        profiles = [swimmer]
-        if match.get('type') == 'pair':
-            profiles.append(dm.get_swimmer(match.get('swimmer_2_id')))
         current_breakdown = engine.score_group(profiles, instructor)
         current_breakdown["instructor_id"] = instr_id
         current_breakdown["instructor_name"] = instructor.get("name", "")
@@ -207,37 +217,29 @@ def create_xai_router(
 
     @router.post("/api/what-if/relax")
     async def api_relax(request: Request):
-        err = _require_json(request.headers.get("content-type"))
-        if err:
-            return err
-        data = await request.json()
-        if not data or "swimmer_id" not in data or "constraint" not in data:
-            return JSONResponse(
-                {"ok": False, "error": "Missing required fields: swimmer_id, constraint"},
-                status_code=400,
-            )
         try:
-            result = _engine(_dm()).relax_constraint(
-                swimmer_id=data["swimmer_id"],
-                constraint=data["constraint"],
-            )
+            data = await read_body(request, RelaxRequest)
+        except InvalidRequest as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        try:
+            result = _engine(_dm()).relax_constraint(**data)
         except Exception:
             return JSONResponse({"ok": False, "error": "Constraint relaxation failed"}, status_code=500)
+        if "error" in result:
+            return JSONResponse({"ok": False, **result}, status_code=404)
         return {"ok": True, **result}
 
     @router.post("/api/what-if/tune")
     async def api_tune(request: Request):
-        err = _require_json(request.headers.get("content-type"))
-        if err:
-            return err
-        data = await request.json()
-        if data is None:
-            return JSONResponse({"ok": False, "error": "Missing JSON body"}, status_code=400)
+        try:
+            data = await read_body(request, TuneRequest)
+        except InvalidRequest as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
         try:
             results = _engine(_dm()).tune_weights(weights=data.get("weights", {}))
         except Exception:
             return JSONResponse({"ok": False, "error": "Weight tuning failed"}, status_code=500)
-        return {"ok": True, "results": results}
+        return {"ok": True, "hypothetical": True, "results": results}
 
     @router.post("/api/reload")
     async def api_reload(request: Request):

@@ -6,10 +6,10 @@ from ortools.sat.python import cp_model
 
 from core.scoring import CompatibilityScorer
 
-from .config import AGE_THRESHOLDS, CPSAT, NOTES_BOOSTS
+from .config import AGE_THRESHOLDS, CPSAT
 from .data_loader import Class, DataLoader, Instructor, Swimmer
 from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
-from .notes_parser import notes_exclude_instructor, parse_notes
+from .notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
 
@@ -311,11 +311,9 @@ def _compute_class_scores(
         for instructor in instructors:
             score = scorer.score_match_value(swimmer, instructor, style_lookup)
             instructor_name = f"{instructor.first_name} {instructor.last_name}"
-            if instructor_name in parsed_notes.get("always", []):
-                score += NOTES_BOOSTS["always_bonus"]
-            elif instructor_name in parsed_notes.get("prefer", []):
-                score += NOTES_BOOSTS["prefer_bonus"]
-            scores[("individual", class_obj.class_id, instructor.instructor_id)] = min(score, 100.0)
+            scores[("individual", class_obj.class_id, instructor.instructor_id)] = apply_request_bonus(
+                score, instructor_name, parsed_notes
+            )
 
     for class_obj, swimmer1, swimmer2 in pair_classes:
         parsed_notes_1 = parse_notes(swimmer1.notes or "")
@@ -325,13 +323,7 @@ def _compute_class_scores(
                 swimmer1, swimmer2, instructor, style_lookup
             )
             instructor_name = f"{instructor.first_name} {instructor.last_name}"
-            boost = 0
-            for parsed_notes in (parsed_notes_1, parsed_notes_2):
-                if instructor_name in parsed_notes.get("always", []):
-                    boost = max(boost, NOTES_BOOSTS["always_bonus"])
-                elif instructor_name in parsed_notes.get("prefer", []):
-                    boost = max(boost, NOTES_BOOSTS["prefer_bonus"])
-            pair_score = min(pair_score + boost, 100.0)
+            pair_score = apply_request_bonus(pair_score, instructor_name, parsed_notes_1, parsed_notes_2)
             scores[("pair", class_obj.class_id, instructor.instructor_id)] = pair_score
             pair_details[(class_obj.class_id, instructor.instructor_id)] = (
                 pair_score,

@@ -8,7 +8,7 @@
   --x-muted: #a6b0c3;
   --x-border: rgba(255, 255, 255, 0.1);
   --x-primary: #7aa7ff;
-  --x-primary-strong: #4f86ff;
+  --x-primary-strong: #2f60db;
   --x-focus: 0 0 0 3px color-mix(in srgb, var(--x-primary) 28%, transparent);
 }
 
@@ -19,7 +19,7 @@ html[data-theme="light"] {
   --x-text: #141821;
   --x-muted: #556070;
   --x-border: rgba(20, 24, 33, 0.12);
-  --x-primary: #3b6cff;
+  --x-primary: #244fc1;
   --x-primary-strong: #2f5fe6;
 }
 

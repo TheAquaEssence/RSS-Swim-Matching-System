@@ -7,6 +7,13 @@ from typing import Dict, List, Optional
 from core.flags import expand_flag_codes, get_highest_severity
 
 
+def match_swimmer_ids(match: Dict) -> list[str | int]:
+    """Preserve the order and IDs of the booking as recorded in the job."""
+    if match.get("type") == "pair":
+        return [match["swimmer_1_id"], match["swimmer_2_id"]]
+    return [match["swimmer_id"]]
+
+
 class DataManager:
     """Loads and caches result.json + profiles.json from a solver job directory."""
 
@@ -36,6 +43,10 @@ class DataManager:
         self._load()
 
     @property
+    def has_result(self) -> bool:
+        return self._result.get("ok") is True
+
+    @property
     def summary(self) -> Dict:
         return self._result.get("summary", {})
 
@@ -46,6 +57,10 @@ class DataManager:
     @property
     def unassigned(self) -> List[Dict]:
         return self._result.get("unassigned", [])
+
+    @property
+    def unassigned_groups(self) -> List[Dict]:
+        return self._result.get("unassigned_groups", [])
 
     def get_match(self, index: int) -> Optional[Dict]:
         if 0 <= index < len(self.matches):
