@@ -6,16 +6,10 @@ for setup and full verification.
 
 ## Commit attribution
 
-Every commit in the public repository must include exactly these privacy-safe
-trailers:
-
-```text
-Co-Authored-By: Daniel Nwogo <118936910+nigerianpickle@users.noreply.github.com>
-Co-Authored-By: Ibrahim Mamman <97623924+Nabxz@users.noreply.github.com>
-```
-
-CI validates the complete public history and rejects missing, duplicated, or
-additional `Co-Authored-By` trailers.
+Commit authors and committers must use GitHub no-reply addresses. Co-author
+trailers are optional. CI checks the complete public history and, on non-merge
+commits, rejects any `Co-Authored-By` set other than the approved pair in
+[check_commit_attribution.py](scripts/check_commit_attribution.py).
 
 ## Changes
 

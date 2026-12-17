@@ -86,5 +86,5 @@ operational data, notes, exports or logs for development or publication.
 Preserve user edits and the private archive. Before pushing or publishing,
 scan tracked content and public metadata for internal tool or agent branding
 and remove it. Use project branch prefixes such as `fix/` or `feature/`.
-[CONTRIBUTING](CONTRIBUTING.md) sets issue sections and the exact commit
-trailers; CI rejects any other `Co-Authored-By`.
+[CONTRIBUTING](CONTRIBUTING.md) sets issue sections and commit attribution;
+CI rejects unapproved `Co-Authored-By` trailers.

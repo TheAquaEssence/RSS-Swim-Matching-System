@@ -133,9 +133,9 @@ Before creating a public GitHub release or source archive:
 Public commit authors and committers must use either an ID-based
 `users.noreply.github.com` address or GitHub's `noreply@github.com` service
 identity. `scripts/check_commit_attribution.py` enforces that rule across the
-complete current-branch history, including merge commits. It also requires the
-two approved privacy-safe co-author trailers on every non-merge commit. CI runs
-the check on pushes and pull requests.
+complete current-branch history, including merge commits. Co-author trailers
+are optional; a non-merge commit that has any must carry exactly the two
+approved privacy-safe ones. CI runs the check on pushes and pull requests.
 
 On 2026-08-11, the public branch history was rewritten to replace previously
 published personal author addresses with the account's ID-based no-reply
