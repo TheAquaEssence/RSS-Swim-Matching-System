@@ -1,8 +1,12 @@
 """Direct tests for backend/services/repository.py."""
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from backend import db
 from backend.services.repository import SqliteRepository
 
 
@@ -15,6 +19,31 @@ def test_constructor_initializes_schema(tmp_path):
     assert repository.db_path.exists()
     assert repository.list_sessions_with_counts() == []
     assert repository.count_instructors() == 0
+
+
+def test_database_operations_release_handles_without_garbage_collection(tmp_path, monkeypatch):
+    # Keep references alive so delayed cleanup cannot hide leaks on any platform.
+    opened = []
+    connect = sqlite3.connect
+
+    def track_connection(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        opened.append(connection)
+        return connection
+
+    monkeypatch.setattr(db, "_db_path", None)
+    monkeypatch.setattr(sqlite3, "connect", track_connection)
+    repository = make_repository(tmp_path)
+    assert repository.list_instructors() == []
+    first = repository.save_session_pairings([], "First")
+    repository.save_session_pairings([], "Second")
+    with pytest.raises(ValueError, match="already"):
+        repository.rename_session(first, "Second")
+
+    assert opened
+    for connection in opened:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            connection.execute("SELECT 1")
 
 
 def test_session_roundtrip(tmp_path):

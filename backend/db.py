@@ -16,6 +16,7 @@ import io
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -203,7 +204,7 @@ def init_db(path: Path) -> None:
     """
     global _db_path
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _db_lock, sqlite3.connect(str(path), check_same_thread=False) as con:
+    with _db_lock, closing(sqlite3.connect(str(path), check_same_thread=False)) as con:
         con.execute("PRAGMA foreign_keys = ON")
         current_version = int(con.execute("PRAGMA user_version").fetchone()[0])
         if current_version > CURRENT_SCHEMA_VERSION:
@@ -227,13 +228,15 @@ def init_db(path: Path) -> None:
     _db_path = path
 
 
-def _connect() -> sqlite3.Connection:
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    """Commit or roll back before releasing the database file handle."""
     if _db_path is None:
         raise RuntimeError("db.init_db() has not been called")
-    con = sqlite3.connect(str(_db_path), check_same_thread=False)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-    return con
+    with closing(sqlite3.connect(str(_db_path), check_same_thread=False)) as con, con:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys = ON")
+        yield con
 
 
 def save_session_pairings(
@@ -416,7 +419,7 @@ def bundle_transaction(previous, candidate, save_settings):
     The undo row survives a crash between replace and commit. A successful
     database commit removes it in the same transaction as the imported rows.
     """
-    with _db_lock, closing(_connect()) as con:
+    with _db_lock, _connect() as con:
         with con:
             con.execute("INSERT INTO bundle_recovery(id, target, previous) VALUES(1, ?, ?)",
                         (candidate["last_selected_files"]["classes"], json.dumps(previous)))
@@ -440,7 +443,7 @@ def bundle_transaction(previous, candidate, save_settings):
 
 def recover_bundle(settings, save_settings):
     """Roll back an interrupted selection before publishing startup state."""
-    with _db_lock, closing(_connect()) as con, con:
+    with _db_lock, _connect() as con:
         row = con.execute("SELECT target, previous FROM bundle_recovery").fetchone()
         if row is None:
             return
@@ -457,7 +460,7 @@ def _import_connection(connection):
     if connection is not None:
         yield connection
     else:
-        with _db_lock, closing(_connect()) as con, con:
+        with _db_lock, _connect() as con:
             yield con
 
 
