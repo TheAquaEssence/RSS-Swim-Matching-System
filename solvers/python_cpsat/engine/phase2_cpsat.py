@@ -20,7 +20,11 @@ from core.scoring import CompatibilityScorer
 
 from .config import CPSAT, NOTES_BOOSTS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
-from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
+from .hard_constraints import (
+    individual_candidate_is_feasible as _individual_candidate_is_feasible,
+    instructor_is_qualified,
+    pair_candidate_is_feasible as _pair_candidate_is_feasible,
+)
 from .notes_parser import notes_exclude_instructor, parse_notes
 from .phase1_continuity import _separate_swimmers
 
@@ -233,27 +237,6 @@ def _quality_floor_diagnostic(
         'min_auto_assign_score': threshold,
         'unassigned_entity_type': 'individual',
     }
-
-
-def _individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
-    """Return True when an instructor is legal for an individual swimmer."""
-    if not instructor_is_qualified(swimmer, instructor):
-        return False
-    return not notes_exclude_instructor(swimmer.notes or '', instructor.name)
-
-
-def _pair_candidate_is_feasible(
-    swimmer1: Swimmer,
-    swimmer2: Swimmer,
-    instructor: Instructor,
-) -> bool:
-    """Return True when an instructor is legal for both swimmers in a pair."""
-    return (
-        pair_satisfies_constraints(swimmer1, swimmer2)
-        and
-        _individual_candidate_is_feasible(swimmer1, instructor)
-        and _individual_candidate_is_feasible(swimmer2, instructor)
-    )
 
 
 def _build_greedy_hint(

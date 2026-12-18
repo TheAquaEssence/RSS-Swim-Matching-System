@@ -207,7 +207,8 @@ def test_legacy_multislot_input_is_blocked_before_matching(tmp_path, monkeypatch
 def test_clear_history_does_not_restore_default(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
     settings = services.state.settings
-    fallback = tmp_path / 'default_history.csv'
+    fallback = services.paths.writable_resources_dir / 'examples/demo/matching/historical_pairings.csv'
+    fallback.parent.mkdir(parents=True, exist_ok=True)
     fallback.write_text('swimmer_id,instructor_id,session,num_sessions\n00101,00302,old,9\n')
     settings['default_files']['historical_pairings'] = str(fallback)
     assert client.post('/api/clear_file', json={'purpose': 'historical_pairings'}).status_code == 200
@@ -215,4 +216,4 @@ def test_clear_history_does_not_restore_default(tmp_path, monkeypatch):
     result = client.post('/api/generate', json={'assignment_choice': 'reassign'})
     assert result.status_code == 200
     history = Path(services.state.last_job_dir) / 'historical_pairings_current.csv'
-    assert '00302' not in history.read_text()
+    assert history.read_text() == 'swimmer_id,instructor_id,session,num_sessions\n'

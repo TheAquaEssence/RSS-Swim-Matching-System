@@ -1,9 +1,12 @@
+from dataclasses import replace
+
 import pytest
 
 from solvers.python_cpsat.engine.data_loader import Class, Instructor, Swimmer
 from solvers.python_cpsat.engine.fixed_class_workflow import (
     preassigned_pass_fixed_rosters,
 )
+from solvers.python_cpsat.engine import fixed_class_workflow, phase2_cpsat
 from solvers.python_cpsat.engine.hard_constraints import (
     HardConstraintViolationError,
     collect_hard_constraint_violations,
@@ -153,10 +156,16 @@ def test_hc3_rejects_unqualified_age_routing(swimmer, instructor):
         )
 
 
-def test_hc4_rejects_pair_level_and_age_gaps():
+@pytest.mark.parametrize(("age", "level", "reasons"), [
+    (9.0, 2, []),
+    (9.0, 3, ["skill-level difference exceeds 1"]),
+    (10.0, 2, ["age difference exceeds 2 years"]),
+    (10.0, 3, ["skill-level difference exceeds 1", "age difference exceeds 2 years"]),
+], ids=["at-limit", "level", "age", "level-before-age"])
+def test_hc4_final_validation_preserves_pair_reasons(age, level, reasons):
     swimmers = [
         _swimmer(1, age=7.0, skill_level=1),
-        _swimmer(2, age=10.0, skill_level=4),
+        _swimmer(2, age=age, skill_level=level),
     ]
     instructor = _instructor(10)
     matches = [{
@@ -168,7 +177,37 @@ def test_hc4_rejects_pair_level_and_age_gaps():
 
     violations = collect_hard_constraint_violations(matches, swimmers, [instructor])
 
-    assert [item.code for item in violations] == ["HC-4", "HC-4"]
+    assert [(item.code, item.message, item.match_index) for item in violations] == [
+        ("HC-4", f"pair 1/2 {reason}", 0) for reason in reasons
+    ]
+
+
+@pytest.mark.parametrize(("field", "operand_type"), [("skill_level", "int"), ("age", "float")])
+def test_final_pair_validation_rejects_unresolved_dimensions(field, operand_type):
+    match = {"type": "pair", "swimmer_1_id": 1, "swimmer_2_id": 2, "instructor_id": 10}
+    incomplete = replace(_swimmer(2), **{field: None})
+
+    with pytest.raises(TypeError) as rejected:
+        validate_hard_constraints([match], [_swimmer(1), incomplete], [_instructor(10)])
+
+    assert str(rejected.value) == f"unsupported operand type(s) for -: '{operand_type}' and 'NoneType'"
+
+
+@pytest.mark.parametrize("workflow", [fixed_class_workflow, phase2_cpsat], ids=["fixed", "legacy"])
+@pytest.mark.parametrize(("age", "level", "notes", "adapted", "eligible"), [
+    (10.0, 4, "", True, True),
+    (10.0, 4, "prefer I10 Test", True, True),
+    (10.0, 4, "never i10 test", True, False),
+    (10.0, 4, "always I10 Test", False, False),
+    (10.5, 4, "", True, False),
+    (10.0, 5, "", True, False),
+], ids=["at-limit", "preference", "exclusion", "qualification", "age", "level"])
+def test_pair_candidate_requires_both_members_and_pair_gaps(workflow, age, level, notes, adapted, eligible):
+    instructor = _instructor(10, adapted=adapted)
+    first = _swimmer(1)
+    second = replace(_swimmer(2, age=age, skill_level=level, special_needs=True), notes=notes)
+    assert workflow._pair_candidate_is_feasible(first, second, instructor) is eligible
+    assert workflow._pair_candidate_is_feasible(second, first, instructor) is eligible
 
 
 def test_preassigned_instructor_must_pass_hard_qualifications():

@@ -8,8 +8,13 @@ from core.scoring import CompatibilityScorer
 
 from .config import CPSAT
 from .data_loader import Class, DataLoader, Instructor, Swimmer
-from .hard_constraints import instructor_is_qualified, pair_satisfies_constraints
-from .notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
+from .hard_constraints import (
+    individual_candidate_is_feasible as _individual_candidate_is_feasible,
+    pair_candidate_is_feasible as _pair_candidate_is_feasible,
+    pair_satisfies_constraints,
+    swimmer_excludes_instructor as _notes_block_instructor,
+)
+from .notes_parser import apply_request_bonus, parse_notes
 from .phase1_continuity import _continuity_hc_check
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
@@ -415,26 +420,6 @@ def _build_fixed_class_model(
         + sum(compatibility_terms)
     )
     return model, x, y
-
-
-def _individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
-    if not instructor_is_qualified(swimmer, instructor):
-        return False
-    return not _notes_block_instructor(swimmer, instructor)
-
-
-def _pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor: Instructor) -> bool:
-    return (
-        pair_satisfies_constraints(swimmer1, swimmer2)
-        and _individual_candidate_is_feasible(swimmer1, instructor)
-        and _individual_candidate_is_feasible(swimmer2, instructor)
-    )
-
-
-def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
-    if not swimmer.notes:
-        return False
-    return notes_exclude_instructor(swimmer.notes, instructor.name)
 
 
 def validate_fixed_matches(matches, loader):
