@@ -6,7 +6,7 @@ params, confidence scoring, thresholds, input limits and note boosts.
 """
 
 # =============================================================================
-# CONFIDENCE SCORE PARAMETERS (README 5-signal formula)
+# CONFIDENCE SCORE PARAMETERS
 # =============================================================================
 
 CONFIDENCE = {
@@ -19,14 +19,10 @@ CONFIDENCE = {
     'compat_base_mid_low': 45,   # score 25-49%
     'compat_base_low': 25,       # score < 25%
 
-    # Signal 2: Margin bonus
-    'margin_bonus_divisor': 5,   # margin / 5
-    'margin_bonus_max': 10,      # capped at 10
-
-    # Signal 4: Dispute penalty
+    # Signal 3: Dispute penalty
     'dispute_penalty': 10,       # subtracted when continuity_dispute = True
 
-    # Signal 5: Forced penalty
+    # Signal 4: Limited-choice penalty
     'forced_penalty': 5,         # subtracted when only 1 valid instructor
 }
 

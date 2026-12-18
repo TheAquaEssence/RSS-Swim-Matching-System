@@ -318,7 +318,7 @@ not deleted or reclassified by this change.
 | History | One previous instructor per swimmer | One source per run with explicit session selection and unordered count reduction. |
 | Pair creation | Main sections say pairs predetermined; stretch-goal prose inconsistently calls pairing a byproduct | Owner confirms no pair creation/rearrangement. |
 | Scoring cutoff | Low-confidence output may be flagged/omitted | Owner confirmed legal compatibility scores below 50 are assigned and flagged for review. |
-| Confidence | Five heuristic signals proposed | Margin fields are missing from production matches; documentation must distinguish formula from implemented evidence. |
+| Confidence | Five heuristic signals proposed | Use four signals for review: base by assignment method, weaker pair member, dispute, and limited choice. |
 | Staff review | Spreadsheet/PDF review and manual adjustments | Review/export remains in scope; saved in-app overrides/finalization need an explicit decision. |
 | Technical stack | Experimental algorithms and early launch/data assumptions | Keep sole CP-SAT/FastAPI production path and Electron packaging. Do not restore discontinued implementations. |
 | IDs | Integer relations | Preserve release string IDs and leading zeroes required by imports. |
@@ -361,10 +361,8 @@ recovery are in the source app. Still open:
   ([#19](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/19)),
   workflow indicator
   ([#13](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/13)),
-  booking identity and readable result tables
-  ([#21](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/21)),
-  and confidence margin evidence
-  ([#12](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12)).
+  and booking identity and readable result tables
+  ([#21](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/21)).
 - **Release acceptance:** synthetic end-to-end roster workflow, output identity
   reconciliation, full tests, packaged renderer workflow, and clean-machine
   installer/upgrade/shutdown checks on the exact release candidate

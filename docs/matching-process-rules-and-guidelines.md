@@ -92,12 +92,11 @@ members, exclusions and occupancy without changing the proposal.
 
 [Confidence](../solvers/python_cpsat/engine/phase3_explainability.py) estimates
 review need after assignment. Kept matches receive 65. Continuity has its own
-base. Compatibility uses score tiers, with possible adjustments for margin,
-a weaker pair member, disputes and limited choice. The fixed path supplies no
-top-two scores, so its margin bonus is zero. The limited-choice check uses
-the first swimmer's qualifications for pairs. See
-[confidence tests](../solvers/python_cpsat/engine/tests/test_explainability.py)
-and the [pending margin decision](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12).
+base. Compatibility uses score tiers and can deduct for a weaker pair member,
+a continuity dispute, or a single qualified instructor in the supplied pool.
+Continuity confidence can also deduct for a dispute. The limited-choice check
+uses the first swimmer's qualifications for pairs. See
+[confidence tests](../solvers/python_cpsat/engine/tests/test_explainability.py).
 
 Review confidence below 70 and all [flags](../core/flag_vocabulary.json).
 The highest severity drives the primary review action. The filled CSV keeps
