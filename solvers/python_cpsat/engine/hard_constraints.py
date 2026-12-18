@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .data_loader import Class, EntityId, Instructor, Swimmer
+from .notes_parser import notes_exclude_instructor
 from .pairing_rules import pair_gaps
 from .qualifications import Qualification, qualification_gaps
 
@@ -83,6 +84,22 @@ def pair_constraint_violations(
 def pair_satisfies_constraints(swimmer1: Swimmer, swimmer2: Swimmer) -> bool:
     """Return whether HC-4 permits two swimmers to share one class."""
     return not pair_constraint_violations(swimmer1, swimmer2)
+
+
+def swimmer_excludes_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
+    return bool(swimmer.notes) and notes_exclude_instructor(swimmer.notes, instructor.name)
+
+
+def individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
+    return instructor_is_qualified(swimmer, instructor) and not swimmer_excludes_instructor(swimmer, instructor)
+
+
+def pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor: Instructor) -> bool:
+    return (
+        pair_satisfies_constraints(swimmer1, swimmer2)
+        and individual_candidate_is_feasible(swimmer1, instructor)
+        and individual_candidate_is_feasible(swimmer2, instructor)
+    )
 
 
 def collect_hard_constraint_violations(
