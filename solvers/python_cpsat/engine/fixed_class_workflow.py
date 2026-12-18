@@ -4,10 +4,11 @@ from typing import Dict, List, Set, Tuple
 
 from ortools.sat.python import cp_model
 
+from core.entity_ids import EntityId
 from core.scoring import CompatibilityScorer
 
 from .config import CPSAT
-from .data_loader import Class, DataLoader, Instructor, Swimmer
+from .data_loader import Class, DataLoader, HistoricalPairing, Instructor, Swimmer
 from .hard_constraints import (
     individual_candidate_is_feasible as _individual_candidate_is_feasible,
     pair_candidate_is_feasible as _pair_candidate_is_feasible,
@@ -21,6 +22,8 @@ from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_se
 
 IndividualClass = Tuple[Class, Swimmer]
 PairClass = Tuple[Class, Swimmer, Swimmer]
+ClassInstructorKey = Tuple[EntityId, EntityId]
+ClassScoreKey = Tuple[str, EntityId, EntityId]
 
 
 def preassigned_pass_fixed_rosters(
@@ -29,7 +32,7 @@ def preassigned_pass_fixed_rosters(
     instructors: List[Instructor],
 ) -> Tuple[List[Dict], List[IndividualClass], List[PairClass], List[Instructor]]:
     instructor_lookup = {instructor.instructor_id: instructor for instructor in instructors}
-    reserved_instructor_ids: Set[int] = set()
+    reserved_instructor_ids: Set[EntityId] = set()
     preassigned_matches: List[Dict] = []
     unmatched_individual_classes: List[IndividualClass] = []
     unmatched_pair_classes: List[PairClass] = []
@@ -92,22 +95,24 @@ def continuity_pass_fixed_rosters(
     individual_classes: List[IndividualClass],
     pair_classes: List[PairClass],
     instructors: List[Instructor],
-    historical_pairings,
-) -> Tuple[List[Dict], List[IndividualClass], List[PairClass], List[Instructor], Set[int], Dict[int, List[str]]]:
+    historical_pairings: List[HistoricalPairing],
+) -> Tuple[
+    List[Dict], List[IndividualClass], List[PairClass], List[Instructor], Set[EntityId], Dict[EntityId, List[str]]
+]:
     continuity_matches: List[Dict] = []
     unmatched_individual_classes: List[IndividualClass] = []
     unmatched_pair_classes: List[PairClass] = []
-    disputed_swimmer_ids: Set[int] = set()
-    swimmer_blocked_flags: Dict[int, List[str]] = {}
+    disputed_swimmer_ids: Set[EntityId] = set()
+    swimmer_blocked_flags: Dict[EntityId, List[str]] = {}
 
-    instructor_capacity: Dict[int, int] = {
+    instructor_capacity: Dict[EntityId, int] = {
         instructor.instructor_id: 1 for instructor in instructors
     }
-    individual_claimants: Set[int] = set()
+    individual_claimants: Set[EntityId] = set()
     history_lookup = {pairing.swimmer_id: pairing for pairing in historical_pairings}
     instructor_lookup = {instructor.instructor_id: instructor for instructor in instructors}
 
-    individuals_with_history: List[Tuple[Class, Swimmer, object]] = []
+    individuals_with_history: List[Tuple[Class, Swimmer, HistoricalPairing]] = []
     for class_obj, swimmer in individual_classes:
         history = history_lookup.get(swimmer.swimmer_id)
         if history is None:
@@ -307,9 +312,9 @@ def _compute_class_scores(
     instructors: List[Instructor],
     scorer: CompatibilityScorer,
     data_loader: DataLoader,
-) -> Tuple[Dict, Dict]:
-    scores: Dict = {}
-    pair_details: Dict = {}
+) -> Tuple[Dict[ClassScoreKey, float], Dict[ClassInstructorKey, Tuple[float, float, float]]]:
+    scores: Dict[ClassScoreKey, float] = {}
+    pair_details: Dict[ClassInstructorKey, Tuple[float, float, float]] = {}
     style_lookup = data_loader.get_style_code
 
     for class_obj, swimmer in individual_classes:
@@ -344,20 +349,20 @@ def _build_fixed_class_model(
     individual_classes: List[IndividualClass],
     pair_classes: List[PairClass],
     instructors: List[Instructor],
-    compatibility_scores: Dict,
+    compatibility_scores: Dict[ClassScoreKey, float],
     min_auto_assign_score: float,
-) -> Tuple[cp_model.CpModel, Dict, Dict]:
+) -> Tuple[cp_model.CpModel, Dict[ClassInstructorKey, cp_model.IntVar], Dict[ClassInstructorKey, cp_model.IntVar]]:
     model = cp_model.CpModel()
     scale = CPSAT["score_scale_factor"]
 
-    x: Dict = {}
+    x: Dict[ClassInstructorKey, cp_model.IntVar] = {}
     for class_obj, _ in individual_classes:
         for instructor in instructors:
             x[(class_obj.class_id, instructor.instructor_id)] = model.NewBoolVar(
                 f"class_{class_obj.class_id}_instr_{instructor.instructor_id}"
             )
 
-    y: Dict = {}
+    y: Dict[ClassInstructorKey, cp_model.IntVar] = {}
     for class_obj, _, _ in pair_classes:
         for instructor in instructors:
             y[(class_obj.class_id, instructor.instructor_id)] = model.NewBoolVar(
@@ -422,10 +427,10 @@ def _build_fixed_class_model(
     return model, x, y
 
 
-def validate_fixed_matches(matches, loader):
+def validate_fixed_matches(matches: List[Dict], loader: DataLoader) -> None:
     """Check the combined proposal against bookings, even across solver phases."""
-    occupied = set()
-    assigned = {}
+    occupied: Set[EntityId] = set()
+    assigned: Dict[EntityId, EntityId] = {}
     for match in matches:
         booking = loader.classes.get(match.get("class_id"))
         if booking is None:

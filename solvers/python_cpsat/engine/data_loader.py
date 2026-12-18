@@ -12,14 +12,12 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
+from core.entity_ids import EntityId as EntityId
 from core.roster_scope import InputValidationError, validate_csv_shape
 from core.scoring.ranking_loader import RankingTable, load_rankings, reference_ids
 from core.swimmer_types import coerce_swimmer_type_id
 from .config import DATA_VALIDATION
 from .pairing_rules import pair_gaps
-
-
-EntityId = str | int
 
 
 class _IdDict(dict):
