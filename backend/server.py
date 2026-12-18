@@ -5,7 +5,6 @@ discovers solvers, and runs the solver subprocess.
 """
 
 import csv
-import io
 import json
 import os
 import secrets
@@ -548,50 +547,6 @@ def normalize_path_for_request(p: str) -> str:
     return _storage().normalize_path_for_request(p)
 
 
-def _is_repo_sample_or_generated_path(path: Path) -> bool:
-    return _storage().is_repo_sample_or_generated_path(path)
-
-
-def _should_default_to_empty_historical(settings_snapshot: dict) -> bool:
-    historical_path_str = (
-        settings_snapshot["last_selected_files"].get("historical_pairings")
-        or settings_snapshot["default_files"].get("historical_pairings", "")
-    )
-    if not historical_path_str:
-        return True
-
-    historical_path = resolve_from_root(historical_path_str)
-    if not historical_path.exists():
-        return True
-
-    sample_historical_paths = {
-        (
-            APP_ROOT / "examples" / "demo" / "matching" / "historical_pairings.csv"
-        ).resolve()
-    }
-    provisioned_sample = DEFAULT_FILE_PATHS.get("historical_pairings", "")
-    if provisioned_sample:
-        sample_historical_paths.add(resolve_from_root(provisioned_sample).resolve())
-    if historical_path.resolve() not in sample_historical_paths:
-        return False
-
-    for key in ("classes", "swimmers", "instructors"):
-        path_str = (
-            settings_snapshot["last_selected_files"].get(key)
-            or settings_snapshot["default_files"].get(key, "")
-        )
-        if not path_str:
-            continue
-        resolved = resolve_from_root(path_str)
-        if resolved.exists() and not _is_repo_sample_or_generated_path(resolved):
-            return True
-    return False
-
-
-def _write_empty_historical_pairings_csv(path: Path) -> None:
-    path.write_text("swimmer_id,instructor_id,session,num_sessions\n", encoding="utf-8")
-
-
 def _input_file_problem(path: Path) -> Optional[str]:
     """Return 'missing' or 'empty' when a selected input file can't feed the
     solver, or None when it looks usable (or can't be cheaply checked)."""
@@ -605,53 +560,6 @@ def _input_file_problem(path: Path) -> Optional[str]:
     if len(data_lines) < 2:  # header-only or blank
         return "empty"
     return None
-
-
-def _read_csv_id_set(path: Path, column: str) -> "Optional[set[str]]":
-    """Return the set of non-empty values in `column`, or None if the file
-    can't be read or lacks that column (caller should skip filtering then)."""
-    try:
-        with path.open("r", encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            if not reader.fieldnames or column not in reader.fieldnames:
-                return None
-            return {
-                value
-                for row in reader
-                if (value := (row.get(column) or "").strip())
-            }
-    except OSError:
-        return None
-
-
-def filter_historical_pairings_csv(
-    csv_text: str,
-    swimmer_ids: "Optional[set[str]]",
-    instructor_ids: "Optional[set[str]]",
-) -> tuple[str, int, int]:
-    """Drop historical pairings whose swimmer or instructor isn't in the given
-    ID sets. Historical pairings are history, not constraints — unknown IDs
-    must not fail the run. A None ID set disables filtering on that column.
-
-    Returns (filtered_csv_text, kept_count, skipped_count).
-    """
-    reader = csv.DictReader(io.StringIO(csv_text))
-    fieldnames = reader.fieldnames or ["swimmer_id", "instructor_id", "session", "num_sessions"]
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator="\n")
-    writer.writeheader()
-    kept = skipped = 0
-    for row in reader:
-        swimmer = (row.get("swimmer_id") or "").strip()
-        instructor = (row.get("instructor_id") or "").strip()
-        if (swimmer_ids is not None and swimmer not in swimmer_ids) or (
-            instructor_ids is not None and instructor not in instructor_ids
-        ):
-            skipped += 1
-            continue
-        writer.writerow(row)
-        kept += 1
-    return output.getvalue(), kept, skipped
 
 
 def build_request_json(settings: dict, job_id: str) -> str:
