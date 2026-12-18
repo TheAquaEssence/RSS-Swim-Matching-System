@@ -1,58 +1,113 @@
 """Functional contract tests for the rankings editor endpoints."""
 
 import csv
+import json
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 from fastapi.testclient import TestClient
 
-import backend.server as server
+from backend import db, server
+from backend.launch_auth import LAUNCH_TOKEN_HEADER, LaunchTokenAuth
+from backend.services.rankings_editor import build_ranking_rows, validate_ranking_order
+
+LOAD = "/api/rankings_editor/load"
+SAVE = "/api/rankings_editor/save"
 
 
-def _write(path: Path, text: str) -> Path:
-    path.write_text(text, encoding="utf-8")
-    return path
+@dataclass(frozen=True)
+class RankingFiles:
+    kind: str
+    purpose: str
+    lookup_key: str
+    lookup: Path
+    rankings: Path
+    swimmer_types: Path
+
+    @property
+    def selected_files(self) -> dict[str, Path]:
+        return {
+            self.purpose: self.rankings,
+            self.lookup_key: self.lookup,
+            "swimmer_types": self.swimmer_types,
+        }
 
 
-@pytest.fixture
-def rankings_files(tmp_path, monkeypatch):
-    files = {
-        "swimmer_type_color_rankings": _write(
-            tmp_path / "color_rankings.csv",
-            "swimmer_type_id,color_id,rank\n1,1,1\n1,2,2\n2,2,1\n2,1,2\n",
-        ),
-        "personality_colors": _write(
-            tmp_path / "colors.csv",
-            "color_id,color_name,traits\n1,Blue,Calm\n2,Green,Patient\n",
-        ),
-        "swimmer_types": _write(
-            tmp_path / "swimmer_types.csv",
-            "swimmer_type_id,swimmer_type_name\n1,Nervous\n2,Fearless\n",
-        ),
-    }
+def _file_bytes(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
+@pytest.fixture(autouse=True)
+def default_settings_unchanged(isolated_settings):
+    # Depends on isolated_settings so this check runs before it restores settings.
     state = server.application_services.state
+    settings_path = server.application_services.paths.settings_path
     with state.settings_lock:
-        for purpose, path in files.items():
-            monkeypatch.setitem(state.settings["default_files"], purpose, str(path))
-            monkeypatch.setitem(state.settings["last_selected_files"], purpose, str(path))
-    return files
+        before = deepcopy(state.settings)
+    before_bytes = _file_bytes(settings_path)
+    yield
+    with state.settings_lock:
+        assert state.settings == before
+    assert _file_bytes(settings_path) == before_bytes
+
+
+@pytest.fixture(params=[("color", "personality_colors"), ("style", "instructor_styles")], ids=["color", "style"])
+def files(tmp_path, request):
+    kind, lookup_key = request.param
+    purpose = f"swimmer_type_{kind}_rankings"
+    rankings = tmp_path / f"{purpose}.csv"
+    rankings.write_text(
+        f"swimmer_type_id,{kind}_id,rank\n01,01,1\n01,2,2\n2,2,1\n2,01,2\n",
+        encoding="utf-8",
+    )
+    lookup = tmp_path / f"{lookup_key}.csv"
+    lookup.write_text(
+        f"{kind}_id,{kind}_name,traits\n01,First,Original\n2,Second,Alternate\n",
+        encoding="utf-8",
+    )
+    types = tmp_path / "swimmer_types.csv"
+    types.write_text("swimmer_type_id,swimmer_type_name\n01,Nervous\n2,Fearless\n", encoding="utf-8")
+    return RankingFiles(kind, purpose, lookup_key, lookup, rankings, types)
 
 
 @pytest.fixture
-def client():
-    return TestClient(server.app)
-
-
-def _load(client):
-    response = client.post(
-        "/api/rankings_editor/load",
-        json={"purpose": "swimmer_type_color_rankings"},
+def services(tmp_path, files, monkeypatch):
+    # The current repository still binds SQLite to a process-wide path.
+    monkeypatch.setattr(db, "_db_path", None)
+    app_data = tmp_path / "app-data"
+    paths = replace(
+        server.DEFAULT_BACKEND_PATHS,
+        app_root=tmp_path / "bundle",
+        app_data_root=app_data,
+        jobs_dir=app_data / "jobs",
+        settings_path=app_data / "settings" / "user_settings.json",
+        database_path=app_data / "data" / "aqua_essence.db",
+        writable_resources_dir=app_data / "resources",
     )
+    settings = server.make_default_settings()
+    for key, path in files.selected_files.items():
+        settings["default_files"][key] = settings["last_selected_files"][key] = str(path)
+    return server.create_application_services(
+        paths=paths, initial_settings=settings, persist_settings=False, launch_token="",
+    )
+
+
+@pytest.fixture
+def client(services):
+    return TestClient(server.create_app(services))
+
+
+def _load(client, files):
+    response = client.post(LOAD, json={"purpose": files.purpose})
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
     return response.json()
 
 
-def _save_payload(loaded, items, order):
+def _payload(loaded, items, order):
     return {
         "purpose": loaded["purpose"],
         "items": items,
@@ -63,130 +118,181 @@ def _save_payload(loaded, items, order):
     }
 
 
-def test_load_returns_complete_frontend_contract(client, rankings_files):
-    loaded = _load(client)
-
-    assert loaded["item_singular"] == "color"
-    assert loaded["item_plural"] == "colors"
-    assert loaded["rankings_path"] == str(
-        rankings_files["swimmer_type_color_rankings"]
-    )
-    assert loaded["lookup_path"] == str(rankings_files["personality_colors"])
-    assert [item["name"] for item in loaded["swimmer_types"][0]["items"]] == [
-        "Blue",
-        "Green",
-    ]
+def _assert_saved(response, *, lookup_updated):
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "ok": True, "lookup_updated": lookup_updated, "workbook_synced": False, "workbook_warning": "",
+    }
 
 
-def test_new_item_round_trips_with_assigned_lookup_id(client, rankings_files):
-    loaded = _load(client)
+def _rows(path):
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_load_returns_complete_frontend_contract(client, files):
+    loaded = _load(client, files)
+
+    first = {"client_key": "existing-01", "id": "01", "name": "First", "rank": 1}
+    second = {"client_key": "existing-2", "id": "2", "name": "Second", "rank": 2}
+    assert loaded == {
+        "ok": True,
+        "purpose": files.purpose,
+        "kind": files.kind,
+        "item_singular": files.kind,
+        "item_plural": f"{files.kind}s",
+        "rankings_path": str(files.rankings),
+        "lookup_path": str(files.lookup),
+        "swimmer_types": [
+            {"id": "01", "name": "Nervous", "items": [first, second]},
+            {"id": "2", "name": "Fearless", "items": [{**second, "rank": 1}, {**first, "rank": 2}]},
+        ],
+    }
+
+
+def test_new_item_round_trips_with_assigned_lookup_id(client, files):
+    loaded = _load(client, files)
     existing = loaded["swimmer_types"][0]["items"]
-    new_item = {
-        "client_key": "new-purple",
-        "id": None,
-        "name": "Purple",
-        "is_new": True,
-    }
-    items = [
-        {
-            "client_key": item["client_key"],
-            "id": item["id"],
-            "name": item["name"],
-            "is_new": False,
-        }
-        for item in existing
-    ] + [new_item]
-    order = ["new-purple", *(item["client_key"] for item in existing)]
+    items = [*existing, {"client_key": "new-third", "id": None, "name": "Third", "is_new": True}]
+    order = ["new-third", *(item["client_key"] for item in existing)]
 
-    response = client.post(
-        "/api/rankings_editor/save",
-        json=_save_payload(loaded, items, order),
-    )
+    response = client.post(SAVE, json=_payload(loaded, items, order))
 
-    assert response.status_code == 200
-    assert response.json()["lookup_updated"] is True
-    with rankings_files["personality_colors"].open(encoding="utf-8") as handle:
-        lookup_rows = list(csv.DictReader(handle))
-    assert lookup_rows[-1] == {
-        "color_id": "3",
-        "color_name": "Purple",
-        "traits": "",
-    }
-    with rankings_files["swimmer_type_color_rankings"].open(
-        encoding="utf-8"
-    ) as handle:
-        ranking_rows = list(csv.DictReader(handle))
-    assert [row for row in ranking_rows if row["color_id"] == "3"] == [
-        {"swimmer_type_id": "1", "color_id": "3", "rank": "1"},
-        {"swimmer_type_id": "2", "color_id": "3", "rank": "1"},
+    _assert_saved(response, lookup_updated=True)
+    id_col, name_col = f"{files.kind}_id", f"{files.kind}_name"
+    assert _rows(files.lookup)[-1] == {id_col: "3", name_col: "Third", "traits": ""}
+    assert [row for row in _rows(files.rankings) if row[id_col] == "3"] == [
+        {"swimmer_type_id": "01", id_col: "3", "rank": "1"},
+        {"swimmer_type_id": "2", id_col: "3", "rank": "1"},
     ]
+    reloaded = _load(client, files)
+    for swimmer_type in reloaded["swimmer_types"]:
+        assert [(item["id"], item["name"]) for item in swimmer_type["items"]] == [
+            ("3", "Third"), ("01", "First"), ("2", "Second"),
+        ]
 
-    reloaded = _load(client)
-    purple = reloaded["swimmer_types"][0]["items"][0]
-    assert purple["id"] == "3"
-    assert purple["name"] == "Purple"
 
-
-def test_deleted_item_stays_deleted_after_reload(client, rankings_files):
-    loaded = _load(client)
+def test_deleted_item_stays_deleted_after_reload(client, files):
+    loaded = _load(client, files)
     kept = loaded["swimmer_types"][0]["items"][0]
-    items = [{
-        "client_key": kept["client_key"],
-        "id": kept["id"],
-        "name": kept["name"],
-        "is_new": False,
-    }]
+    response = client.post(SAVE, json=_payload(loaded, [kept], [kept["client_key"]]))
+    _assert_saved(response, lookup_updated=True)
 
-    response = client.post(
-        "/api/rankings_editor/save",
-        json=_save_payload(loaded, items, [kept["client_key"]]),
-    )
-
-    assert response.status_code == 200
-    assert response.json()["lookup_updated"] is True
-    reloaded = _load(client)
-    assert reloaded["swimmer_types"][0]["items"] == [{
-        "client_key": "existing-1",
-        "id": "1",
-        "name": "Blue",
-        "rank": 1,
-    }]
+    reloaded = _load(client, files)
+    assert all(row["items"] == [kept] for row in reloaded["swimmer_types"])
+    assert len(_rows(files.lookup)) == 1
+    assert len(_rows(files.rankings)) == 2
 
 
-def test_save_rejects_incomplete_rankings_without_changing_files(
-    client, rankings_files
-):
-    loaded = _load(client)
-    items = loaded["swimmer_types"][0]["items"]
-    before_lookup = rankings_files["personality_colors"].read_bytes()
-    before_rankings = rankings_files["swimmer_type_color_rankings"].read_bytes()
-    payload = _save_payload(
-        loaded,
-        items,
-        [items[0]["client_key"]],
-    )
-
-    response = client.post("/api/rankings_editor/save", json=payload)
-
-    assert response.status_code == 400
-    assert "rank every item exactly once" in response.json()["error"]
-    assert rankings_files["personality_colors"].read_bytes() == before_lookup
-    assert rankings_files["swimmer_type_color_rankings"].read_bytes() == before_rankings
-
-
-def test_duplicate_item_keys_rejected_before_writable_files(client, rankings_files, monkeypatch):
-    loaded = _load(client)
+def test_reordering_existing_items_keeps_lookup_and_round_trips(client, files):
+    loaded = _load(client, files)
     first, second = loaded["swimmer_types"][0]["items"]
+    before_lookup = _rows(files.lookup)
+    payload = _payload(loaded, [first, second], [second["client_key"], first["client_key"]])
+
+    _assert_saved(client.post(SAVE, json=payload), lookup_updated=False)
+
+    assert _rows(files.lookup) == before_lookup
+    for swimmer_type in _load(client, files)["swimmer_types"]:
+        assert swimmer_type["items"] == [{**second, "rank": 1}, {**first, "rank": 2}]
+
+
+@pytest.mark.parametrize("invalid", ["missing", "duplicate", "duplicate_client_key"])
+def test_invalid_order_leaves_writable_csvs_unchanged(client, files, monkeypatch, invalid):
+    loaded = _load(client, files)
+    first, second = loaded["swimmer_types"][0]["items"]
+    items = [first, second]
     key = first["client_key"]
-    payload = _save_payload(loaded, [first, {**second, "client_key": key}], [key])
-    before = {path: path.read_bytes() for path in rankings_files.values()}
+    order = [key, key] if invalid == "duplicate" else [key]
+    message = "Each swimmer type must rank every item exactly once"
+    if invalid == "duplicate_client_key":
+        items = [first, {**second, "client_key": key}]
+        message = "Each rankings item needs a unique key"
+    before = {path: path.read_bytes() for path in (files.lookup, files.rankings)}
 
-    def unexpected_write(*args, **kwargs):
-        pytest.fail("Duplicate keys must be rejected before preparing writable files")
+    def unexpected_provisioning(*args, **kwargs):
+        pytest.fail("Invalid order reached writable resource provisioning")
 
-    monkeypatch.setattr(server, "get_writable_setting_path", unexpected_write)
-    response = client.post("/api/rankings_editor/save", json=payload)
+    monkeypatch.setattr(server, "get_writable_setting_path", unexpected_provisioning)
+    payload = _payload(loaded, items, [key, second["client_key"]])
+    payload["swimmer_types"][-1]["item_keys"] = order
+    response = client.post(SAVE, json=payload)
 
     assert response.status_code == 400
-    assert "unique key" in response.json()["error"]
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"ok": False, "error": message}
     assert {path: path.read_bytes() for path in before} == before
+
+
+def test_save_provisions_bundled_rankings_and_lookup_without_editing_originals(client, services, files):
+    bundled = {}
+    for key, path in files.selected_files.items():
+        relative_path = Path("data/source") / path.name
+        source = services.paths.app_root / relative_path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(path, source)
+        services.state.settings["last_selected_files"][key] = relative_path.as_posix()
+        bundled[key] = source
+    before = {path: path.read_bytes() for path in bundled.values()}
+    loaded = _load(client, files)
+    assert loaded["rankings_path"] == str(bundled[files.purpose])
+    assert loaded["lookup_path"] == str(bundled[files.lookup_key])
+    kept = loaded["swimmer_types"][0]["items"][0]
+    _assert_saved(
+        client.post(SAVE, json=_payload(loaded, [kept], [kept["client_key"]])),
+        lookup_updated=True,
+    )
+
+    reloaded = _load(client, files)
+    settings = json.loads(services.paths.settings_path.read_text(encoding="utf-8"))
+    for key, response_key in [(files.purpose, "rankings_path"), (files.lookup_key, "lookup_path")]:
+        destination = services.paths.writable_resources_dir / bundled[key].relative_to(services.paths.app_root)
+        assert Path(reloaded[response_key]) == destination
+        assert Path(settings["last_selected_files"][key]) == destination
+        assert destination.read_bytes() != before[bundled[key]]
+    assert {path: path.read_bytes() for path in before} == before
+
+
+@pytest.mark.parametrize("route", [LOAD, SAVE])
+def test_rankings_routes_apply_host_token_and_request_validation(services, files, route):
+    token = "synthetic-rankings-token"
+    secured = replace(services, launch_auth=LaunchTokenAuth.configured(token))
+    client = TestClient(server.create_app(secured))
+    payload = {"purpose": files.purpose}
+    if route == SAVE:
+        item = {"client_key": "existing-01", "id": "01", "name": "First"}
+        payload.update(items=[item], swimmer_types=[{"id": "01", "item_keys": ["existing-01"]}])
+
+    response = client.post(route, json=payload)
+    assert response.status_code == 401
+    assert response.headers["cache-control"] == "no-store"
+    headers = {LAUNCH_TOKEN_HEADER: token}
+    assert client.post(route, json=payload, headers={**headers, "Host": "outside.invalid"}).status_code == 400
+    invalid = client.post(route, json={**payload, "unexpected": True}, headers=headers)
+    assert invalid.status_code == 400
+    assert invalid.headers["cache-control"] == "no-store"
+    assert client.post(route, content=json.dumps(payload), headers={**headers, "Content-Type": "text/plain"}).status_code == 415
+    assert client.post(route, json=payload, headers=headers).status_code == 200
+
+
+def test_build_ranking_rows_preserves_inputs():
+    lookup = [{"color_id": "01", "color_name": "First", "traits": "Original"},
+              {"color_id": "9", "color_name": "Second", "traits": "Alternate"}]
+    items = [{"client_key": "existing", "name": "First", "id": "01"},
+             {"client_key": "new", "name": "Third"}]
+    swimmers = [{"id": "003", "item_keys": ["new", "existing"]}]
+    before = deepcopy((items, swimmers, lookup))
+
+    validate_ranking_order(items, swimmers)
+    updated_lookup, rankings, updated = build_ranking_rows(
+        items, swimmers, list(lookup[0]), lookup, "color_id", "color_name",
+    )
+
+    assert updated is True
+    assert updated_lookup == [lookup[0], {"color_id": "10", "color_name": "Third", "traits": ""}]
+    assert rankings == [
+        {"swimmer_type_id": "003", "color_id": "10", "rank": "1"},
+        {"swimmer_type_id": "003", "color_id": "01", "rank": "2"},
+    ]
+    assert (items, swimmers, lookup) == before

@@ -50,8 +50,8 @@ TASKS = {
     "rankings": Task(
         (
             "frontend/reference_editors.js",
-            "backend/server.py:class RankingsSave(",
-            "backend/server.py:def rankings_editor_save(",
+            "backend/routers/rankings.py:class RankingsSave(",
+            "backend/services/rankings_editor.py:def build_ranking_rows(",
         ),
         ("backend/tests/test_rankings_editor.py",),
     ),
