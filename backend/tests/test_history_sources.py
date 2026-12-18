@@ -5,6 +5,7 @@ import io
 import json
 import sqlite3
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -91,12 +92,23 @@ def test_run_history_modes_and_recovery(tmp_path, monkeypatch):
         )
         return (job / "historical_pairings_current.csv").read_text(), result.json()
 
-    assert generate("csv", [999])[0] == PAIRS
+    text, result = generate("csv", [999])
+    assert text == PAIRS and result["matches"][0]["match_type"] == "continuity"
+    # A missing prior selection would fail generation if it were read again.
     path.unlink()
     text, result = generate("database", [selected])
     assert text == PAIRS and result["matches"][0]["match_type"] == "continuity"
     assert generate("database", [])[0] == HEADER
-    assert generate("none", [selected])[0] == HEADER
+    # A readable old CSV must not leak into a no-history run either.
+    path.write_text(PAIRS)
+    with monkeypatch.context() as patch:
+        snapshot = Mock(wraps=services.repository.history_snapshot)
+        load_csv = Mock(wraps=services.repository.load_historical_pairings_csv)
+        patch.setattr(services.repository, "history_snapshot", snapshot)
+        patch.setattr(services.repository, "load_historical_pairings_csv", load_csv)
+        assert generate("none", [selected])[0] == HEADER
+        snapshot.assert_not_called()
+        load_csv.assert_not_called()
     assert (
         len(
             list(
