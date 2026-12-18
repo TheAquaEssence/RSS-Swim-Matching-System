@@ -87,13 +87,13 @@ def test_padded_and_unpadded_ids_stay_distinct_in_one_run(inputs):
     swimmers = {row["swimmer_id"]: row for row in _rows(inputs / "swimmers.csv")}
     instructors = {row["instructor_id"]: row for row in _rows(inputs / "instructors.csv")}
     _write_rows(inputs / classes, [
-        dict(bookings["001"], swimmer_1_id="001", instructor_id="001"),
-        dict(bookings["004"], class_id="1", swimmer_1_id="1"),
+        dict(bookings["001"], swimmer_1_id="1", instructor_id="001"),
+        dict(bookings["004"], class_id="1", swimmer_1_id="001"),
     ])
     _write_rows(inputs / "swimmers.csv", [
-        dict(swimmers["0101"], swimmer_id="001", first_name="S001"),
+        dict(swimmers["0101"], swimmer_id="1", first_name="S1"),
         dict(swimmers["0102"], notes="prefer Coach I001"),
-        dict(swimmers["0106"], swimmer_id="1", first_name="S1", last_name="C1", has_special_needs="1", notes=""),
+        dict(swimmers["0106"], swimmer_id="001", first_name="S001", last_name="C1", has_special_needs="1", notes=""),
     ])
     _write_rows(inputs / "instructors.csv", [
         dict(instructors["0201"], instructor_id="001", last_name="I001"),
@@ -102,7 +102,7 @@ def test_padded_and_unpadded_ids_stay_distinct_in_one_run(inputs):
     ])
     _write_rows(inputs / "available.csv", [{"instructor_id": iid} for iid in ("001", "1", "0203")])
     _write_rows(inputs / "historical_pairings.csv", [
-        dict(swimmer_id="1", instructor_id="0203", session="Synthetic 1", num_sessions=2),
+        dict(swimmer_id="001", instructor_id="0203", session="Synthetic 1", num_sessions=2),
     ])
 
     loader = DataLoader.from_files(
@@ -117,6 +117,9 @@ def test_padded_and_unpadded_ids_stay_distinct_in_one_run(inputs):
         assert getattr(lookup("001"), id_field) == "001"
         assert getattr(lookup("1"), id_field) == "1"
         assert lookup(1) is lookup("1")
+    for lookup, padded in ((loader.get_swimmer, "0102"), (loader.get_instructor, "0203")):
+        assert lookup(padded) is not None
+        assert lookup(int(padded)) is None
 
     job, matches, unassigned = _run(inputs, classes=classes, choice="keep")
     assert not unassigned
@@ -130,7 +133,7 @@ def test_padded_and_unpadded_ids_stay_distinct_in_one_run(inputs):
     assert {
         (row["class_id"], row["swimmer_1_id"], row["swimmer_2_id"], row["instructor_id"])
         for row in _rows(job / "classes_filled.csv")
-    } == {("001", "001", "0102", "001"), ("1", "1", "", "1")}
+    } == {("001", "1", "0102", "001"), ("1", "001", "", "1")}
 
     dashboard = DataManager(str(job))
     for lookup, id_field in (
@@ -140,6 +143,9 @@ def test_padded_and_unpadded_ids_stay_distinct_in_one_run(inputs):
         assert lookup("001")[id_field] == "001"
         assert lookup("1")[id_field] == "1"
         assert lookup(1) is lookup("1")
+    for lookup, padded in ((dashboard.get_swimmer, "0102"), (dashboard.get_instructor, "0203")):
+        assert lookup(padded) is not None
+        assert lookup(int(padded)) is None
 
     client, _ = _app(inputs, classes=classes)
     for idx, match in enumerate(dashboard.matches):
