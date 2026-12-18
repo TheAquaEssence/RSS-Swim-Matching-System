@@ -236,6 +236,8 @@ async function loadLatestGeneratedResult() {
     }
 
     renderResults(result);
+    // A request started before startup recovery finished owns the indicator.
+    if (!generationInProgress) setMatchingWorkflowState("recovered");
   } catch {
     // Leave the page in its normal empty state if no previous result is available.
   }

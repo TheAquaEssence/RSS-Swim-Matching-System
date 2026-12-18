@@ -92,10 +92,10 @@
         </div>
       </div>
 
-      <ol class="workflow-steps" aria-label="Matching workflow">
-        <li class="workflow-step active"><span>1</span><strong>Sources</strong><small>Confirm input data</small></li>
-        <li class="workflow-step"><span>2</span><strong>Generate</strong><small>Optimize assignments</small></li>
-        <li class="workflow-step"><span>3</span><strong>Review</strong><small>Inspect results</small></li>
+      <ol id="matchingWorkflow" class="workflow-steps" aria-label="Matching workflow" data-state="sources">
+        <li class="workflow-step" data-step="sources" aria-current="step"><span>1</span><strong>Sources</strong><small>Confirm input data</small></li>
+        <li class="workflow-step" data-step="generate"><span>2</span><strong>Generate</strong><small>Optimize assignments</small></li>
+        <li class="workflow-step" data-step="review"><span>3</span><strong>Review</strong><small>Inspect results</small></li>
       </ol>
 
       <div class="matching-layout">

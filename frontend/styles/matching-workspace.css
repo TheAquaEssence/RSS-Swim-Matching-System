@@ -100,7 +100,7 @@
   font-size: 11px;
 }
 
-.workflow-step.active > span {
+.workflow-step[aria-current="step"] > span {
   border-color: var(--primary-strong);
   color: #fff;
   background: var(--primary-strong);

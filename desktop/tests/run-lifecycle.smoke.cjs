@@ -1,30 +1,95 @@
-// Manual rendered check against a synthetic backend prepared by test_run_lifecycle.ready_run.
+// Manual rendered check against a synthetic backend prepared by roster_support.ready_run.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 
-(async () => {
-  assert.ok(process.env.AQUA_SMOKE_URL, 'Set AQUA_SMOKE_URL to an isolated synthetic backend');
-  const browser = await chromium.launch({channel: 'msedge', headless: true});
+async function expectStep(page, state, current) {
+  const workflow = page.locator('#matchingWorkflow');
+  await page.locator(`#matchingWorkflow[data-state="${state}"]`).waitFor();
+  assert.deepEqual(await workflow.locator('[aria-current]').evaluateAll(steps =>
+    steps.map(step => [step.dataset.step, step.getAttribute('aria-current')])), [[current, 'step']]);
+  const markers = await workflow.locator('[data-step] > span').evaluateAll(elements =>
+    elements.map(marker => [marker.parentElement.dataset.step, getComputedStyle(marker).backgroundColor]));
+  const active = markers.find(([step]) => step === current)[1];
+  const inactive = markers.filter(([step]) => step !== current).map(([, color]) => color);
+  assert.equal(inactive[0], inactive[1]);
+  assert.notEqual(active, inactive[0]);
+}
+
+const noResult = route => route.fulfill({json: {ok: true, has_result: false}});
+const latestResultUrl = '**/api/latest_generation_result';
+const generateUrl = '**/api/generate';
+
+async function checkLifecycle(browser, theme) {
+  const page = await browser.newPage({colorScheme: theme, viewport: {width: 800, height: 600}});
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
   try {
-    const page = await browser.newPage({viewport: {width: 1280, height: 800}});
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    // Start in Sources even if the other theme has already generated a result.
+    await page.route(latestResultUrl, noResult);
     await page.goto(process.env.AQUA_SMOKE_URL);
-    await page.locator('#generateButton').click();
+    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme);
+    await expectStep(page, 'sources', 'sources');
+    await page.unroute(latestResultUrl, noResult);
+
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(generateUrl, async route => {
+      await pending;
+      await route.continue();
+    }, {times: 1});
+    const generate = page.locator('#generateButton');
+    await generate.click();
+    await expectStep(page, 'generating', 'generate');
+    release();
+
     const dialog = page.getByRole('dialog', {name: 'Existing instructor assignments'});
+    const cancel = dialog.getByRole('button', {name: 'Cancel', exact: true});
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /00301/);
-    await page.screenshot({path: '.tmp-assignment-choice.png'});
-    await dialog.getByRole('button', {name: 'Cancel', exact: true}).click();
+    await expectStep(page, 'assignment-choice', 'sources');
+    await cancel.click();
     await page.getByText('Matching cancelled. Existing assignments were not changed.', {exact: true}).waitFor();
-    await page.locator('#generateButton').click();
+    await expectStep(page, 'cancelled', 'sources');
+    assert.equal(await page.locator('#resultsNavLink').getAttribute('aria-disabled'), 'true');
+
+    await generate.click();
     await dialog.getByRole('button', {name: 'Reassign instructors', exact: true}).click();
     await page.locator('#results-body tr').first().waitFor();
     const count = await page.locator('#results-body tr').count();
-    assert.ok(count > 0);
+    await page.locator('#matchingNavLink').click();
+    await expectStep(page, 'succeeded', 'review');
+
+    await page.route(generateUrl, route => route.fulfill({
+      status: 422, json: {ok: false, error_kind: 'invalid_input', error: 'Synthetic invalid input'},
+    }), {times: 1});
+    await generate.click();
+    await page.getByText('Synthetic invalid input', {exact: true}).waitFor();
+    await expectStep(page, 'failed', 'sources');
+    assert.equal(await page.locator('#results-body tr').count(), count);
+
+    await generate.click();
+    await cancel.click();
+    await expectStep(page, 'cancelled', 'sources');
+    await page.locator('#resultsNavLink').click();
+    await page.locator('#results-body tr').first().waitFor();
+    assert.equal(await page.locator('#results-body tr').count(), count);
+
     await page.reload();
     await page.locator('#results-body tr').first().waitFor();
     assert.equal(await page.locator('#results-body tr').count(), count);
+    await page.locator('#matchingNavLink').click();
+    await expectStep(page, 'recovered', 'review');
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkRecoveredArtifacts(browser) {
+  const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+  try {
+    await page.goto(process.env.AQUA_SMOKE_URL);
+    await expectStep(page, 'recovered', 'review');
     await page.locator('#dataSettingsNavLink').click();
     await page.locator('#historyBrowseButton').waitFor();
     await page.locator('#historyClearButton').click();
@@ -41,8 +106,7 @@ const assert = require('node:assert/strict');
       localStorage.setItem('aqua_last_pdf_url', '/jobs/old/matching_report.pdf');
       localStorage.setItem('aqua_last_filled_classes_url', '/jobs/old/classes_filled.csv');
     });
-    await page.route('**/api/latest_generation_result', route =>
-      route.fulfill({json: {ok: true, has_result: false}}));
+    await page.route(latestResultUrl, noResult);
     const stale = [];
     page.on('request', request => {
       if (request.url().includes('/jobs/old/')) stale.push(request.url());
@@ -53,7 +117,17 @@ const assert = require('node:assert/strict');
     for (const id of ['reopenPdfButton', 'downloadFilledClassesButton']) {
       assert.equal(await page.locator('#' + id).evaluate(btn => btn.onclick === null && btn.classList.contains('hidden')), true);
     }
-    assert.deepEqual(errors, []);
-    console.log('Rendered lifecycle checks passed: assignment dialog, cancel, reassign, result reload, history controls.');
+  } finally {
+    await page.close();
+  }
+}
+
+(async () => {
+  assert.ok(process.env.AQUA_SMOKE_URL, 'Set AQUA_SMOKE_URL to an isolated synthetic backend');
+  const browser = await chromium.launch({channel: process.platform === 'win32' ? 'msedge' : undefined, headless: true});
+  try {
+    for (const theme of ['dark', 'light']) await checkLifecycle(browser, theme);
+    await checkRecoveredArtifacts(browser);
+    console.log('Rendered lifecycle checks passed in light and dark themes: workflow, assignment choice, old results and recovery.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
