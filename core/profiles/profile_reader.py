@@ -20,19 +20,14 @@ def _load_lookup(path: Optional[Union[str, Path]], key_col: str, value_col: str)
     path = Path(path)
     if not path.exists():
         return {}
-    df = pd.read_csv(path)
-    return dict(zip(df[key_col], df[value_col]))
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    return dict(zip(df[key_col].str.strip(), df[value_col]))
 
 
 def _safe_int_or_none(val: Any) -> Optional[int]:
     """Convert a value to int, or return None if empty/NaN."""
     if pd.isna(val) or val == "" or val == "nan":
         return None
-    return int(float(val))
-
-
-def _safe_int(val: Any) -> int:
-    """Convert a value to int."""
     return int(float(val))
 
 
@@ -110,7 +105,6 @@ def build_profiles(
     # Build swimmer profiles
     swimmers_df = pd.read_csv(swimmers_path, dtype=str, keep_default_na=False)
     swimmers = {}
-    type_lookup = {int(key): value for key, value in type_lookup.items()}
     for _, row in swimmers_df.iterrows():
         profile = build_swimmer_profile(row, type_lookup)
         swimmers[profile["swimmer_id"]] = profile
@@ -119,10 +113,10 @@ def build_profiles(
     instructors_df = pd.read_csv(instructors_path, dtype=str, keep_default_na=False)
     instructors = {}
     for _, row in instructors_df.iterrows():
-        pc_id = _safe_int(row["primary_color_id"])
-        sc_id = _safe_int(row["secondary_color_id"])
-        ps_id = _safe_int(row["primary_style_id"])
-        ss_id = _safe_int(row["secondary_style_id"])
+        pc_id = _safe_id(row["primary_color_id"])
+        sc_id = _safe_id(row["secondary_color_id"])
+        ps_id = _safe_id(row["primary_style_id"])
+        ss_id = _safe_id(row["secondary_style_id"])
         iid = _safe_id(row["instructor_id"])
         instructors[iid] = {
             "instructor_id": iid,

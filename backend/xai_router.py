@@ -13,13 +13,14 @@ completed solver job without needing an explicit reload call.
 from pathlib import Path
 from typing import Annotated, Callable, Literal, NotRequired, Optional, TypedDict
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import Field
 
 from backend.request_validation import InvalidRequest, NonBlank, read_body
 from frontend.xai_dashboard.data_manager import DataManager, match_swimmer_ids
+from core.roster_scope import InputValidationError
 from frontend.xai_dashboard.what_if import WhatIfEngine
 
 _XAI_DIR = Path(__file__).resolve().parent.parent / "frontend" / "xai_dashboard"
@@ -84,7 +85,10 @@ def create_xai_router(
         return DataManager(get_job_dir())
 
     def _engine(dm: DataManager) -> WhatIfEngine:
-        return WhatIfEngine(dm, source_dir=source_dir)
+        try:
+            return WhatIfEngine(dm, source_dir=source_dir)
+        except InputValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc), headers=_NO_CACHE_HEADERS) from exc
 
     # ------------------------------------------------------------------
     # Dashboard HTML
@@ -206,8 +210,9 @@ def create_xai_router(
                 {"ok": False, "error": "Missing required fields: swimmer_id, current_instructor_id"},
                 status_code=400,
             )
+        engine = _engine(_dm())
         try:
-            result = _engine(_dm()).swap_explore(
+            result = engine.swap_explore(
                 swimmer_id=data["swimmer_id"],
                 current_instructor_id=data["current_instructor_id"],
             )
@@ -221,8 +226,9 @@ def create_xai_router(
             data = await read_body(request, RelaxRequest)
         except InvalidRequest as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        engine = _engine(_dm())
         try:
-            result = _engine(_dm()).relax_constraint(**data)
+            result = engine.relax_constraint(**data)
         except Exception:
             return JSONResponse({"ok": False, "error": "Constraint relaxation failed"}, status_code=500)
         if "error" in result:
@@ -235,8 +241,9 @@ def create_xai_router(
             data = await read_body(request, TuneRequest)
         except InvalidRequest as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        engine = _engine(_dm())
         try:
-            results = _engine(_dm()).tune_weights(weights=data.get("weights", {}))
+            results = engine.tune_weights(weights=data.get("weights", {}))
         except Exception:
             return JSONResponse({"ok": False, "error": "Weight tuning failed"}, status_code=500)
         return {"ok": True, "hypothetical": True, "results": results}

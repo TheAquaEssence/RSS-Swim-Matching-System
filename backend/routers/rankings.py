@@ -7,8 +7,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
-from backend.services.rankings_editor import InvalidRankings, build_ranking_rows, validate_ranking_order
+from backend.services.rankings_editor import build_ranking_rows
 from backend.services.storage import read_csv_file, write_csv_file
+from core.roster_scope import InputValidationError
 
 
 RANKING_EDITOR_CONFIGS = {
@@ -54,6 +55,7 @@ class RankingsSave(Purpose):
 def create_rankings_router(
     *,
     get_setting_path: Callable[[str], Path | None],
+    get_edit_source: Callable[[Path], Path],
     get_writable_setting_path: Callable[[str], Path | None],
     no_cache_headers: dict[str, str],
 ) -> APIRouter:
@@ -83,6 +85,8 @@ def create_rankings_router(
             )
 
         try:
+            rankings_path = get_edit_source(rankings_path)
+            lookup_path = get_edit_source(lookup_path)
             _, rankings_rows = read_csv_file(rankings_path)
             _, lookup_rows = read_csv_file(lookup_path)
             _, types_rows = read_csv_file(types_path)
@@ -92,42 +96,37 @@ def create_rankings_router(
         item_id_col = config["item_id_col"]
         item_name_col = config["item_name_col"]
 
-        # Build item name lookup
-        item_names = {row[item_id_col]: row.get(item_name_col, row[item_id_col]) for row in lookup_rows}
+        item_names = {
+            row[item_id_col].strip(): row.get(item_name_col, row[item_id_col]) for row in lookup_rows
+        }
 
-        # Build rankings by swimmer type
-        rankings_by_type: dict[str, list] = {}
+        rankings_by_type: dict[str, list[tuple[int, str]]] = {}
         for row in rankings_rows:
-            tid = row.get("swimmer_type_id", "")
-            if tid not in rankings_by_type:
-                rankings_by_type[tid] = []
-            rankings_by_type[tid].append({"id": row[item_id_col], "rank": int(row.get("rank", 999))})
-
-        for tid in rankings_by_type:
-            rankings_by_type[tid].sort(key=lambda x: x["rank"])
+            item_id = (row.get(item_id_col) or "").strip()
+            if item_id not in item_names:
+                continue
+            try:
+                rank = int(row.get("rank") or "")
+            except ValueError:
+                continue
+            type_id = row.get("swimmer_type_id", "").strip()
+            rankings_by_type.setdefault(type_id, []).append((rank, item_id))
 
         swimmer_types_out = []
-        for t in types_rows:
-            tid = t.get("swimmer_type_id", "")
-            ranked = rankings_by_type.get(tid, [])
-            # Fallback: append any items not yet ranked
-            ranked_ids = {r["id"] for r in ranked}
-            for row in lookup_rows:
-                if row[item_id_col] not in ranked_ids:
-                    ranked.append({"id": row[item_id_col], "rank": len(ranked) + 1})
-
+        for row in types_rows:
+            type_id = row.get("swimmer_type_id", "").strip()
+            # Reopen a draft against the current lookup after separate reference edits.
+            ranked_ids = dict.fromkeys(
+                item_id for _, item_id in sorted(rankings_by_type.get(type_id, []), key=lambda entry: entry[0])
+            )
+            ranked_ids.update(dict.fromkeys(item_names))
             items = [
-                {
-                    "client_key": f"existing-{r['id']}",
-                    "id": r["id"],
-                    "name": item_names.get(r["id"], r["id"]),
-                    "rank": i + 1,
-                }
-                for i, r in enumerate(ranked)
+                {"client_key": f"existing-{item_id}", "id": item_id, "name": item_names[item_id], "rank": rank}
+                for rank, item_id in enumerate(ranked_ids, 1)
             ]
             swimmer_types_out.append({
-                "id": tid,
-                "name": t.get("swimmer_type_name", tid),
+                "id": type_id,
+                "name": row.get("swimmer_type_name", type_id),
                 "items": items,
             })
 
@@ -152,36 +151,34 @@ def create_rankings_router(
         config = RANKING_EDITOR_CONFIGS.get(purpose)
         if not config:
             return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=no_cache_headers)
-        try:
-            validate_ranking_order(items, swimmer_types)
-        except InvalidRankings as exc:
-            raise InvalidRequest(str(exc)) from exc
-
-        rankings_path = get_writable_setting_path(config["rankings_key"])
-        lookup_path = get_writable_setting_path(config["lookup_key"])
-        if not rankings_path or not lookup_path:
-            return JSONResponse(
-                {"ok": False, "error": "Rankings or lookup file not configured"},
-                status_code=400,
-                headers=no_cache_headers,
-            )
+        rankings_path = get_setting_path(config["rankings_key"])
+        lookup_path = get_setting_path(config["lookup_key"])
+        types_path = get_setting_path("swimmer_types")
+        if not (rankings_path and lookup_path and types_path):
+            raise InvalidRequest("Rankings, lookup or swimmer types file not configured")
 
         item_id_col = config["item_id_col"]
         item_name_col = config["item_name_col"]
         try:
-            lookup_headers, lookup_rows = read_csv_file(lookup_path)
+            lookup_headers, lookup_rows = read_csv_file(get_edit_source(lookup_path))
+            _, types_rows = read_csv_file(types_path)
         except Exception:
             return JSONResponse(
-                {"ok": False, "error": "Failed to read lookup file"},
+                {"ok": False, "error": "Failed to read rankings lookup files"},
                 status_code=500,
                 headers=no_cache_headers,
             )
         try:
             updated_lookup_rows, rows, lookup_updated = build_ranking_rows(
-                items, swimmer_types, lookup_headers, lookup_rows, item_id_col, item_name_col,
+                items, swimmer_types, lookup_headers, lookup_rows, types_rows, item_id_col, item_name_col,
             )
-        except InvalidRankings as exc:
+        except InputValidationError as exc:
             raise InvalidRequest(str(exc)) from exc
+        rankings_path = get_writable_setting_path(config["rankings_key"])
+        lookup_path = get_writable_setting_path(config["lookup_key"])
+        if not (rankings_path and lookup_path):
+            raise InvalidRequest("Rankings or lookup file not configured")
+
         try:
             write_csv_file(lookup_path, lookup_headers, updated_lookup_rows)
             write_csv_file(rankings_path, ["swimmer_type_id", item_id_col, "rank"], rows)

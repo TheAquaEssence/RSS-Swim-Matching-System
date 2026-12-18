@@ -17,7 +17,7 @@ from backend.instructor_source_schema import (
     is_editable_instructor_position,
 )
 from backend.spreadsheet_import import read_tabular_file_text, write_tabular_file_text
-from solvers.python_cpsat.engine.data_loader import _coerce_bool, _required_int
+from solvers.python_cpsat.engine.data_loader import _coerce_bool
 from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
 
 QUALIFICATION_COLUMNS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
@@ -80,16 +80,16 @@ def _holds_placeholders(row: dict[str, str]) -> bool:
     )
 
 
-def _profile_value(row: dict[str, str], field: str) -> int | bool | None:
+def _profile_value(row: dict[str, str], field: str) -> str | bool | None:
     try:
         if field in QUALIFICATION_COLUMNS:
             return _coerce_bool(row.get(field), field, 0)
-        return _required_int(row.get(field), field, 0, minimum=1)
+        return row.get(field, "").strip() or None
     except ValueError:
         return None
 
 
-def _payload_row(number: int, mode: str, row: dict[str, str], trait_ids: dict[str, set[int]]) -> dict[str, Any]:
+def _payload_row(number: int, mode: str, row: dict[str, str], trait_ids: dict[str, set[str]]) -> dict[str, Any]:
     if _holds_placeholders(row):
         row = {**row, **dict.fromkeys(PROFILE_COLUMNS, "")}
     if mode == "partner":
@@ -107,7 +107,7 @@ def _payload_row(number: int, mode: str, row: dict[str, str], trait_ids: dict[st
     }
 
 
-def load_profiles(path: Path, trait_ids: dict[str, set[int]]) -> dict[str, Any]:
+def load_profiles(path: Path, trait_ids: dict[str, set[str]]) -> dict[str, Any]:
     """Read the editable profiles without changing the file."""
     version = _version(path)
     headers, rows = _read_table(path)
@@ -130,7 +130,7 @@ def load_profiles(path: Path, trait_ids: dict[str, set[int]]) -> dict[str, Any]:
 
 def save_profiles(
     path: Path,
-    trait_ids: dict[str, set[int]],
+    trait_ids: dict[str, set[str]],
     source_version: str,
     updates: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -150,15 +150,19 @@ def save_profiles(
         if not _is_editable(mode, record):
             raise ValueError("An edited row is not an active instructor. Reopen the editor.")
         for field in STYLE_COLOR_PROFILE_COLUMNS:
-            if fields.get(field) is not None and fields[field] not in trait_ids[field.split("_")[1]]:
-                raise ValueError("Choose a color and style from the current reference tables.")
+            if fields.get(field) is not None:
+                trait_id = str(fields[field]).strip()
+                if trait_id not in trait_ids[field.split("_")[1]]:
+                    raise ValueError("Choose a color and style from the current reference tables.")
+                fields[field] = trait_id
         if not fields:
             continue
         if _holds_placeholders(record):
             # Staff never confirmed these values, so only their edits remain.
             record.update(dict.fromkeys(PROFILE_COLUMNS, ""))
         record.update({
-            field: "" if value is None else str(int(value)) for field, value in fields.items()
+            field: "" if value is None else str(int(value)) if isinstance(value, bool) else value
+            for field, value in fields.items()
         })
         record.update({marker: "0" for marker in _MARKERS if marker in record})
         # Blank fields keep the instructor incomplete without a marker.

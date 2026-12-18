@@ -335,3 +335,21 @@ class TestConvenienceMethods:
         assert pair_obj == pair_ids
         assert s1_obj == s1_ids
         assert s2_obj == s2_ids
+
+
+def test_single_available_trait_earns_top_rank_without_dividing_by_zero():
+    scorer = CompatibilityScorer({("001", "only-color"): 1}, {("001", "only-style"): 1})
+    for style_code in ("HE", "DIA"):
+        result = scorer.score("001", "only-color", "only-color", "only-style", "only-style", style_code)
+        assert result.combined_score == 100
+        assert result.color_score.total_options == result.style_score.total_options == 1
+
+
+def test_dia_bounds_use_loaded_style_count():
+    styles = {("001", f"style-{rank}"): rank for rank in range(1, 8)}
+    scorer = CompatibilityScorer({("001", "color"): 1}, styles)
+    best = scorer.score_style("001", "style-2", "style-1", "DIA")
+    worst = scorer.score_style("001", "style-2", "style-7", "DIA")
+    assert best.bounds == worst.bounds == (5, 17)
+    assert best.normalized == 100
+    assert worst.normalized == 0

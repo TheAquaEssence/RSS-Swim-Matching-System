@@ -104,7 +104,10 @@ function invalidateOverviewState() {
 // ==================== API HELPERS ====================
 async function api(path) {
   const resp = await fetch(path, { cache: 'no-store' });
-  if (!resp.ok) throw new Error(`API ${path} returned ${resp.status}`);
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => null);
+    throw new Error(body?.detail || `API ${path} returned ${resp.status}`);
+  }
   return resp.json();
 }
 
@@ -891,7 +894,7 @@ async function loadMatchDetail(idx) {
 
   } catch (err) {
     console.error('Failed to load match detail:', err);
-    showError('Failed to load match details.');
+    showError(err.message || 'Failed to load match details.');
   }
 }
 

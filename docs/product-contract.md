@@ -236,7 +236,12 @@ Only instructors in the selected pool are available for fixed rosters.
 
 Preserve the shared ranking scorer, current primary/secondary trait weighting,
 DIA handling, pair harmonic mean, and note boosts unless a specific policy
-change is approved. The owner confirmed that captains have baby, adult and
+change is approved. Staff can add and rename colors and teaching styles, then
+reorder preferences for each swimmer type. Editor saves, matching and
+explainability require exactly one rank for each configured swimmer type and
+item, with ranks 1 through the number of items. Compatibility points and
+normalization use those counts. Color, style and swimmer-type IDs are strings
+and retain leading zeroes. The owner confirmed that captains have baby, adult and
 adapted teaching capabilities. Enabling Captain in the instructor panel
 intentionally enables all three capability fields. The solver enforces those
 fields as usual; National Lifeguard certification alone does not establish them.
@@ -305,7 +310,6 @@ not deleted or reclassified by this change.
 | IDs | Integer relations | Preserve release string IDs and leading zeroes required by imports. |
 | Swimmer profiles | One type; secondary type described as future, inconsistently assumed later | Keep one type; questionnaire design and secondary-type scoring are deferred. |
 | Adapted-needs source | Describes the needs flag as derived from diagnosis text in notes | Current internal loader consumes an explicit boolean; import handles exported needs data. Preserve explicit verified input; do not assume notes parsing establishes a diagnosis. |
-| Expandable rankings | Claims additional teaching styles require only CSV edits | Current scoring normalization assumes four colors and six styles. Additional dimensions require a deliberate scorer/validation change; they are not a release feature. |
 | Missing survey data | Seven swimmer types described | Release includes Non-Response / Unknown (canonical ID 8), with review flags. Preserve that fallback and document it accurately. |
 
 ## Import and export behavior

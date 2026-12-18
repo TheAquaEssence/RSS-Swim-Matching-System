@@ -302,6 +302,10 @@ html[data-theme="light"] .drawer-close:hover {
   font-weight: 600;
 }
 
+.rankings-editor-name-input {
+  width: 100%;
+}
+
 .rankings-editor-item-controls {
   gap: 5px;
 }

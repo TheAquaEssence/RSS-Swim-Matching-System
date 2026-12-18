@@ -1,6 +1,5 @@
 """What-If Engine for instant swap/relax/tune queries using CompatibilityScorer."""
 
-import os
 import math
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -34,19 +33,12 @@ class WhatIfEngine:
         self._color_rankings = color_rankings
         self._style_rankings = style_rankings
 
-        # Load label lookups from source CSVs
-        self._color_labels = {}
-        self._style_labels = {}
-        self._style_codes = {}
-        colors_path = os.path.join(source_dir, "personality_colors.csv")
-        styles_path = os.path.join(source_dir, "instructor_styles.csv")
-        if os.path.exists(colors_path):
-            df = pd.read_csv(colors_path)
-            self._color_labels = dict(zip(df["color_id"].astype(int), df["color_name"]))
-        if os.path.exists(styles_path):
-            df = pd.read_csv(styles_path)
-            self._style_labels = dict(zip(df["style_id"].astype(int), df["style_name"]))
-            self._style_codes = dict(zip(df["style_id"].astype(int), df["style_code"]))
+        colors = pd.read_csv(Path(source_dir) / "personality_colors.csv", dtype=str, keep_default_na=False)
+        self._color_labels = dict(zip(colors["color_id"].str.strip(), colors["color_name"]))
+        styles = pd.read_csv(Path(source_dir) / "instructor_styles.csv", dtype=str, keep_default_na=False)
+        style_ids = styles["style_id"].str.strip()
+        self._style_labels = dict(zip(style_ids, styles["style_name"]))
+        self._style_codes = dict(zip(style_ids, styles["style_code"].str.strip()))
 
     def group_profiles(self, swimmer_id):
         for match in self.dm.matches:
@@ -89,14 +81,18 @@ class WhatIfEngine:
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
         """Score a swimmer-instructor pair and return breakdown."""
         s = scorer or self._default_scorer
-        style_code = self._style_codes.get(instructor_profile["primary_style_id"], "")
+        # Profiles from earlier jobs can still have numeric reference IDs.
+        pc_id = str(instructor_profile["primary_color_id"])
+        sc_id = str(instructor_profile["secondary_color_id"])
+        ps_id = str(instructor_profile["primary_style_id"])
+        ss_id = str(instructor_profile["secondary_style_id"])
         result = s.score(
-            swimmer_type_id=swimmer_profile["swimmer_type_id"],
-            primary_color_id=instructor_profile["primary_color_id"],
-            secondary_color_id=instructor_profile["secondary_color_id"],
-            primary_style_id=instructor_profile["primary_style_id"],
-            secondary_style_id=instructor_profile["secondary_style_id"],
-            primary_style_code=style_code,
+            swimmer_type_id=str(swimmer_profile["swimmer_type_id"]),
+            primary_color_id=pc_id,
+            secondary_color_id=sc_id,
+            primary_style_id=ps_id,
+            secondary_style_id=ss_id,
+            primary_style_code=self._style_codes.get(ps_id, ""),
         )
 
         cs = result.color_score
@@ -110,42 +106,42 @@ class WhatIfEngine:
             "detail": {
                 "primary_color": {
                     "rank": cs.primary_rank,
-                    "of": 4,
+                    "of": cs.total_options,
                     "points": cs.primary_points,
                     "weight": 2.0,
                     "weighted": cs.primary_weighted,
-                    "label": self._color_labels.get(instructor_profile["primary_color_id"], "?"),
+                    "label": self._color_labels.get(pc_id, "?"),
                 },
                 "secondary_color": {
                     "rank": cs.secondary_rank,
-                    "of": 4,
+                    "of": cs.total_options,
                     "points": cs.secondary_points,
                     "weight": 1.0,
                     "weighted": cs.secondary_weighted,
-                    "label": self._color_labels.get(instructor_profile["secondary_color_id"], "?"),
+                    "label": self._color_labels.get(sc_id, "?"),
                 },
                 "color_raw_total": cs.raw_total,
-                "color_min": 4.0,
-                "color_max": 11.0,
+                "color_min": cs.bounds[0],
+                "color_max": cs.bounds[1],
                 "primary_style": {
                     "rank": ss.primary_rank,
-                    "of": 6,
+                    "of": ss.total_options,
                     "points": ss.primary_points,
                     "weight": 2.0 if not ss.is_dia else 0,
                     "weighted": ss.primary_weighted,
-                    "label": self._style_labels.get(instructor_profile["primary_style_id"], "?"),
+                    "label": self._style_labels.get(ps_id, "?"),
                 },
                 "secondary_style": {
                     "rank": ss.secondary_rank,
-                    "of": 6,
+                    "of": ss.total_options,
                     "points": ss.secondary_points,
                     "weight": 1.0 if not ss.is_dia else 2.0,
                     "weighted": ss.secondary_weighted,
-                    "label": self._style_labels.get(instructor_profile["secondary_style_id"], "?"),
+                    "label": self._style_labels.get(ss_id, "?"),
                 },
                 "style_raw_total": ss.raw_total,
-                "style_min": 4.0 if not ss.is_dia else 5.0,
-                "style_max": 17.0 if not ss.is_dia else 15.0,
+                "style_min": ss.bounds[0],
+                "style_max": ss.bounds[1],
             },
         }
 

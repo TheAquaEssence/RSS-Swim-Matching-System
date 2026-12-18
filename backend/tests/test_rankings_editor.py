@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from backend import db, server
 from backend.launch_auth import LAUNCH_TOKEN_HEADER, LaunchTokenAuth
-from backend.services.rankings_editor import build_ranking_rows, validate_ranking_order
+from backend.services.rankings_editor import build_ranking_rows
 
 LOAD = "/api/rankings_editor/load"
 SAVE = "/api/rankings_editor/save"
@@ -205,7 +205,7 @@ def test_invalid_order_leaves_writable_csvs_unchanged(client, files, monkeypatch
     items = [first, second]
     key = first["client_key"]
     order = [key, key] if invalid == "duplicate" else [key]
-    message = "Each swimmer type must rank every item exactly once"
+    message = f"{files.kind.capitalize()} rankings: " + ("duplicate ranking" if invalid == "duplicate" else "incomplete rankings")
     if invalid == "duplicate_client_key":
         items = [first, {**second, "client_key": key}]
         message = "Each rankings item needs a unique key"
@@ -221,7 +221,8 @@ def test_invalid_order_leaves_writable_csvs_unchanged(client, files, monkeypatch
 
     assert response.status_code == 400
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {"ok": False, "error": message}
+    assert response.json()["ok"] is False
+    assert message in response.json()["error"]
     assert {path: path.read_bytes() for path in before} == before
 
 
@@ -262,7 +263,10 @@ def test_rankings_routes_apply_host_token_and_request_validation(services, files
     payload = {"purpose": files.purpose}
     if route == SAVE:
         item = {"client_key": "existing-01", "id": "01", "name": "First"}
-        payload.update(items=[item], swimmer_types=[{"id": "01", "item_keys": ["existing-01"]}])
+        payload.update(
+            items=[item],
+            swimmer_types=[{"id": type_id, "item_keys": ["existing-01"]} for type_id in ("01", "2")],
+        )
 
     response = client.post(route, json=payload)
     assert response.status_code == 401
@@ -284,9 +288,8 @@ def test_build_ranking_rows_preserves_inputs():
     swimmers = [{"id": "003", "item_keys": ["new", "existing"]}]
     before = deepcopy((items, swimmers, lookup))
 
-    validate_ranking_order(items, swimmers)
     updated_lookup, rankings, updated = build_ranking_rows(
-        items, swimmers, list(lookup[0]), lookup, "color_id", "color_name",
+        items, swimmers, list(lookup[0]), lookup, [{"swimmer_type_id": "003"}], "color_id", "color_name",
     )
 
     assert updated is True

@@ -140,14 +140,14 @@
 
     const kindTitle = rankingsEditorState.kind === "color" ? "Color" : "Style";
     if (title) title.textContent = `Edit ${kindTitle} Rankings`;
-    if (subtitle) subtitle.textContent = `Reorder ${rankingsEditorState.item_plural} for each swimmer type and save back to the selected files and rankings workbook.`;
+    if (subtitle) subtitle.textContent = `Reorder ${rankingsEditorState.item_plural} for each swimmer type and save to the selected files.`;
     if (fileMeta) {
       const rankName = getFileNameFromPath(rankingsEditorState.rankings_path);
       const lookupName = getFileNameFromPath(rankingsEditorState.lookup_path);
       fileMeta.textContent = `${rankName} + ${lookupName}`;
     }
     if (hint) {
-      hint.textContent = `Drag, use arrows, or delete items here. Adding a new ${rankingsEditorState.item_singular} inserts it at rank #1 for every swimmer type.`;
+      hint.textContent = `Edit names here or use drag and arrows to reorder. Adding a new ${rankingsEditorState.item_singular} inserts it at rank #1 for every swimmer type.`;
     }
     if (input) {
       input.placeholder = `Add a new ${rankingsEditorState.item_singular}`;
@@ -212,9 +212,28 @@
       const body = document.createElement("div");
       body.className = "rankings-editor-item-body";
 
-      const name = document.createElement("div");
-      name.className = "rankings-editor-item-name";
-      name.textContent = item.name;
+      const name = document.createElement("input");
+      name.type = "text";
+      name.className = "rankings-editor-item-name rankings-editor-name-input";
+      name.value = item.name;
+      name.setAttribute("aria-label", `${kindTitle} name at rank ${index + 1}`);
+      name.addEventListener("change", () => {
+        const newName = name.value.trim();
+        const taken = getRankingsEditorItems().some((other) =>
+          other.client_key !== item.client_key && other.name.trim().toLowerCase() === newName.toLowerCase()
+        );
+        if (!newName || taken) {
+          name.value = item.name;
+          setRankingsEditorError(taken ? `That ${rankingsEditorState.item_singular} already exists.`
+            : `Enter a ${rankingsEditorState.item_singular} name.`);
+          return;
+        }
+        rankingsEditorState.swimmer_types.forEach((entry) => {
+          entry.items.find((other) => other.client_key === item.client_key).name = newName;
+        });
+        name.value = newName;
+        setRankingsEditorError("");
+      });
 
       body.append(name);
 
@@ -347,7 +366,7 @@
       if (output) {
         output.textContent =
           `Saved ${rankingsEditorState.item_plural} for ${getFileNameFromPath(rankingsEditorState.rankings_path)}.\n` +
-          `New items were also written to ${getFileNameFromPath(rankingsEditorState.lookup_path)} when needed.` +
+          `Changes to the available items were written to ${getFileNameFromPath(rankingsEditorState.lookup_path)} when needed.` +
           (result?.workbook_synced
             ? `\nUpdated workbook: ${getFileNameFromPath(result.workbook_path)}`
             : (result?.workbook_warning ? `\nWorkbook warning: ${result.workbook_warning}` : ""));
@@ -803,7 +822,7 @@
     if (rankingsEditorPicker) {
       rankingsEditorPicker.addEventListener("change", () => {
         if (!rankingsEditorState) return;
-        rankingsEditorState.activeSwimmerTypeId = Number(rankingsEditorPicker.value);
+        rankingsEditorState.activeSwimmerTypeId = rankingsEditorPicker.value;
         setRankingsEditorError("");
         renderRankingsEditor();
       });

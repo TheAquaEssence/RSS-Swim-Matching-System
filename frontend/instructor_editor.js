@@ -551,15 +551,16 @@ async function saveInstructorEditForm() {
 
   const getVal     = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
   const getChecked = (id) => { const el = document.getElementById(id); return el?.checked ? 1 : 0; };
+  const getIdOrNull = (id) => getVal(id) || null;
   const getIntOrNull = (id) => { const v = getVal(id); return v === "" ? null : parseInt(v, 10); };
 
   const fields = {
     first_name:          getVal("instructor-edit-first-name").trim(),
     last_name:           getVal("instructor-edit-last-name").trim(),
-    primary_color_id:    getIntOrNull("instructor-edit-primary-color"),
-    secondary_color_id:  getIntOrNull("instructor-edit-secondary-color"),
-    primary_style_id:    getIntOrNull("instructor-edit-primary-style"),
-    secondary_style_id:  getIntOrNull("instructor-edit-secondary-style"),
+    primary_color_id:    getIdOrNull("instructor-edit-primary-color"),
+    secondary_color_id:  getIdOrNull("instructor-edit-secondary-color"),
+    primary_style_id:    getIdOrNull("instructor-edit-primary-style"),
+    secondary_style_id:  getIdOrNull("instructor-edit-secondary-style"),
     can_teach_babies:    getIntOrNull("instructor-edit-can-teach-babies"),
     can_teach_adults:    getIntOrNull("instructor-edit-can-teach-adults"),
     can_teach_adapted:   getIntOrNull("instructor-edit-can-teach-adapted"),

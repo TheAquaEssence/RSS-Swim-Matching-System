@@ -402,8 +402,8 @@ def test_apply_field_subset_recomputes_profile_source(db):
         [{"instructor_id": "101", "fields": ["secondary_color_id", "secondary_style_id"]}],
     )
     inst = get_instructor("101")
-    assert inst["secondary_color_id"] == 2
-    assert inst["secondary_style_id"] == 4
+    assert inst["secondary_color_id"] == "2"
+    assert inst["secondary_style_id"] == "4"
     assert inst["profile_source"] == 0           # now complete
     assert inst["used_default_profile"] == 0
 
@@ -417,7 +417,7 @@ def test_apply_dict_entry_for_new_instructor_takes_full_row(db):
     assert (result["created"], result["updated"]) == (1, 0)
     inst = get_instructor("101")
     assert inst["first_name"] == "Ada"
-    assert inst["primary_color_id"] == 1
+    assert inst["primary_color_id"] == "1"
 
 
 # ---------------------------------------------------------------------------

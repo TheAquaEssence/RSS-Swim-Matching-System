@@ -175,6 +175,8 @@ def test_schema_6_clears_unconfirmed_qualifications(tmp_path, monkeypatch):
             (json.dumps(snapshot),),
         )
 
+    # The next migration preserves the legacy traits as text, including on undo.
+    rows = [(*row[:2], str(row[2]) if row[2] is not None else None, *row[3:]) for row in rows]
     expected = [
         rows[0],
         (*rows[1][:4], None, None, None, 1, 1, *rows[1][9:]),
@@ -183,7 +185,7 @@ def test_schema_6_clears_unconfirmed_qualifications(tmp_path, monkeypatch):
     ]
     for _ in range(2):
         db.init_db(path)
-        assert _schema_version(path) == db.CURRENT_SCHEMA_VERSION == 6
+        assert _schema_version(path) == db.CURRENT_SCHEMA_VERSION
         with sqlite3.connect(str(path)) as con:
             assert con.execute(f"SELECT {columns} FROM instructors ORDER BY instructor_id").fetchall() == expected
 

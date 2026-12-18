@@ -345,27 +345,22 @@ Important note:
 
 Use the `swimmer_type_color_rankings.csv` row and click **Edit rankings**.
 
-This editor lets you reorder the color preferences for each swimmer type.
-
-How it works:
-
-- Pick a swimmer type from the drop-down.
-- Drag items or use the move buttons to change the order.
-- Save when done.
-
-Best practice:
-
-- If you need a brand new color, add it through `personality_colors.csv` first, then reopen the rankings editor and place it correctly for each swimmer type.
+Pick a swimmer type, then drag colors or use the move buttons to set that
+type's preference order. To add a color, enter its name and click **Add**.
+It starts at rank 1 for every swimmer type. Review its position in each list
+before saving. To rename a color, edit its name in any list. The new name
+applies to every swimmer type and the color keeps its ID.
 
 ### 7.5 Edit Style Rankings
 
 Use the `swimmer_type_style_rankings.csv` row and click **Edit rankings**.
+Add, rename and reorder teaching styles the same way as colors.
 
-This editor works the same way as the color rankings editor, but for instructor teaching styles.
-
-Best practice:
-
-- If you need a brand new style, add it through `instructor_styles.csv` first, then reopen the rankings editor and place it correctly for each swimmer type.
+Each swimmer type must rank every available color and style exactly once.
+Matching and score explanations use the number of choices in the reference
+tables saved with that run. If you edit the available items using **Add / edit**
+on a separate reference table, reopen **Edit rankings**, review every swimmer
+type's list, and save it before matching.
 
 ### 7.6 Edit Profiles In The Selected Instructor File
 

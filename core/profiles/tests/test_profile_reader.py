@@ -69,7 +69,7 @@ class TestBuildSwimmerProfiles:
         assert swimmer["first_name"] == "Alice"
         assert swimmer["last_name"] == "Smith"
         assert swimmer["name"] == "Alice Smith"
-        assert swimmer["swimmer_type_id"] == 1
+        assert swimmer["swimmer_type_id"] == "1"
         assert swimmer["swimmer_type_name"] == "The Nervous/New"
         assert swimmer["skill_level"] == 3
         assert swimmer["age"] == 7.0
@@ -122,7 +122,7 @@ class TestBuildSwimmerProfiles:
             types_path=data_dir / "swimmer_types.csv",
         )
         swimmer = profiles["swimmers"]["103"]
-        assert swimmer["swimmer_type_id"] == 8
+        assert swimmer["swimmer_type_id"] == "8"
         assert swimmer["swimmer_type_name"] == "Non-Response / Unknown"
 
 

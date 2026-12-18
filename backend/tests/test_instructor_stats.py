@@ -56,18 +56,18 @@ def test_stats_counts(client):
     assert caps["is_team_captain"] == 1
 
     colors = {c["id"]: c for c in data["colors"]}
-    assert colors[1]["primary"] == 2
-    assert colors[2]["primary"] == 1
-    assert colors[2]["secondary"] == 1
-    assert colors[3]["secondary"] == 1
+    assert colors["1"]["primary"] == 2
+    assert colors["2"]["primary"] == 1
+    assert colors["2"]["secondary"] == 1
+    assert colors["3"]["secondary"] == 1
     # 103 has no secondary color → counted under id None
     assert colors[None]["secondary"] == 1
     assert colors[None]["primary"] == 0
 
     styles = {s["id"]: s for s in data["styles"]}
-    assert styles[3]["primary"] == 2
-    assert styles[4]["primary"] == 1
-    assert styles[4]["secondary"] == 2
+    assert styles["3"]["primary"] == 2
+    assert styles["4"]["primary"] == 1
+    assert styles["4"]["secondary"] == 2
 
 
 def test_stats_entries_have_names(client):

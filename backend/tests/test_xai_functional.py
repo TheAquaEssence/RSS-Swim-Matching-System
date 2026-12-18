@@ -222,7 +222,7 @@ def test_pair_comparisons_use_production_aggregation_and_bonus(client, fixed_pai
     scorer = CompatibilityScorer(*rankings)
     weights = {"color_vs_style": 0.7}
     tuned = CompatibilityScorer(*rankings, weights={**SCORING_WEIGHTS, **weights})
-    args = (2, 1, 1, 2, 1, 3, "NR")
+    args = ("2", "1", "1", "2", "1", "3", "NR")
     base, first, second = scorer.score_pair(*args)
     assert first != second
     expected = base + 15

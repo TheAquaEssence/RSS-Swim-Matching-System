@@ -238,7 +238,7 @@ def test_bundle_reimport_preserves_existing_curated_instructor_profile(tmp_path)
     assert response.status_code == 200
     assert response.json()["instructors_added"] == 0
     instructor = services.repository.get_instructor("00301")
-    assert instructor["primary_color_id"] == 4
+    assert instructor["primary_color_id"] == "4"
     assert instructor["can_teach_adapted"] == 1
 
 
@@ -254,8 +254,8 @@ def test_panel_capabilities_survive_bundle_reimport_and_database_reopen(tmp_path
         ('can_teach_babies', 'can_teach_adults', 'can_teach_adapted'), capabilities,
     ))
     profile = {
-        'primary_color_id': 4, 'secondary_color_id': 3,
-        'primary_style_id': 2, 'secondary_style_id': 1,
+        'primary_color_id': '4', 'secondary_color_id': '3',
+        'primary_style_id': '2', 'secondary_style_id': '1',
         'is_team_captain': 0, **fields,
     }
     # Exercise the same PATCH endpoint used by the instructor edit form.

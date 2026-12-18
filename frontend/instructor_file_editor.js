@@ -46,7 +46,7 @@
     select.className = "instructor-style-color-editor-select";
     select.setAttribute("aria-label", label);
     const isQualification = options === QUALIFICATION_OPTIONS;
-    const current = value === null ? "" : String(Number(value));
+    const current = String(value ?? "");
     const choices = [["", "Not set"], ...options.map((option) => [
       String(option.id), isQualification ? option.name : `${option.name} (${option.id})`,
     ])];
@@ -63,7 +63,7 @@
     select.addEventListener("change", () => {
       markUnset();
       if (select.value === "") onChange(null);
-      else onChange(isQualification ? select.value === "1" : Number(select.value));
+      else onChange(isQualification ? select.value === "1" : select.value);
     });
     return select;
   }

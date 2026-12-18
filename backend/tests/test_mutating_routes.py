@@ -200,7 +200,7 @@ def test_valid_editor_request_updates_only_selected_copy(services, tmp_path):
     response = client.post(f"{editor}/save", json=body)
     assert response.status_code == 200
     saved, = response.json()["instructors"]
-    assert (saved["primary_color_id"], saved["can_teach_babies"], saved["can_teach_adults"]) == (3, True, None)
+    assert (saved["primary_color_id"], saved["can_teach_babies"], saved["can_teach_adults"]) == ("3", True, None)
     assert "can_teach_babies" not in saved["missing_fields"] and "can_teach_adults" in saved["missing_fields"]
     stale = client.post(f"{editor}/save", json=body)
     assert stale.status_code == 400 and "changed" in stale.json()["error"]

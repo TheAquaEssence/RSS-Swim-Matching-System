@@ -11,10 +11,10 @@ from backend.instructor_source_editor import PROFILE_COLUMNS, load_profiles, sav
 from backend.spreadsheet_import import read_tabular_file_text
 from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
 
-TRAITS = {"color": {1, 2, 3, 4}, "style": {1, 2, 3, 4, 5, 6}}
+TRAITS = {"color": {"1", "2", "3", "4"}, "style": {"1", "2", "3", "4", "5", "6"}}
 QUALIFICATIONS = ["can_teach_babies", "can_teach_adults", "can_teach_adapted"]
 COMPLETE = {
-    "primary_color_id": 4, "secondary_color_id": 3, "primary_style_id": 2, "secondary_style_id": 1,
+    "primary_color_id": "4", "secondary_color_id": "3", "primary_style_id": "2", "secondary_style_id": "1",
     "can_teach_babies": False, "can_teach_adults": True, "can_teach_adapted": False,
 }
 HEADER = "instructor_id,first_name,last_name," + ",".join(PROFILE_COLUMNS)
@@ -197,7 +197,7 @@ def test_unrecognized_values_are_reported_without_being_replaced(tmp_path):
     path.write_text(HEADER + "\n007,Synthetic,One,999,2,3,4,maybe,0,0\n", encoding="utf-8")
     row, = load_profiles(path, TRAITS)["instructors"]
     assert row["missing_fields"] == ["primary_color_id", "can_teach_babies"]
-    assert row["primary_color_id"] == 999 and row["can_teach_babies"] is None
+    assert row["primary_color_id"] == "999" and row["can_teach_babies"] is None
     assert rows_of(path)[0]["can_teach_babies"] == "maybe"
 
 
