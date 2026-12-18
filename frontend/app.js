@@ -236,6 +236,7 @@ async function loadLatestGeneratedResult() {
     }
 
     renderResults(result);
+    setMatchingWorkflowState("recovered");
   } catch {
     // Leave the page in its normal empty state if no previous result is available.
   }

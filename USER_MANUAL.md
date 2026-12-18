@@ -178,6 +178,11 @@ When you click **Generate matching**, Aqua Essence:
 5. Runs matching in an isolated worker.
 6. Opens the **Results** workspace.
 
+The matching workflow highlights **Sources** while you prepare a run, **Generate**
+while a request is active, and **Review** after a result is ready or restored.
+If you cancel the assignment choice or the attempt fails, the indicator returns
+to **Sources**. You can still open an earlier successful result in **Results**.
+
 ### Step 5: Review the outputs
 
 After a successful run, the UI shows:

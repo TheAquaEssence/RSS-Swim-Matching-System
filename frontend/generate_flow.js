@@ -135,6 +135,27 @@ function renderGenerateErrorHtml(result) {
 let dataSourcesSummarySettings = null;
 let generationInProgress = false;
 
+const WORKFLOW_STEP = {
+  sources: "sources",
+  generating: "generate",
+  "assignment-choice": "sources",
+  cancelled: "sources",
+  failed: "sources",
+  "timed-out": "sources",
+  succeeded: "review",
+  recovered: "review",
+};
+
+function setMatchingWorkflowState(state) {
+  const workflow = document.getElementById("matchingWorkflow");
+  if (!workflow) return;
+  workflow.dataset.state = state;
+  for (const step of workflow.querySelectorAll("[data-step]")) {
+    if (step.dataset.step === WORKFLOW_STEP[state]) step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
+  }
+}
+
 function renderDataSourcesSummary() {
   const el = document.getElementById("dataSourcesSummary");
   if (!el) return;
@@ -418,6 +439,7 @@ function wireGenerateFlow() {
   generateButton.addEventListener("click", async () => {
     if (generationInProgress) return;
     generationInProgress = true;
+    setMatchingWorkflowState("generating");
     generateButton.disabled = true;
     generateButton.setAttribute("aria-busy", "true");
     generateButton.textContent = "Generating matching\u2026";
@@ -437,12 +459,19 @@ function wireGenerateFlow() {
       let resp = await sendGeneration();
       let result = await resp.json().catch(() => ({}));
       if (result.error_kind === 'assignment_choice_required') {
+        setMatchingWorkflowState("assignment-choice");
         const choice = await chooseExistingAssignments(result.existing_assignments || []);
-        if (!choice) { output.textContent = 'Matching cancelled. Existing assignments were not changed.'; return; }
+        if (!choice) {
+          setMatchingWorkflowState("cancelled");
+          output.textContent = 'Matching cancelled. Existing assignments were not changed.';
+          return;
+        }
+        setMatchingWorkflowState("generating");
         resp = await sendGeneration(choice, result.assignment_fingerprint);
         result = await resp.json().catch(() => ({}));
       }
       if (!resp.ok || !result?.ok) {
+        setMatchingWorkflowState(result?.error_kind === "solver_timeout" ? "timed-out" : "failed");
         output.innerHTML = renderGenerateErrorHtml(result);
         if (["invalid_input", "missing_input_file", "empty_input_file"].includes(result?.error_kind)) {
           await window.AquaSettingsFiles.refreshUiFromHost().catch(() => {});
@@ -463,12 +492,16 @@ function wireGenerateFlow() {
 
       if (result.matches || result.summary) {
         renderResults(result);
+        setMatchingWorkflowState("succeeded");
         showWorkspaceView("results");
         if (!diagnosticsHtml && !warningsHtml) {
           output.classList.add("hidden");
         }
+      } else {
+        setMatchingWorkflowState("failed");
       }
     } catch {
+      setMatchingWorkflowState("failed");
       output.classList.remove("hidden");
       output.innerHTML = renderGenerateErrorHtml(null);
     } finally {
