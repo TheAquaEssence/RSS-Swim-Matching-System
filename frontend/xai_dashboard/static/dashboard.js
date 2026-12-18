@@ -1195,8 +1195,8 @@ function buildLegendCards() {
       <span class="legend-card-toggle">▼</span>
     </div>
     <div class="legend-card-body" id="legend-norm-body">
-      Raw points differ between sections (colour has fewer options than style).
-      Normalising puts every section on the same 0–100 scale so they can be fairly compared and averaged.
+      The colour and style lists can have different numbers of options.
+      Each is normalised separately to a 0–100 scale so the scores can be compared and averaged.
       The green bar and value show the highest-scoring instructor for each section.
     </div>
   </div>`;
