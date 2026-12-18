@@ -24,6 +24,15 @@ SINGLE = "002,Mon,09:00,09:30,013,\n"
 DEMO = server.APP_ROOT / "examples" / "demo" / "matching"
 
 
+@pytest.mark.parametrize(("directory", "is_demo"), [
+    ("examples/demo/matching", True),
+    ("data/generated", True),
+    ("data/source", False),
+])
+def test_run_source_classification(tmp_path, directory, is_demo):
+    assert source_readiness.synthetic_source(tmp_path / directory / "swimmers.csv") is is_demo
+
+
 @pytest.fixture
 def slot(tmp_path):
     services = _test_services(tmp_path)

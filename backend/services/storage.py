@@ -74,18 +74,6 @@ class StorageService:
         except ValueError:
             return abs_path.as_posix()
 
-    def is_repo_sample_or_generated_path(self, path: Path) -> bool:
-        for base in (
-            self.app_root / "examples" / "demo" / "matching",
-            self.app_root / "data" / "generated",
-        ):
-            try:
-                path.resolve().relative_to(base.resolve())
-                return True
-            except ValueError:
-                continue
-        return False
-
     # -- Settings persistence -----------------------------------------------
 
     def read_settings_payload(self) -> dict:
