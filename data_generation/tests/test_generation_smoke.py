@@ -1,6 +1,6 @@
 """Smoke tests for the data_generation pipeline (D5).
 
-Runs the generator chain (swimmers → instructors → classes → historical
+Runs the generator chain (instructors → classes and swimmers → historical
 pairings) into a temp directory and checks the outputs are structurally
 valid for the solver: files exist, required columns are present, and basic
 invariants (ID references, age range, capability flags) hold.
@@ -9,7 +9,6 @@ invariants (ID references, age range, capability flags) hold.
 import pandas as pd
 import pytest
 
-from data_generation.generate_swimmers import generate_swimmers
 from data_generation.generate_instructors import generate_instructors
 from data_generation.generate_classes import generate_classes
 from data_generation.generate_historical_pairings import generate_historical_pairings
@@ -18,9 +17,8 @@ from data_generation.generate_historical_pairings import generate_historical_pai
 @pytest.fixture(scope="module")
 def generated_dir(tmp_path_factory):
     d = str(tmp_path_factory.mktemp("generated"))
-    generate_swimmers(d, num_swimmers=20)
     generate_instructors(d, seed=1, num_instructors=5)
-    generate_classes(d, seed=1)  # rewrites swimmers.csv filtered to the chosen slot
+    generate_classes(d, seed=1)
     generate_historical_pairings(d)
     return d
 

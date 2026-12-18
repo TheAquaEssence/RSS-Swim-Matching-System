@@ -59,56 +59,6 @@ function renderGenerateWarningsHtml(warnings) {
   );
 }
 
-function extractMissingInstructorName(errorText) {
-  const match = String(errorText || "").match(/No instructor found matching '([^']+)'/);
-  return match ? match[1] : "";
-}
-
-function summarizeMissingInstructorNames(result) {
-  const diagnosticsList = Array.isArray(result?.import_diagnostics?.missing_instructors)
-    ? result.import_diagnostics.missing_instructors.filter(Boolean)
-    : [];
-
-  const names = diagnosticsList.length > 0
-    ? diagnosticsList
-    : (() => {
-        const single = extractMissingInstructorName(result?.error || "");
-        return single ? [single] : [];
-      })();
-
-  if (names.length === 0) {
-    return { names: [], summaryHtml: "" };
-  }
-
-  const shown = names.slice(0, 3);
-  const extraCount = Math.max(names.length - shown.length, 0);
-  const parts = shown.map((name) => `<code>${esc(String(name))}</code>`);
-  let summaryHtml = parts.join(", ");
-  if (extraCount > 0) {
-    summaryHtml += `, and ${esc(String(extraCount))} more`;
-  }
-  return { names, summaryHtml };
-}
-
-function summarizeMissingRegisteredClasses(result) {
-  const diagnosticsList = Array.isArray(result?.import_diagnostics?.missing_registered_classes)
-    ? result.import_diagnostics.missing_registered_classes.filter(Boolean)
-    : [];
-
-  if (diagnosticsList.length === 0) {
-    return { names: [], summaryHtml: "" };
-  }
-
-  const shown = diagnosticsList.slice(0, 3);
-  const extraCount = Math.max(diagnosticsList.length - shown.length, 0);
-  const parts = shown.map((name) => `<code>${esc(String(name))}</code>`);
-  let summaryHtml = parts.join(", ");
-  if (extraCount > 0) {
-    summaryHtml += `, and ${esc(String(extraCount))} more`;
-  }
-  return { names: diagnosticsList, summaryHtml };
-}
-
 function renderGenerateErrorHtml(result) {
   const errorKind = result?.error_kind;
   const errorText = typeof result?.error === "string" ? result.error : "";
@@ -119,51 +69,10 @@ function renderGenerateErrorHtml(result) {
   }
   const knownErrors = ["Generate is rate-limited. Please wait and try again.", "classes.csv is required", "Solver is unavailable"];
   if (!errorKind && knownErrors.includes(errorText)) return message(errorText);
-  const importError = !errorKind && (result?.import_diagnostics || extractMissingInstructorName(errorText));
+  const importError = !errorKind && result?.import_diagnostics;
   if (!importError && !["missing_input_file", "empty_input_file", "solver_timeout", "solver_failed"].includes(errorKind)) {
     return message("Matching could not finish. Recheck sources and try again.");
   }
-  const missingInstructorSummary = summarizeMissingInstructorNames(importError ? result : null);
-  const missingRegisteredClassSummary = summarizeMissingRegisteredClasses(importError ? result : null);
-  const diagnosticsHtml = importError ? renderImportDiagnosticsHtml(result.import_diagnostics) : "";
-
-  if (missingInstructorSummary.names.length > 0) {
-    return (
-      `<div class="status-error">` +
-      `<span class="status-icon" aria-hidden="true">\u2717</span>` +
-      `<div class="status-warning-body">` +
-      `<div><strong>We couldn't generate because one or more class instructor names could not be matched to the selected instructor file.</strong></div>` +
-      `<div>Missing instructor name${missingInstructorSummary.names.length === 1 ? "" : "s"}: ${missingInstructorSummary.summaryHtml}</div>` +
-      `<ul class="status-warning-list">` +
-      `<li>The app checks full names first, then falls back to first name plus abbreviated last name such as <code>Mitchell M.</code>.</li>` +
-      `<li>Check the instructor name in the selected classes file and make sure it matches the real staff file spelling.</li>` +
-      `<li>Make sure that instructor exists in the selected staff file as an active teaching role.</li>` +
-      `<li>Only these staff positions are imported as instructors: Instructor, Instructor Team Captain, Youth Leader, Aquafit Instructor, and Coach.</li>` +
-      `</ul>` +
-      `${diagnosticsHtml}` +
-      `</div>` +
-      `</div>`
-    );
-  }
-
-  if (missingRegisteredClassSummary.names.length > 0) {
-    return (
-      `<div class="status-error">` +
-      `<span class="status-icon" aria-hidden="true">\u2717</span>` +
-      `<div class="status-warning-body">` +
-      `<div><strong>We couldn't generate because one or more swimmers are registered in class names that do not exist in the selected classes file.</strong></div>` +
-      `<div>Missing class name${missingRegisteredClassSummary.names.length === 1 ? "" : "s"}: ${missingRegisteredClassSummary.summaryHtml}</div>` +
-      `<ul class="status-warning-list">` +
-      `<li>Check the class name in the students file and make sure it matches the selected classes file exactly.</li>` +
-      `<li>Make sure the matching class row exists and is marked active in the selected classes file.</li>` +
-      `<li>If the class title changed in Jackrabbit, refresh the students and classes exports so both files use the same class names.</li>` +
-      `</ul>` +
-      `${diagnosticsHtml}` +
-      `</div>` +
-      `</div>`
-    );
-  }
-
   if (errorKind === "solver_timeout") {
     return (
       `<div class="status-error">` +
@@ -175,7 +84,6 @@ function renderGenerateErrorHtml(result) {
       `<li>Check that the files cover just one slot, then generate again.</li>` +
       `<li>If it keeps timing out with your normal files, re-run once more \u2014 solve times vary between runs.</li>` +
       `</ul>` +
-      `${diagnosticsHtml}` +
       `</div>` +
       `</div>`
     );
@@ -193,7 +101,6 @@ function renderGenerateErrorHtml(result) {
       `<ul class="status-warning-list">` +
       tip +
       `</ul>` +
-      `${diagnosticsHtml}` +
       `</div>` +
       `</div>`
     );
@@ -209,7 +116,6 @@ function renderGenerateErrorHtml(result) {
       `<li>This is usually a mismatch between the selected files \u2014 make sure classes, swimmers, and instructors come from the same export batch.</li>` +
       `<li>If you just changed file selections, double-check each row in Files for this run.</li>` +
       `</ul>` +
-      `${diagnosticsHtml}` +
       `</div>` +
       `</div>`
     );
@@ -220,7 +126,7 @@ function renderGenerateErrorHtml(result) {
     `<span class="status-icon" aria-hidden="true">\u2717</span>` +
     `<div class="status-warning-body">` +
     `<div><strong>Check the imported files before matching.</strong></div>` +
-    `${diagnosticsHtml}` +
+    renderImportDiagnosticsHtml(result.import_diagnostics) +
     `</div>` +
     `</div>`
   );
