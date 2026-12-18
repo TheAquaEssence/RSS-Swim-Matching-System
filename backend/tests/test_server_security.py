@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.server as server
+from backend.tests.generate_support import make_generate_env
 
 
 # ── C2: Job IDs must be cryptographically random ──────────────────────────
@@ -89,26 +90,8 @@ def reset_generate_rate_limit(monkeypatch):
     monkeypatch.setattr(server.application_services.state, "last_generate_started_at", float("-inf"))
 
 
-def _make_generate_env(tmp_path):
-    jobs_dir = tmp_path / "jobs"
-    solvers_dir = tmp_path / "solvers"
-    solver_dir = solvers_dir / "python_cpsat"
-    solver_dir.mkdir(parents=True)
-    jobs_dir.mkdir()
-
-    (solver_dir / "solver_wrapper.py").write_text("# fake solver\n", encoding="utf-8")
-
-    classes_path = tmp_path / "classes.csv"
-    classes_path.write_text("class_id,day_of_week,start_time,end_time\n1,Monday,09:00,09:30\n", encoding="utf-8")
-
-    test_settings = server.make_default_settings()
-    test_settings["last_selected_files"]["classes"] = str(classes_path)
-
-    return jobs_dir, solvers_dir, test_settings
-
-
 def test_generate_handles_result_json_disappearing_before_read(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
     result_path = jobs_dir / "job_test" / "result.json"
     original_read_text = server.Path.read_text
 
@@ -141,7 +124,7 @@ def test_build_request_json_includes_explicit_app_root():
 
 
 def test_generate_still_rejects_empty_result_json(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
 
     def fake_run_solver(executable, request_path, output_path):
         output_path.write_text(" \n", encoding="utf-8")
@@ -159,7 +142,7 @@ def test_generate_still_rejects_empty_result_json(client, tmp_path):
 
 
 def test_generate_rejects_invalid_solver_result_json(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
 
     def fake_run_solver(executable, request_path, output_path):
         output_path.write_text("{not valid json", encoding="utf-8")
@@ -177,7 +160,7 @@ def test_generate_rejects_invalid_solver_result_json(client, tmp_path):
 
 
 def test_generate_rejects_solver_result_missing_required_fields(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
 
     def fake_run_solver(executable, request_path, output_path):
         output_path.write_text(json.dumps({"ok": True, "summary": {}, "matches": []}), encoding="utf-8")
@@ -208,7 +191,7 @@ def test_run_solver_hides_stderr_exit_code_and_paths():
 
 
 def test_generate_hides_missing_solver_path(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
     (solvers_dir / "python_cpsat" / "solver_wrapper.py").unlink()
 
     with patch.object(server.application_services.paths, "solvers_dir", solvers_dir), \
@@ -223,7 +206,7 @@ def test_generate_hides_missing_solver_path(client, tmp_path):
 
 
 def test_generate_rejects_when_generation_already_in_progress(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
 
     with patch.object(server.application_services.paths, "solvers_dir", solvers_dir), \
          patch.object(server.application_services.paths, "jobs_dir", jobs_dir), \
@@ -241,7 +224,7 @@ def test_generate_rejects_when_generation_already_in_progress(client, tmp_path):
 
 
 def test_generate_rejects_requests_inside_cooldown_window(client, tmp_path):
-    jobs_dir, solvers_dir, test_settings = _make_generate_env(tmp_path)
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
 
     with patch.object(server.application_services.paths, "solvers_dir", solvers_dir), \
          patch.object(server.application_services.paths, "jobs_dir", jobs_dir), \
