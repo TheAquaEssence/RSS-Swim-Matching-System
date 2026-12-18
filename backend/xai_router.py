@@ -15,6 +15,7 @@ from typing import Annotated, Callable, Literal, NotRequired, Optional, TypedDic
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.routing import APIRoute
 from fastapi.templating import Jinja2Templates
 from pydantic import Field
 
@@ -30,6 +31,19 @@ _NO_CACHE_HEADERS = {
     "Pragma": "no-cache",
     "Expires": "0",
 }
+
+
+class _ExplanationRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def handle_explanation(request: Request):
+            try:
+                return await handle(request)
+            except InputValidationError as exc:
+                raise HTTPException(status_code=400, detail=str(exc), headers=_NO_CACHE_HEADERS) from exc
+
+        return handle_explanation
 
 
 class RelaxRequest(TypedDict):
@@ -73,7 +87,7 @@ def create_xai_router(
                      so the router always reflects the latest completed job.
         source_dir:  Path to the source data directory (passed to WhatIfEngine).
     """
-    router = APIRouter(prefix="/xai")
+    router = APIRouter(prefix="/xai", route_class=_ExplanationRoute)
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
     # ------------------------------------------------------------------
@@ -85,10 +99,7 @@ def create_xai_router(
         return DataManager(get_job_dir())
 
     def _engine(dm: DataManager) -> WhatIfEngine:
-        try:
-            return WhatIfEngine(dm, source_dir=source_dir)
-        except InputValidationError as exc:
-            raise HTTPException(status_code=400, detail=str(exc), headers=_NO_CACHE_HEADERS) from exc
+        return WhatIfEngine(dm, source_dir=source_dir)
 
     # ------------------------------------------------------------------
     # Dashboard HTML
@@ -216,6 +227,8 @@ def create_xai_router(
                 swimmer_id=data["swimmer_id"],
                 current_instructor_id=data["current_instructor_id"],
             )
+        except InputValidationError:
+            raise
         except Exception:
             return JSONResponse({"ok": False, "error": "Swap exploration failed"}, status_code=500)
         return {"ok": True, **result}
@@ -229,6 +242,8 @@ def create_xai_router(
         engine = _engine(_dm())
         try:
             result = engine.relax_constraint(**data)
+        except InputValidationError:
+            raise
         except Exception:
             return JSONResponse({"ok": False, "error": "Constraint relaxation failed"}, status_code=500)
         if "error" in result:
@@ -244,6 +259,8 @@ def create_xai_router(
         engine = _engine(_dm())
         try:
             results = engine.tune_weights(weights=data.get("weights", {}))
+        except InputValidationError:
+            raise
         except Exception:
             return JSONResponse({"ok": False, "error": "Weight tuning failed"}, status_code=500)
         return {"ok": True, "hypothetical": True, "results": results}

@@ -106,7 +106,9 @@ async function api(path) {
   const resp = await fetch(path, { cache: 'no-store' });
   if (!resp.ok) {
     const body = await resp.json().catch(() => null);
-    throw new Error(body?.detail || `API ${path} returned ${resp.status}`);
+    const error = new Error(body?.detail || `API ${path} returned ${resp.status}`);
+    error.detail = body?.detail;
+    throw error;
   }
   return resp.json();
 }
@@ -815,7 +817,7 @@ async function loadMatchDetail(idx) {
       : api(`/xai/api/match/${idx}/alternatives`).then(r => {
           if (r.ok) cache.alternatives[idx] = r;
           return r;
-        }).catch(() => ({ ok: false, alternatives: [] }));
+        }).catch(error => ({ ok: false, alternatives: [], detail: error.detail }));
     const [detailData, altData] = await Promise.all([detailPromise, altPromise]);
 
     if (!detailData.ok || state.selectedMatchIdx !== idx) return;
@@ -888,8 +890,9 @@ async function loadMatchDetail(idx) {
     } else {
       destroyChart('alternatives');
       alternativesCanvas.style.display = 'none';
-      document.getElementById('alternatives-list').innerHTML =
-        '<p class="empty-msg">Alternative instructors are unavailable because the saved profile data for this run is incomplete.</p>';
+      const message = altData.detail ||
+        'Alternative instructors are unavailable because the saved profile data for this run is incomplete.';
+      document.getElementById('alternatives-list').innerHTML = `<p class="empty-msg">${escapeHtml(message)}</p>`;
     }
 
   } catch (err) {

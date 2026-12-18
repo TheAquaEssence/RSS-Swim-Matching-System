@@ -3,7 +3,9 @@
 Ported from the retired Flask suite (frontend/xai_dashboard/tests/test_app.py)
 so route behavior — not just status codes — stays covered under FastAPI.
 """
+import csv
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -122,6 +124,61 @@ def test_api_match_detail_includes_profiles(client):
     data = client.get("/xai/api/match/0").json()
     assert data["ok"]
     assert data["match"]["swimmer_name"] == "Alice"
+
+
+@pytest.mark.parametrize("profile_format", ["legacy", "legacy decimal", "ambiguous", "exact", "missing"])
+def test_frozen_padded_references_use_numeric_equivalence_only_for_legacy_profiles(
+    client, sample_job_dir, profile_format,
+):
+    expected = client.get("/xai/api/match/0").json()["breakdown"]
+    frozen = sample_job_dir / "reference_inputs"
+    shutil.copytree(SOURCE_DIR, frozen)
+    legacy_color_id = "1.0" if profile_format == "legacy decimal" else "001"
+    for basename, id_col, plain, padded in (
+        ("personality_colors", "color_id", "1", legacy_color_id),
+        ("swimmer_type_color_rankings", "color_id", "1", legacy_color_id),
+        ("instructor_styles", "style_id", "1", "001"),
+        ("swimmer_type_style_rankings", "style_id", "1", "001"),
+        ("swimmer_types", "swimmer_type_id", "2", "002"),
+        ("swimmer_type_color_rankings", "swimmer_type_id", "2", "002"),
+        ("swimmer_type_style_rankings", "swimmer_type_id", "2", "002"),
+    ):
+        path = frozen / f"{basename}.csv"
+        with path.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            headers = reader.fieldnames
+            rows = list(reader)
+        for row in rows:
+            if row[id_col] == plain:
+                row[id_col] = padded
+            elif profile_format in {"ambiguous", "exact"} and id_col == "color_id" and row[id_col] == "4":
+                row[id_col] = plain
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, headers)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    profiles_path = sample_job_dir / "profiles.json"
+    if profile_format in {"exact", "missing"}:
+        profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
+        profiles["swimmers"]["1"]["swimmer_type_id"] = "002"
+        profiles["instructors"]["10"].update(
+            primary_color_id="001" if profile_format == "exact" else "1",
+            secondary_color_id="2", primary_style_id="001", secondary_style_id="3",
+        )
+        profiles_path.write_text(json.dumps(profiles), encoding="utf-8")
+    before = profiles_path.read_bytes()
+
+    detail = client.get("/xai/api/match/0")
+    if profile_format in {"legacy", "legacy decimal", "exact"}:
+        assert detail.is_success, detail.text
+        assert detail.json()["breakdown"] == expected
+    else:
+        assert detail.status_code == 400
+        message = detail.json()["detail"]
+        assert ("ambiguous colour ID 1" if profile_format == "ambiguous" else "colour ID '1'") in message
+        assert "generate a new run" in message
+    assert profiles_path.read_bytes() == before
 
 
 def test_api_match_not_found(client):

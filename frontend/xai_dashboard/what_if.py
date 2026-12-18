@@ -1,11 +1,14 @@
 """What-If Engine for instant swap/relax/tune queries using CompatibilityScorer."""
 
 import math
+from collections.abc import Collection
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
 
+from core.roster_scope import InputValidationError
 from core.scoring.compatibility_scorer import CompatibilityScorer, aggregate_pair_score
 from core.scoring.ranking_loader import RankingLoader
 from core.scoring.config import SCORING_WEIGHTS
@@ -17,21 +20,56 @@ from solvers.python_cpsat.engine.qualifications import qualification_gaps
 _QUALIFICATION_BLOCKERS = {"adapted": "adapted", "baby": "babies", "adult": "adults"}
 
 
+def _profile_reference_id(
+    value: str | int, reference_ids: Collection[str], label: str, *, frozen: bool,
+) -> str:
+    if type(value) is int and frozen:
+        # Older profiles discarded the spelling of integer IDs. A plain ID
+        # can be ambiguous too if the snapshot also contains a padded ID.
+        matches = []
+        for reference_id in reference_ids:
+            if "_" in reference_id:
+                continue
+            try:
+                numeric_id = Decimal(reference_id)
+            except InvalidOperation:
+                continue
+            if numeric_id.is_finite() and numeric_id == value:
+                matches.append(reference_id)
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            choices = ", ".join(repr(reference_id) for reference_id in sorted(matches))
+            raise InputValidationError(
+                f"This older run has an ambiguous {label} ID {value}: {choices}. "
+                "Check the profile IDs in the source files and generate a new run to see the explanation."
+            )
+    elif str(value) in reference_ids:
+        return str(value)
+    raise InputValidationError(
+        f"The {label} ID {value!r} stored with this run is missing from its reference table. "
+        "Check the profile IDs in the source files and generate a new run to see the explanation."
+    )
+
+
 class WhatIfEngine:
     """Provides instant what-if queries using the CompatibilityScorer."""
 
     def __init__(self, data_manager, source_dir: str = "data/source"):
         self.dm = data_manager
+        self._has_frozen_references = False
         job_dir = getattr(data_manager, 'job_dir', None)
         if isinstance(job_dir, (str, Path)):
             snapshot = Path(job_dir) / 'reference_inputs'
             if snapshot.is_dir():
                 source_dir = str(snapshot)
+                self._has_frozen_references = True
         loader = RankingLoader(source_dir)
         color_rankings, style_rankings = loader.load_all()
         self._default_scorer = CompatibilityScorer(color_rankings, style_rankings)
         self._color_rankings = color_rankings
         self._style_rankings = style_rankings
+        self._swimmer_type_ids = {type_id for type_id, _ in color_rankings}
 
         colors = pd.read_csv(Path(source_dir) / "personality_colors.csv", dtype=str, keep_default_na=False)
         self._color_labels = dict(zip(colors["color_id"].str.strip(), colors["color_name"]))
@@ -81,13 +119,16 @@ class WhatIfEngine:
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
         """Score a swimmer-instructor pair and return breakdown."""
         s = scorer or self._default_scorer
-        # Profiles from earlier jobs can still have numeric reference IDs.
-        pc_id = str(instructor_profile["primary_color_id"])
-        sc_id = str(instructor_profile["secondary_color_id"])
-        ps_id = str(instructor_profile["primary_style_id"])
-        ss_id = str(instructor_profile["secondary_style_id"])
+        frozen = self._has_frozen_references
+        type_id = _profile_reference_id(
+            swimmer_profile["swimmer_type_id"], self._swimmer_type_ids, "swimmer type", frozen=frozen,
+        )
+        pc_id = _profile_reference_id(instructor_profile["primary_color_id"], self._color_labels, "colour", frozen=frozen)
+        sc_id = _profile_reference_id(instructor_profile["secondary_color_id"], self._color_labels, "colour", frozen=frozen)
+        ps_id = _profile_reference_id(instructor_profile["primary_style_id"], self._style_labels, "style", frozen=frozen)
+        ss_id = _profile_reference_id(instructor_profile["secondary_style_id"], self._style_labels, "style", frozen=frozen)
         result = s.score(
-            swimmer_type_id=str(swimmer_profile["swimmer_type_id"]),
+            swimmer_type_id=type_id,
             primary_color_id=pc_id,
             secondary_color_id=sc_id,
             primary_style_id=ps_id,
