@@ -59,8 +59,9 @@ control metadata from the backend resource tree.
 
 `.github/workflows/windows-package.yml` runs the full
 `packaging/electron/build_windows.ps1` pipeline on `windows-latest` when
-manually dispatched or when a `v*.*.*` version tag is pushed. It uploads only
-the unsigned NSIS installer as a short-lived build artifact (1-day retention);
+manually dispatched or when a `v*.*.*` version tag is pushed. The packaged
+renderer smoke must pass before the job uploads the unsigned NSIS installer
+as a short-lived build artifact (1-day retention);
 tagged runs then publish that installer, release notes, and checksums as a
 GitHub release. Routine pushes and pull requests continue to use the regular
 CI workflow without retaining the large Windows package outputs.
@@ -77,7 +78,11 @@ What the CI job proves:
   demonstrably does not lean on the runner's system Python.
 - Packaging-contract tests (`test_packaged_resources.py`,
   `test_third_party_notices.py`, `test_release_metadata.py`,
-  `test_process_harness.py`) pass on Windows.
+  `test_process_harness.py`, `test_packaged_smoke.py`) pass on Windows.
+- The packaged Electron renderer passes the workflow described above within
+  five minutes. CI verifies that the packaged processes exit, cleans up any
+  survivors if the smoke fails or hangs, and deletes the temporary profile
+  and synthetic outputs. It uploads only the installer.
 
 What it does **not** prove (future work):
 
@@ -86,9 +91,10 @@ What it does **not** prove (future work):
   absence for the frozen exe itself.
 - The NSIS installer is built but never executed — install, shortcuts,
   uninstall, and upgrade flows are unverified in CI.
-- The Electron GUI is not launched in CI. The renderer workflow is automated
-  for a local interactive Windows session with `npm run smoke:renderer`; CI
-  exercises only the backend process contract.
+- The renderer smoke probes the native input picker bridge, sets matching
+  inputs through the local API, and cancels the instructor import after
+  preview. It fetches CSV and PDF bytes from the renderer controls' URLs.
+  Native picker and download dialogs and committing an import are unverified.
 - No code signing: CI produces unsigned artifacts only, including the installer
   in a tagged GitHub release (see below). No signing secrets exist in the
   repository or workflow.
