@@ -46,7 +46,7 @@
     select.className = "instructor-style-color-editor-select";
     select.setAttribute("aria-label", label);
     const isQualification = options === QUALIFICATION_OPTIONS;
-    const current = String(value ?? "");
+    const current = value == null ? "" : String(isQualification ? Number(value) : value);
     const choices = [["", "Not set"], ...options.map((option) => [
       String(option.id), isQualification ? option.name : `${option.name} (${option.id})`,
     ])];
