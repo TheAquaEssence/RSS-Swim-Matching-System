@@ -13,7 +13,8 @@ const assert = require('node:assert/strict');
     if (await page.getByRole('button', {name: 'Switch to dark mode'}).count()) {
       await page.getByRole('button', {name: 'Switch to dark mode'}).click();
     }
-    await page.getByRole('button', {name: 'Edit swimmers', exact: true}).click();
+    const editSwimmers = page.getByRole('button', {name: 'Edit swimmers swimmers.csv', exact: true});
+    await editSwimmers.click();
     const panel = page.getByRole('dialog');
     await panel.getByLabel('Requires adapted teaching').waitFor();
     await panel.getByLabel('Requires adapted teaching').selectOption('');
@@ -25,7 +26,7 @@ const assert = require('node:assert/strict');
     await page.screenshot({path: '.tmp-swimmer-dark.png'});
     await panel.getByRole('button', {name: 'Close', exact: true}).click();
     await page.getByRole('button', {name: 'Switch to light mode'}).click();
-    await page.getByRole('button', {name: 'Edit swimmers', exact: true}).click();
+    await editSwimmers.click();
     await panel.getByLabel('Requires adapted teaching').waitFor();
     assert.equal(await panel.getByLabel('Requires adapted teaching').inputValue(), '0');
     assert.equal(await panel.getByLabel('Swimmer type from survey').inputValue(), '1');
