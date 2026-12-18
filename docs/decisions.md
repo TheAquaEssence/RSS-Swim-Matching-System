@@ -186,3 +186,19 @@ signals: base by assignment method, weaker pair member, dispute, and limited
 choice. The limited-choice penalty covers bookings with no eligible
 alternative. Revisiting the margin needs a new decision. See
 [#12](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12).
+
+## Local data deletion — decided 17 December 2026
+
+After the first release, the app will offer one action, Clear run files. It
+deletes converted imports, edited swimmer copies and job folders inside the
+app-data directory, including the current run's files. It keeps the database,
+settings, logs and resource copies. Removing all local application state stays
+a manual step in the
+[privacy guide](privacy-and-data-retention.md#deleting-operational-data).
+Original inputs and saved reports outside app data are never deleted, and
+nothing is deleted automatically beyond the existing job and log retention.
+The action requires confirmation, is refused while a job runs, touches only
+known app-created names inside app data and never follows links. It is
+ordinary deletion, not secure erasure. See
+[#30](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/30) and
+[#98](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/98).

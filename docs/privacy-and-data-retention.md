@@ -146,6 +146,7 @@ open until GitHub Support confirms those refs and cached commit views have been
 purged. Collaborators must re-clone or carefully rebase onto rewritten `main`;
 merging an old clone can restore the removed history.
 
-A user-facing "delete all local data" control is still pending. Until it is
-implemented, operators must perform whole-app-data cleanup manually as
-described above.
+An in-app Clear run files action is planned after the first release
+([#98](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/98)).
+It removes imports, edited swimmer copies and jobs only. Removing all local
+application state remains the manual step described above.
