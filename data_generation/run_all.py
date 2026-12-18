@@ -8,9 +8,6 @@ Order:
 3. generate_classes - classes and N to 2×N swimmers with pre-pairing
 4. generate_historical_pairings - creates pairings for entities
 
-Note: instructor_schedule is no longer needed since all instructors
-are assumed available for the time slot being matched.
-
 Usage:
     python run_all.py              # Uses default seed (42)
     python run_all.py --seed 123   # Uses custom seed for different data

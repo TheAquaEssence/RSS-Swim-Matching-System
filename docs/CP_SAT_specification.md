@@ -70,7 +70,7 @@ and `_resolve_time_limit_seconds` in
 - **Time limit:** by the number of groups and instructors left to optimize:
   20 s up to 75 of each, 30 s up to 250, 45 s up to 450, otherwise 60 s. A
   positive `config.max_time_seconds` in `request.json` overrides it; the app
-  sets none. `CPSAT['max_time_seconds']` is not read. The backend stops the
+  sets none. The backend stops the
   solver process after 300 s.
 
 To compare solver changes, generate one job from synthetic inputs
