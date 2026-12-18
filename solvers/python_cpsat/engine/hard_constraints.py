@@ -11,8 +11,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .config import PAIRING_CONSTRAINTS
 from .data_loader import Class, EntityId, Instructor, Swimmer
+from .pairing_rules import pair_gaps
 from .qualifications import Qualification, qualification_gaps
 
 
@@ -73,17 +73,11 @@ def pair_constraint_violations(
     swimmer2: Swimmer,
 ) -> tuple[str, ...]:
     """Return HC-4 reasons that make two swimmers an illegal pair."""
-    violations: list[str] = []
-    if abs(swimmer1.skill_level - swimmer2.skill_level) > PAIRING_CONSTRAINTS["max_level_diff"]:
-        violations.append(
-            "skill-level difference exceeds "
-            f"{PAIRING_CONSTRAINTS['max_level_diff']}"
-        )
-    if abs(swimmer1.age - swimmer2.age) > PAIRING_CONSTRAINTS["max_age_diff"]:
-        violations.append(
-            f"age difference exceeds {PAIRING_CONSTRAINTS['max_age_diff']} years"
-        )
-    return tuple(violations)
+    return tuple(
+        f"skill-level difference exceeds {gap.limit}" if gap.field == "skill_level"
+        else f"age difference exceeds {gap.limit} years"
+        for gap in pair_gaps(swimmer1, swimmer2)
+    )
 
 
 def pair_satisfies_constraints(swimmer1: Swimmer, swimmer2: Swimmer) -> bool:
