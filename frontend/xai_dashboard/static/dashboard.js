@@ -10,10 +10,10 @@ const state = {
   filters: { search: '', type: '', format: '', flaggedOnly: false },
   sortCol: 'idx',
   sortAsc: true,
-  selectedMatchIdx: null,     // index of match shown in detail panel
 };
 
 const charts = {};  // Chart.js instances keyed by name
+let _detailRequest = null;
 let _currentMatchData = null;  // stored for audit modal
 let _lastFocusedElement = null;
 let _lastAuditFocusedElement = null;
@@ -281,19 +281,18 @@ function showView(viewId) {
 
 function openDetailPanel(idx) {
   _lastFocusedElement = document.activeElement;
-  state.selectedMatchIdx = idx;
+  const detail = loadMatchDetail(idx);
   document.getElementById('detail-panel').classList.remove('hidden');
   document.getElementById('panel-backdrop').classList.remove('hidden');
   document.getElementById('btn-close-panel').focus();
-  loadMatchDetail(idx);
+  return detail;
 }
 
 function closeDetailPanel() {
-  state.selectedMatchIdx = null;
+  _detailRequest = null;
   document.getElementById('detail-panel').classList.add('hidden');
   document.getElementById('panel-backdrop').classList.add('hidden');
-  destroyChart('breakdown');
-  destroyChart('alternatives');
+  resetMatchDetail();
   if (_lastFocusedElement instanceof HTMLElement) _lastFocusedElement.focus();
   _lastFocusedElement = null;
 }
@@ -400,7 +399,6 @@ async function loadOverview() {
     if (!data.has_result) {
       state.matches = [];
       state.unassigned = [];
-      closeAuditModal();
       closeDetailPanel();
       return;
     }
@@ -808,61 +806,80 @@ function renderExplorerCards(matches) {
 }
 
 // ==================== MATCH DETAIL ====================
+function resetMatchDetail(match) {
+  _currentMatchData = null;
+  closeAuditModal();
+  document.getElementById('audit-subtitle').textContent = '';
+  document.getElementById('audit-tables').innerHTML = '';
+  document.getElementById('detail-error').textContent = '';
+  document.getElementById('detail-calculations').hidden = true;
+  document.querySelector('#breakdown-table tbody').innerHTML = '';
+  document.getElementById('alternatives-list').innerHTML = '';
+  const recalculation = document.getElementById('detail-recalculation');
+  recalculation.hidden = true;
+  recalculation.textContent = '';
+  destroyChart('breakdown');
+  destroyChart('alternatives');
+  renderMatchSummary(match);
+}
+
+function renderMatchSummary(match) {
+  document.getElementById('detail-summary').hidden = !match;
+  const conf = normalizeConfidence(match?.confidence);
+  const matchType = match?.match_type || 'compatibility';
+
+  const badge = document.getElementById('detail-confidence');
+  badge.textContent = conf == null ? '—' : conf.toFixed(1);
+  badge.style.background = conf == null ? '' : confidenceColor(conf);
+
+  const typeBadge = document.getElementById('detail-type-badge');
+  typeBadge.textContent = match ? matchType : '';
+  typeBadge.className = 'match-type-badge badge-' + matchType;
+
+  document.getElementById('detail-swimmer-name').textContent = match ? getSwimmerLabel(match) : '';
+  document.getElementById('detail-instructor-name').textContent =
+    match?.instructor_name || match?.instructor_id || '—';
+  document.getElementById('detail-reason').textContent = match?.reason_summary || match?.reason || '—';
+
+  const explanation = match?.explanation || '';
+  document.getElementById('detail-explanation-text').textContent = explanation;
+  document.getElementById('detail-explanation').style.display = explanation ? '' : 'none';
+  renderDetailFlags(match);
+
+  const recordedScore = matchType === 'compatibility' && Number.isFinite(match?.compatibility_score)
+    ? match.compatibility_score.toFixed(2)
+    : null;
+  const matchScore = document.getElementById('detail-match-score');
+  matchScore.hidden = recordedScore === null;
+  matchScore.textContent = recordedScore === null ? '' : `Recorded match score ${recordedScore} / 100`;
+  return recordedScore;
+}
+
 async function loadMatchDetail(idx) {
+  const request = Symbol();
+  _detailRequest = request;
+  const recordedMatch = state.matches[idx];
+  resetMatchDetail(recordedMatch);
+
   try {
     // Fetch match detail + alternatives in parallel (alternatives are cached by idx)
     const detailPromise = api(`/xai/api/match/${idx}`);
-    const altPromise = cache.alternatives[idx]
-      ? Promise.resolve(cache.alternatives[idx])
-      : api(`/xai/api/match/${idx}/alternatives`).then(r => {
-          if (r.ok) cache.alternatives[idx] = r;
-          return r;
-        }).catch(error => ({ ok: false, alternatives: [], detail: error.detail }));
+    const alternatives = cache.alternatives;
+    const altPromise = alternatives[idx] ?? api(`/xai/api/match/${idx}/alternatives`)
+      .catch(error => ({ ok: false, alternatives: [], detail: error.detail }));
     const [detailData, altData] = await Promise.all([detailPromise, altPromise]);
 
-    if (!detailData.ok || state.selectedMatchIdx !== idx) return;
+    if (_detailRequest !== request) return;
+    if (!detailData.ok) throw new Error(detailData.detail || detailData.error);
+    if (altData.ok) alternatives[idx] = altData;
 
     const match = detailData.match;
     const breakdown = detailData.breakdown;
     const labels = match.type === 'pair'
       ? [match.swimmer_1_name || match.swimmer_1_id, match.swimmer_2_name || match.swimmer_2_id]
       : [getSwimmerLabel(match)];
-    const conf = normalizeConfidence(match.confidence) || 0;
-    const matchType = match.match_type || 'compatibility';
-
-    // Layer 1: Summary
-    const badge = document.getElementById('detail-confidence');
-    badge.textContent = conf.toFixed(1);
-    badge.style.background = confidenceColor(conf);
-
-    const typeBadge = document.getElementById('detail-type-badge');
-    typeBadge.textContent = matchType;
-    typeBadge.className = 'match-type-badge badge-' + matchType;
-
-    document.getElementById('detail-swimmer-name').textContent = getSwimmerLabel(match);
-    document.getElementById('detail-instructor-name').textContent =
-      match.instructor_name || match.instructor_id || '—';
-    document.getElementById('detail-reason').textContent =
-      match.reason_summary || match.reason || '—';
-
-    // Explanation
-    const explanationEl = document.getElementById('detail-explanation');
-    const explanationText = document.getElementById('detail-explanation-text');
-    const explanation = match.explanation || '';
-    if (explanation) {
-      explanationText.textContent = explanation;
-      explanationEl.style.display = '';
-    } else {
-      explanationEl.style.display = 'none';
-    }
-    renderDetailFlags(match);
-
-    const recordedScore = matchType === 'compatibility' && Number.isFinite(match.compatibility_score)
-      ? match.compatibility_score.toFixed(2)
-      : null;
-    const matchScore = document.getElementById('detail-match-score');
-    matchScore.hidden = recordedScore === null;
-    matchScore.textContent = recordedScore === null ? '' : `Recorded match score ${recordedScore} / 100`;
+    const recordedScore = renderMatchSummary(match);
+    document.getElementById('detail-calculations').hidden = false;
 
     // Layer 2: Scoring breakdown
     const breakdownCanvas = document.getElementById('chart-breakdown');
@@ -908,8 +925,9 @@ async function loadMatchDetail(idx) {
     }
 
   } catch (err) {
-    console.error('Failed to load match detail:', err);
-    showError(err.message || 'Failed to load match details.');
+    if (_detailRequest !== request) return;
+    resetMatchDetail(recordedMatch);
+    document.getElementById('detail-error').textContent = err.message || 'Failed to load match details.';
   }
 }
 

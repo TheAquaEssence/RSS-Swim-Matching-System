@@ -589,6 +589,10 @@ tbody tr.clickable-row:hover {
   font-style: italic;
 }
 
+#detail-error:empty {
+  margin: 0;
+}
+
 .detail-explanation {
   margin-top: 1rem;
   padding: 0.75rem 1rem;
