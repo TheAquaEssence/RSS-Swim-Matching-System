@@ -197,6 +197,43 @@ def test_instructor_csv_columns_disambiguate_ids_from_names(app):
     assert preview.json()["unchanged"] == 1
 
 
+def test_duplicate_submitted_names_are_rejected_before_provisioning(app, monkeypatch):
+    client, services = app
+    payload = _editor_payload(client, "color")
+    payload["items"][0]["name"] = " Renamed "
+    payload["items"][1]["name"] = "rENAMED"
+    files = services.state.settings["last_selected_files"]
+    selections = dict(files)
+    paths = [Path(files[key]) for key in ("personality_colors", payload["purpose"])]
+    before = [path.read_bytes() for path in paths]
+
+    def unexpected_provisioning(*args, **kwargs):
+        pytest.fail("Duplicate names reached writable resource provisioning")
+
+    monkeypatch.setattr(server, "get_writable_setting_path", unexpected_provisioning)
+    response = client.post(SAVE, json=payload)
+    assert response.status_code == 400
+    assert "name already exists" in response.json()["error"]
+    assert files == selections
+    assert [path.read_bytes() for path in paths] == before
+
+
+def test_rename_frees_the_old_name_for_addition_in_the_same_save(app):
+    client, _ = app
+    payload = _editor_payload(client, "color")
+    payload["items"][0]["name"] = "Renamed"
+    payload["items"].insert(0, {"client_key": "new", "name": " Padded "})
+    for typ in payload["swimmer_types"]:
+        typ["item_keys"].append("new")
+
+    response = client.post(SAVE, json=payload)
+    assert response.is_success, response.text
+    saved = _editor_payload(client, "color")
+    assert {item["id"]: item["name"] for item in saved["items"]} == {
+        "001": "Renamed", "1": "Plain", "spare": "Spare", "2": "Padded",
+    }
+
+
 @pytest.mark.parametrize("kind", ["color", "style"])
 @pytest.mark.parametrize("change", ["start", "middle", "end", "rename", "reorder", "delete"])
 def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):

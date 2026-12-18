@@ -24,7 +24,7 @@ def build_ranking_rows(
     existing_by_id = {row[item_id_col].strip(): row for row in lookup_rows}
     numeric_ids = [int(value) for value in used_ids if value.isascii() and value.isdigit()]
     next_id = max(numeric_ids, default=0) + 1
-    used_names = {str(row.get(item_name_col, "")).strip().casefold() for row in lookup_rows}
+    used_names: set[str] = set()
     item_ids_by_key: dict[str, str] = {}
     updated_by_id: dict[str, dict] = {}
     for item in items:
@@ -32,6 +32,10 @@ def build_ranking_rows(
         if client_key in item_ids_by_key:
             raise InputValidationError("Each rankings item needs a unique key")
         name = item["name"].strip()
+        normalized_name = name.casefold()
+        if normalized_name in used_names:
+            raise InputValidationError("Rankings item name already exists")
+        used_names.add(normalized_name)
         raw_id = str(item.get("id") or "").strip()
         if raw_id:
             if raw_id not in existing_by_id:
@@ -42,12 +46,8 @@ def build_ranking_rows(
             existing = existing_by_id[assigned_id]
             row = existing if existing[item_name_col] == name else {**existing, item_name_col: name}
         else:
-            normalized_name = name.casefold()
-            if normalized_name in used_names:
-                raise InputValidationError("Rankings item name already exists")
             assigned_id = str(next_id)
             next_id += 1
-            used_names.add(normalized_name)
             row = dict.fromkeys(lookup_headers, "")
             row.update({item_id_col: assigned_id, item_name_col: name})
         updated_by_id[assigned_id] = row
