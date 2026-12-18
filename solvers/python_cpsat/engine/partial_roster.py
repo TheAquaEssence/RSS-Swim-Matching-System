@@ -10,12 +10,13 @@ from pathlib import Path
 
 from core.roster_scope import InputValidationError, validate_single_slot
 
-from .config import DATA_VALIDATION, PAIRING_CONSTRAINTS
+from .config import DATA_VALIDATION
 
 from .data_loader import (
     DataLoader, _coerce_bool, _reject_duplicate_keys, _require_columns,
     _required_float, _required_id, _required_int,
 )
+from .pairing_rules import pair_gaps
 
 
 @dataclass
@@ -132,15 +133,11 @@ def _review_swimmer(sid, row, number):
 
 def _validate_pair(cid, first, second):
     # A missing field cannot hide a known violation of another constraint.
-    for field, limit, label in (
-        ("skill_level", PAIRING_CONSTRAINTS["max_level_diff"], "RSS level"),
-        ("age", PAIRING_CONSTRAINTS["max_age_diff"], "age in years"),
-    ):
-        left, right = getattr(first, field), getattr(second, field)
-        if left is not None and right is not None and abs(left - right) > limit:
-            raise InputValidationError(
-                f"Class {cid}: the difference in {label} between booked swimmers must be at most {limit}"
-            )
+    for gap in pair_gaps(first, second, allow_missing=True):
+        label = "RSS level" if gap.field == "skill_level" else "age in years"
+        raise InputValidationError(
+            f"Class {cid}: the difference in {label} between booked swimmers must be at most {gap.limit}"
+        )
 
 
 def _missing_information(reason, fields):

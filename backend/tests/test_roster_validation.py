@@ -76,6 +76,30 @@ def test_second_member(tmp_path, fields, reason):
     assert str(tmp_path) not in body["error"]
 
 
+def test_fixed_pair_accepts_both_gaps_at_the_limit(tmp_path):
+    response = generate(tmp_path, level="5", age="10")
+    assert response.status_code == 200
+    match, = response.json()["matches"]
+    assert [match[key] for key in ("class_id", "swimmer_1_id", "swimmer_2_id")] == ["001", "011", "012"]
+
+
+@pytest.mark.parametrize(("level", "age", "message"), [
+    ("6", "10", "RSS level between booked swimmers must be at most 1"),
+    ("5", "10.5", "age in years between booked swimmers must be at most 2"),
+    ("6", "10.5", "RSS level between booked swimmers must be at most 1"),
+    ("6", "", "RSS level between booked swimmers must be at most 1"),
+    ("", "10.5", "age in years between booked swimmers must be at most 2"),
+], ids=["level", "age", "level-before-age", "missing-age", "missing-level"])
+def test_fixed_pair_reports_first_known_gap(tmp_path, level, age, message):
+    response = generate(tmp_path, level=level, age=age)
+    assert response.status_code == 400
+    assert response.json() == {
+        "ok": False,
+        "error_kind": "invalid_input",
+        "error": f"Class 001: the difference in {message}",
+    }
+
+
 def test_keep_exclusion(tmp_path):
     response = generate(tmp_path, HEADER + PAIR.replace(",,", ",031,"),
                         choice="keep", notes="never Sample Coach")

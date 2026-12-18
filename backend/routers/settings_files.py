@@ -97,6 +97,19 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
 
     # -- File picker -----------------------------------------------------
 
+    def save_file_selection(purpose: str, path: str, *, deselect_saved_history: bool = False) -> None:
+        settings = deps.settings
+        selected = settings["last_selected_files"]
+        selected[purpose] = path
+        if purpose == "classes":
+            selected["historical_pairings"] = ""
+            if deselect_saved_history:
+                settings["deselected_session_ids"] = [
+                    session["id"] for session in deps.repository.list_sessions_with_counts()
+                ]
+        deps.validate_and_fixup(settings)
+        deps.save_settings(settings)
+
     @router.post("/api/pick_file")
     async def pick_file(request: Request):
         body = await read_body(request, FileSelection)
@@ -130,12 +143,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         if not picked:
             return JSONResponse({"ok": False, "cancelled": True}, headers=deps.NO_CACHE)
         with deps._settings_lock:
-            deps.settings["last_selected_files"][purpose] = picked
-            if purpose == 'classes':
-                deps.settings['last_selected_files']['historical_pairings'] = ''
-                deps.settings['deselected_session_ids'] = [s['id'] for s in deps.repository.list_sessions_with_counts()]
-            deps.validate_and_fixup(deps.settings)
-            deps.save_settings(deps.settings)
+            save_file_selection(purpose, picked, deselect_saved_history=True)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
     @router.post("/api/reset_file")
@@ -145,11 +153,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         with deps._settings_lock:
             if not purpose or purpose not in deps.settings["last_selected_files"]:
                 return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=deps.NO_CACHE)
-            deps.settings["last_selected_files"][purpose] = deps.settings["default_files"][purpose]
-            if purpose == 'classes':
-                deps.settings['last_selected_files']['historical_pairings'] = ''
-            deps.validate_and_fixup(deps.settings)
-            deps.save_settings(deps.settings)
+            save_file_selection(purpose, deps.settings["default_files"][purpose])
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
     @router.post("/api/clear_file")
@@ -159,11 +163,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         with deps._settings_lock:
             if not purpose or purpose not in deps.settings["last_selected_files"]:
                 return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=deps.NO_CACHE)
-            deps.settings["last_selected_files"][purpose] = ""
-            if purpose == 'classes':
-                deps.settings['last_selected_files']['historical_pairings'] = ''
-            deps.validate_and_fixup(deps.settings)
-            deps.save_settings(deps.settings)
+            save_file_selection(purpose, "")
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
     return router

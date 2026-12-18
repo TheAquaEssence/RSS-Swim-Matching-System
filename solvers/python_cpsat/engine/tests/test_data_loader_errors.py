@@ -5,6 +5,7 @@ import os
 import pandas as pd
 import pytest
 
+from core.roster_scope import InputValidationError
 from solvers.python_cpsat.engine.data_loader import DataLoader
 
 
@@ -97,6 +98,35 @@ def build_valid_data_dir(tmpdir: str) -> tuple[str, str]:
 def data_dirs(tmp_path):
     source, generated = build_valid_data_dir(str(tmp_path))
     return str(tmp_path), source, generated
+
+
+@pytest.mark.parametrize(("level", "age", "error"), [
+    ("4", "10", None),
+    ("5", "10", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1"),
+    ("4", "10.5", "Data validation failed:\nPair 1 exceeds maximum age difference: 2.5 > 2"),
+    ("5", "10.5", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1\n"
+                 "Pair 1 exceeds maximum age difference: 2.5 > 2"),
+    ("5", "", "Row 3: age is required"),
+    ("", "10.5", "Row 3: skill_level is required"),
+    ("", "", "Row 3: skill_level is required"),
+], ids=["at-limit", "level", "age", "level-before-age", "missing-age", "missing-level", "both-missing"])
+def test_legacy_pair_data_validation(data_dirs, level, age, error):
+    data_dir, _, generated = data_dirs
+    swimmers_path = os.path.join(generated, "swimmers.csv")
+    with open(swimmers_path, "w", encoding="utf-8") as handle:
+        handle.write(
+            "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs,pair_id\n"
+            "1,Emma,Wilson,1,3,8,0,1\n"
+            f"002,Avery,Sample,1,{level},{age},0,1\n"
+        )
+    loader = DataLoader(data_dir)
+    if error is None:
+        loader.load_all()
+        assert loader.swimmers["002"].pair_id == 1
+    else:
+        with pytest.raises(InputValidationError) as rejected:
+            loader.load_all()
+        assert str(rejected.value) == error
 
 
 class TestMissingFiles:
