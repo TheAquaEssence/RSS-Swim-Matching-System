@@ -177,12 +177,8 @@ def _parse_profile_flag(value) -> int | str:
     return 0 if normalized in {"0", "false", "no", "n"} else ""
 
 
-def _parse_profile_id(value) -> int | str:
-    try:
-        parsed = int(str(value or "").strip())
-    except ValueError:
-        return ""
-    return parsed if parsed > 0 else ""
+def _parse_profile_id(value: str | None) -> str:
+    return (value or "").strip()
 
 
 # ---------------------------------------------------------------------------

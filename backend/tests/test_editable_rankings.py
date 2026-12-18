@@ -97,6 +97,57 @@ def _edit_csv(path, operation):
     _write(path, headers, ([row[field] for field in headers] for row in rows))
 
 
+@pytest.mark.parametrize(("primary", "secondary", "score"), [
+    ("001", "1", 100),
+    ("1", "001", 75),
+    ("spare", "001", 25),
+])
+def test_selected_partner_staff_editor_preserves_trait_ids(app, tmp_path, primary, secondary, score):
+    client, _ = app
+    source = tmp_path / "ActiveStaff.csv"
+    _write(source, ["Staff ID", "Name", "Status", "Position", "Instructor"], [
+        ("01", "First Coach", "Active", "Instructor", "1"),
+    ])
+    selected = client.post("/api/pick_file", json={"purpose": "instructors", "selected_path": str(source)})
+    assert selected.is_success, selected.text
+
+    traits = {
+        "primary_color_id": primary, "secondary_color_id": secondary,
+        "primary_style_id": primary, "secondary_style_id": secondary,
+    }
+    editor = "/api/instructor_style_color_editor"
+    loaded = client.post(f"{editor}/load", json={})
+    assert loaded.is_success, loaded.text
+    saved = client.post(f"{editor}/save", json={
+        "source_version": loaded.json()["source_version"],
+        "updates": [{
+            "source_row_number": 2, **traits,
+            "can_teach_babies": False, "can_teach_adults": False, "can_teach_adapted": False,
+        }],
+    })
+    assert saved.is_success, saved.text
+
+    preview = client.post("/api/instructors/import/preview", json={"csv": source.read_text(encoding="utf-8-sig")})
+    assert preview.is_success, preview.text
+    row, = preview.json()["new"]
+    assert row["instructor_id"] == "01"
+    assert {field: row[field] for field in traits} == traits
+
+    generated = _generate(client)
+    assert generated.is_success, generated.text
+    assert generated.json()["unassigned"] == []
+    match, = generated.json()["matches"]
+    assert (match["instructor_id"], match["compatibility_score"]) == ("01", score)
+
+    explained = client.get("/xai/api/match/0")
+    assert explained.is_success, explained.text
+    breakdown = explained.json()["breakdown"]
+    assert breakdown["score"] == breakdown["color_score"] == breakdown["style_score"] == score
+    labels = {"001": "Padded", "1": "Plain", "spare": "Spare"}
+    for field, trait_id in traits.items():
+        assert breakdown["detail"][field.removesuffix("_id")]["label"] == labels[trait_id]
+
+
 @pytest.mark.parametrize(("choice", "expected"), [("1", 0), ("001", 100)])
 def test_repeated_extreme_traits_still_assign_the_only_instructor(app, choice, expected):
     client, services = app
