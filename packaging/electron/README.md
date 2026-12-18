@@ -35,15 +35,24 @@ cd desktop
 npm run smoke:renderer
 ```
 
-The Playwright Core harness uses Electron's bundled Chromium (it does not
-download another browser). It writes its own synthetic roster, then verifies
-backend readiness, input selection, the Cancel, Keep and Reassign choices,
-generation from blank assignments, rendered results, profile review, XAI
-overview and Match Explorer, instructor import preview, authenticated PDF/CSV
-exports, and clean Electron shutdown. It compares class IDs, booked members and
-instructor IDs with the source roster. Screenshots and export artifacts are
-retained under `.dist/renderer-smoke-artifacts/`. Runtime data uses a fresh
-folder under `.dist/renderer-smoke-user-data/` that is deleted after the run.
+The Playwright Core harness uses Electron's bundled Chromium. It creates a
+synthetic roster and drives input selection and picker cancellation through the
+preload and main-process dialog bridge. It checks backend readiness, the Cancel,
+Keep and Reassign choices, generation from blank assignments, rendered results,
+profile review, XAI overview and Match Explorer. It previews and cancels an
+instructor CSV import, then applies it and verifies the rendered rows and the
+records in the disposable SQLite database. It saves authenticated CSV and PDF
+exports through the main-process download bridge and compares class IDs, booked
+members and instructor IDs with the source roster.
+
+Only the Windows dialog responses are supplied by the harness through its
+Playwright connection to the launched Electron main process. The packaged
+application has no dialog test hook. The local npm command retains screenshots and
+exports under `.dist/renderer-smoke-artifacts/` and deletes its disposable profile
+under `.dist/renderer-smoke-user-data/`. Run
+`./packaging/smoke/run_electron_renderer_smoke.ps1` from the repository root for
+the CI behavior, including the five-minute deadline, process checks and deletion
+of both profile and output.
 
 The package audit checks that both the shell and backend use the Windows GUI
 subsystem. The same windowless backend executable runs each solver job.
@@ -91,10 +100,8 @@ What it does **not** prove (future work):
   absence for the frozen exe itself.
 - The NSIS installer is built but never executed — install, shortcuts,
   uninstall, and upgrade flows are unverified in CI.
-- The renderer smoke probes the native input picker bridge, sets matching
-  inputs through the local API, and cancels the instructor import after
-  preview. It fetches CSV and PDF bytes from the renderer controls' URLs.
-  Native picker and download dialogs and committing an import are unverified.
+- The harness supplies picker and save responses, so interaction with the
+  Windows dialog windows themselves remains unverified.
 - No code signing: CI produces unsigned artifacts only, including the installer
   in a tagged GitHub release (see below). No signing secrets exist in the
   repository or workflow.

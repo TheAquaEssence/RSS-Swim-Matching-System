@@ -26,43 +26,70 @@ function requireFile(filePath, label) {
   }
 }
 
-async function waitForDownloadedFile(filePath) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    const stat = fs.statSync(filePath, { throwIfNoEntry: false });
-    if (stat?.isFile() && stat.size > 0) return stat.size;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`export was not written: ${filePath}`);
+// Playwright evaluates this in the disposable Electron main process. Replace
+// only the OS dialog calls, leaving the real picker IPC and download handler
+// in charge of validating the replies and using the selected paths.
+async function installPickerResponses(application, inputs) {
+  await application.evaluate(({ dialog, BrowserWindow }, files) => {
+    const selections = {
+      "Select classes data": [null, files["classes-existing.csv"], files["classes-blank.csv"]],
+      "Select swimmers data": [files["swimmers.csv"], files["swimmers.csv"]],
+      "Select instructors data": [files["instructors.csv"], files["instructors.csv"]],
+      "Select history for this run": [files["historical_pairings.csv"], files["historical_pairings.csv"]],
+    };
+    dialog.showOpenDialog = async (parent, options) => {
+      const queue = selections[options?.title];
+      if (parent !== BrowserWindow.getAllWindows()[0] || !queue?.length
+          || !options.properties?.includes("openFile")
+          || !options.filters?.some((filter) => filter.extensions.includes("csv"))) {
+        throw new Error("Unexpected packaged input picker");
+      }
+      const file = queue.shift();
+      return file ? { canceled: false, filePaths: [file] } : { canceled: true, filePaths: [] };
+    };
+  }, Object.fromEntries(Object.entries(inputs).map(([name, { filePath }]) => [name, filePath])));
 }
 
-async function captureRendererExport(page, buttonSelector, expectedPath) {
-  await page.locator(buttonSelector).waitFor({ state: "visible" });
-  return await page.evaluate(async ({ selector, expectedPath }) => {
-    let captured = null;
-    const originalClick = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function captureClick() {
-      captured = { url: this.href, suggestedName: this.download || "" };
+async function saveRendererExport(application, page, buttonSelector, urlPath, destination) {
+  const filename = path.basename(urlPath);
+  const extension = path.extname(filename).slice(1);
+  await application.evaluate(({ dialog, BrowserWindow, session }, expected) => {
+    const original = dialog.showSaveDialog;
+    let dialogMatched = false;
+    const completed = new Promise((resolve) => {
+      const deadline = setTimeout(() => resolve("timed out"), 30_000);
+      session.defaultSession.once("will-download", (_event, item, contents) => {
+        const url = new URL(item.getURL());
+        const sourceMatched = url.origin === new URL(contents.getURL()).origin
+          && url.pathname === expected.urlPath;
+        item.once("done", (_doneEvent, state) => {
+          clearTimeout(deadline);
+          if (!dialogMatched) resolve("save dialog did not receive the expected parent and options");
+          else if (!sourceMatched) resolve("download did not use the current local result");
+          else if (state !== "completed") resolve(`download ended with state ${state}`);
+          else if (item.getSavePath() !== expected.destination) resolve("download used the wrong save path");
+          else resolve(null);
+        });
+      });
+    });
+    dialog.showSaveDialog = async (parent, options) => {
+      dialogMatched = parent === BrowserWindow.getAllWindows()[0]
+        && options?.defaultPath?.split(/[\\/]/).pop() === expected.filename
+        && options?.filters?.some((filter) => filter.extensions.includes(expected.extension));
+      return { canceled: !dialogMatched, filePath: expected.destination };
     };
-    try {
-      document.querySelector(selector)?.click();
-    } finally {
-      HTMLAnchorElement.prototype.click = originalClick;
-    }
-    if (!captured?.url) throw new Error(`export button did not create a download: ${selector}`);
-    const url = new URL(captured.url);
-    if (url.origin !== location.origin || (expectedPath && url.pathname !== expectedPath)) {
-      throw new Error(`export button did not point to the current local result: ${selector}`);
-    }
-    const response = await fetch(captured.url, { cache: "no-store" });
-    if (!response.ok) throw new Error(`export fetch failed with HTTP ${response.status}`);
-    const bytes = Array.from(new Uint8Array(await response.arrayBuffer()));
-    return {
-      ...captured,
-      bytes,
-      contentType: response.headers.get("content-type") || "",
+    dialog.showSaveDialog.finishSmokeDownload = async () => {
+      try {
+        return await completed;
+      } finally {
+        dialog.showSaveDialog = original;
+      }
     };
-  }, { selector: buttonSelector, expectedPath });
+  }, { urlPath, filename, extension, destination });
+  await page.locator(buttonSelector).click();
+  const failure = await application.evaluate(({ dialog }) => dialog.showSaveDialog.finishSmokeDownload());
+  assert(!failure, `${extension} save through the download bridge failed: ${failure}`);
+  return fs.readFileSync(destination);
 }
 
 function writeSmokeInputs(directory) {
@@ -140,23 +167,31 @@ function compareAssignmentResult(bookings, expectedInstructors, result, csvBytes
   return assigned;
 }
 
-async function selectInputs(page, inputs, roster, selectPath) {
-  // Setting the class CSV clears history, so choose it before the history CSV.
-  for (const [purpose, name] of [["classes", roster], ["swimmers", "swimmers.csv"],
-    ["instructors", "instructors.csv"], ["historical_pairings", "historical_pairings.csv"]]) {
-    const selection = await page.evaluate(async ({ purpose, selectedPath }) => {
-      const response = await fetch("/api/pick_file", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ purpose, selected_path: selectedPath }),
-        cache: "no-store",
-      });
-      return { status: response.status, body: await response.json().catch(() => ({})) };
-    }, { purpose, selectedPath: selectPath(inputs[name].filePath) });
-    assert(selection.status === 200 && selection.body?.ok === true,
-      `selecting synthetic ${purpose} CSV failed (HTTP ${selection.status})`);
+function isPostTo(response, pathname) {
+  return new URL(response.url()).pathname === pathname && response.request().method() === "POST";
+}
+
+async function selectInputs(page, inputs, roster) {
+  await page.locator("#matchingNavLink").click();
+  // Selecting the class CSV clears history, so pick the history CSV last.
+  for (const [purpose, button, name] of [
+    ["classes", "classesBrowseButton", roster],
+    ["swimmers", "swimmersBrowseButton", "swimmers.csv"],
+    ["instructors", "instructorsBrowseButton", "instructors.csv"],
+    ["historical_pairings", "historyBrowseButton", "historical_pairings.csv"],
+  ]) {
+    if (purpose === "historical_pairings") await page.locator("#dataSettingsNavLink").click();
+    const [response] = await Promise.all([
+      page.waitForResponse((candidate) => isPostTo(candidate, "/api/pick_file")
+        && candidate.request().postDataJSON()?.purpose === purpose),
+      page.locator(`#${button}`).click(),
+    ]);
+    const selection = await response.json();
+    assert(response.ok() && selection?.ok === true,
+      `selecting synthetic ${purpose} CSV failed (HTTP ${response.status()})`);
+    assert(response.request().postDataJSON().selected_path === inputs[name].filePath,
+      `picker did not submit the synthetic ${purpose} path`);
   }
-  await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator("#matchingNavLink").click();
   await page.waitForFunction((filename) => !document.getElementById("generateButton")?.disabled
     && document.getElementById("classesFileMeta")?.textContent?.includes(filename), roster);
@@ -178,7 +213,7 @@ function isGenerateRequest(request) {
   return new URL(request.url()).pathname === "/api/generate" && request.method() === "POST";
 }
 
-async function exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifactsPath, record, selectPath = (file) => file }) {
+async function exerciseAssignmentWorkflow(application, page, { inputs, appDataPath, artifactsPath, record }) {
   const generate = page.locator("#generateButton");
   const dialog = page.getByRole("dialog", { name: "Existing instructor assignments", exact: true });
   const existing = "classes-existing.csv";
@@ -219,11 +254,11 @@ async function exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifacts
   };
   page.on("request", countRequest);
   try {
-    await selectInputs(page, inputs, existing, selectPath);
+    await selectInputs(page, inputs, existing);
+    record("selected the synthetic input files through the packaged picker bridge");
     await requestReview();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    await page.locator("#output").getByText(/^Matching cancelled\./).waitFor({ state: "visible" });
     const latest = await page.evaluate(async () => {
       const response = await fetch("/api/latest_generation_result", { cache: "no-store" });
       return { status: response.status, body: await response.json() };
@@ -244,7 +279,7 @@ async function exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifacts
       ["blank", null]]) {
       const roster = label ? existing : "classes-blank.csv";
       if (choice === "reassign") await page.locator("#matchingNavLink").click();
-      if (!label) await selectInputs(page, inputs, roster, selectPath);
+      if (!label) await selectInputs(page, inputs, roster);
       if (choice !== "keep") {
         await delay(Math.max(0, GENERATE_INTERVAL_MS - (performance.now() - lastGenerateRequest)));
       }
@@ -261,8 +296,8 @@ async function exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifacts
       assert(typeof exportPath === "string" && /^\/jobs\/job_[0-9a-f]{32}\/classes_filled\.csv$/.test(exportPath),
         "generation is missing a local filled-classes CSV export URL");
       await page.locator("#results-section").waitFor({ state: "visible" });
-      const csv = await captureRendererExport(page, "#downloadFilledClassesButton", exportPath);
-      const csvBytes = Buffer.from(csv.bytes);
+      const csvPath = path.join(artifactsPath, label ? `classes_filled_${choice}.csv` : "classes_filled.csv");
+      const csvBytes = await saveRendererExport(application, page, "#downloadFilledClassesButton", exportPath, csvPath);
       const bookings = label ? existingBookings : readClassCsv(inputs[roster].bytes, "source");
       if (!label) assert([...bookings.values()].every((row) => !row.instructor_id && !row.instructor_name),
         "the blank-assignment fixture has existing assignments");
@@ -275,11 +310,11 @@ async function exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifacts
       assert.deepEqual(rendered.sort(instructorOrder), assigned.sort(instructorOrder),
         `${choice} results table differs from the assigned instructors and members`);
       checkSourceBytes();
-      if (!label) fs.writeFileSync(path.join(artifactsPath, "classes_filled.csv"), csvBytes);
       report = {
         matchCount: rendered.length,
         assignedCount: assigned.reduce((sum, row) => sum + row.members.length, 0),
         csvBytes: csvBytes.length,
+        pdfUrl: exportPath.replace(/classes_filled\.csv$/, "matching_report.pdf"),
       };
       record(`${label || "Blank assignments generated without review"}. Verified roster, response, renderer rows and CSV export`);
     }
@@ -287,6 +322,71 @@ async function exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifacts
   } finally {
     page.off("request", countRequest);
   }
+}
+
+async function exerciseInstructorImport(page, csvPath, appDataPath, artifactsPath, record) {
+  // Inspect only the database created in this run's disposable profile.
+  const dbPath = path.join(fs.realpathSync(appDataPath), "data", "aqua_essence.db");
+  assert(fs.realpathSync(dbPath) === dbPath, "instructor database resolved outside the expected profile path");
+  const { DatabaseSync } = require("node:sqlite");
+  const readCommittedInstructors = () => {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      return db.prepare(`
+        SELECT instructor_id, first_name, last_name FROM instructors ORDER BY instructor_id
+      `).all().map((row) => ({ ...row }));
+    } finally {
+      db.close();
+    }
+  };
+  const expected = [
+    { instructor_id: "0201", first_name: "Coach", last_name: "Reed" },
+    { instructor_id: "0202", first_name: "Coach", last_name: "Bell" },
+  ];
+  assert.deepEqual(readCommittedInstructors(), [], "disposable instructor database was not empty before import");
+
+  await page.locator("#dataSettingsNavLink").click();
+  await page.locator("#dataSettingsView").waitFor({ state: "visible" });
+  await page.locator("#manageInstructorsButton").click();
+  await page.locator("#instructor-editor-modal").waitFor({ state: "visible" });
+  const importReview = page.locator("#instructor-import-review-modal[open]");
+  const previewImport = async () => {
+    const [response] = await Promise.all([
+      page.waitForResponse((candidate) => isPostTo(candidate, "/api/instructors/import/preview")),
+      page.locator("#instructor-import-file-input").setInputFiles(csvPath),
+    ]);
+    const preview = await response.json();
+    assert(response.ok() && preview?.ok === true,
+      `renderer import preview failed (HTTP ${response.status()})`);
+    assert.deepEqual(preview.new.map((row) => row.instructor_id).sort(),
+      expected.map((row) => row.instructor_id), "import preview did not offer both synthetic IDs");
+    await importReview.waitFor({ state: "visible" });
+  };
+
+  await previewImport();
+  await page.screenshot({ path: path.join(artifactsPath, "instructor-import.png"), fullPage: true });
+  await page.locator("#instructor-import-review-cancel").click();
+  await importReview.waitFor({ state: "hidden" });
+  assert.deepEqual(readCommittedInstructors(), [], "cancelled import wrote instructor records");
+  record("cancelled an instructor CSV import preview without storing instructors");
+
+  await previewImport();
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => isPostTo(candidate, "/api/instructors/import/apply")),
+    page.locator("#instructor-import-review-apply").click(),
+  ]);
+  const result = await response.json();
+  assert(response.ok() && result?.ok === true && result.created === expected.length
+    && result.updated === 0 && Number.isInteger(result.history_id) && result.history_id > 0,
+    `renderer import did not commit the expected instructors (HTTP ${response.status()})`);
+  await importReview.waitFor({ state: "hidden" });
+  for (const row of expected) {
+    const label = `${row.first_name} ${row.last_name} (${row.instructor_id})`;
+    await page.locator("#instructor-editor-body").getByText(label, { exact: true }).waitFor({ state: "visible" });
+  }
+  assert.deepEqual(readCommittedInstructors(), expected, "committed rows differ in the disposable profile");
+  await page.locator("#instructor-editor-close").click();
+  record("committed the synthetic instructor import and verified the rendered rows and disposable database");
 }
 
 async function runRendererSmoke({ executablePath, userDataPath, artifactsPath }) {
@@ -341,27 +441,15 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
     report.themes.matching = await page.locator("html").getAttribute("data-theme") || "dark";
     record("packaged renderer reached Host: online");
 
-    const desktopBridgeProbe = await page.evaluate(async () => {
-      const openInputFile = window.AquaDesktop?.dialogs?.openInputFile;
-      if (typeof openInputFile !== "function") {
-        return { available: false, handlerResponded: false };
-      }
-      try {
-        await openInputFile("__renderer_smoke_probe__");
-        return { available: true, handlerResponded: false };
-      } catch (error) {
-        return {
-          available: true,
-          handlerResponded: String(error).includes("Unsupported input-file purpose"),
-        };
-      }
-    });
-    if (!desktopBridgeProbe.available || !desktopBridgeProbe.handlerResponded) {
-      throw new Error("native input-file dialog bridge or IPC handler is unavailable");
-    }
-    record("native input-file dialog bridge and IPC handler responded");
+    await installPickerResponses(electronApplication, inputs);
+    const cancelledPicker = await page.evaluate(() => window.AquaDesktop.dialogs.openInputFile("classes"));
+    assert(cancelledPicker?.cancelled === true && !Object.hasOwn(cancelledPicker, "path"),
+      "native picker cancellation did not come back through preload");
+    record("cancelled the packaged input picker through the preload and main-process IPC bridge");
 
-    const assignment = await exerciseAssignmentWorkflow(page, { inputs, appDataPath, artifactsPath, record });
+    const assignment = await exerciseAssignmentWorkflow(electronApplication, page, {
+      inputs, appDataPath, artifactsPath, record,
+    });
     report.matchCount = assignment.matchCount;
     report.assignedCount = assignment.assignedCount;
     report.exportBytes.csv = assignment.csvBytes;
@@ -396,37 +484,16 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
     await page.locator("#resultsNavLink").click();
     await page.locator("#results-section").waitFor({ state: "visible" });
 
-    await page.locator("#dataSettingsNavLink").click();
-    await page.locator("#dataSettingsView").waitFor({ state: "visible" });
-    await page.locator("#manageInstructorsButton").click();
-    await page.locator("#instructor-editor-modal").waitFor({ state: "visible" });
-    const [previewResponse] = await Promise.all([
-      page.waitForResponse((response) => new URL(response.url()).pathname === "/api/instructors/import/preview"
-        && response.request().method() === "POST"),
-      page.locator("#instructor-import-file-input").setInputFiles(inputs["instructors.csv"].filePath),
-    ]);
-    if (!previewResponse.ok()) {
-      throw new Error(`renderer import preview failed with HTTP ${previewResponse.status()}`);
-    }
-    const preview = await previewResponse.json();
-    if (preview?.ok !== true) throw new Error("renderer import preview returned a failed payload");
-    const importReview = page.locator("#instructor-import-review-modal[open]");
-    await importReview.waitFor({ state: "visible" });
-    await page.screenshot({ path: path.join(artifactsPath, "instructor-import.png"), fullPage: true });
-    await page.locator("#instructor-import-review-cancel").click();
-    await importReview.waitFor({ state: "hidden" });
-    await page.locator("#instructor-editor-close").click();
-    record("submitted and cancelled an instructor CSV import preview from the renderer");
+    await exerciseInstructorImport(page, inputs["instructors.csv"].filePath, appDataPath, artifactsPath, record);
 
     await page.locator("#resultsNavLink").click();
     await page.locator("#results-section").waitFor({ state: "visible" });
-    const pdfExport = await captureRendererExport(page, "#reopenPdfButton");
-    fs.writeFileSync(pdfPath, Buffer.from(pdfExport.bytes));
-    report.exportBytes.pdf = await waitForDownloadedFile(pdfPath);
-    if (!fs.readFileSync(pdfPath).subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+    const pdfBytes = await saveRendererExport(electronApplication, page, "#reopenPdfButton", assignment.pdfUrl, pdfPath);
+    report.exportBytes.pdf = pdfBytes.length;
+    if (!pdfBytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
       throw new Error("renderer PDF export does not have a PDF signature");
     }
-    record("resolved and fetched the authenticated PDF export from the renderer control");
+    record("saved the authenticated PDF export through the packaged download bridge");
 
     if (pageErrors.length) {
       throw new Error(`renderer page error(s): ${pageErrors.join("\n")}`);
@@ -480,9 +547,7 @@ if (require.main === module) {
 
 module.exports = {
   REPORT_PREFIX,
-  captureRendererExport,
   exerciseAssignmentWorkflow,
   runRendererSmoke,
-  waitForDownloadedFile,
   writeSmokeInputs,
 };
