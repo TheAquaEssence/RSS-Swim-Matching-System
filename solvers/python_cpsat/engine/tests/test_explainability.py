@@ -5,8 +5,11 @@ from statistics import harmonic_mean
 
 import pytest
 from core.scoring import CompatibilityScorer
-from solvers.python_cpsat.engine.data_loader import Class, Swimmer, Instructor
-from solvers.python_cpsat.engine.fixed_class_workflow import compatibility_pass_fixed_rosters
+from solvers.python_cpsat.engine.data_loader import Class, HistoricalPairing, Swimmer, Instructor
+from solvers.python_cpsat.engine.fixed_class_workflow import (
+    compatibility_pass_fixed_rosters,
+    continuity_pass_fixed_rosters,
+)
 from solvers.python_cpsat.engine.phase3_explainability import (
     generate_explanations,
     _calculate_confidence,
@@ -188,6 +191,39 @@ class TestFixedRosterConfidence:
         assert 0 <= match['confidence'] <= 100
         assert match['confidence'] == 80 - 5
         assert match['flag_codes'] == ['forced_assignment']
+
+    def test_pair_disputed_by_individual_continuity(self, scorer):
+        individual = _make_swimmer("00100")
+        first, second = _make_swimmer("00101"), _make_swimmer("00102")
+        individual_booking = Class("00200", "Monday", "16:00", "16:30", None, individual.swimmer_id)
+        pair_booking = Class("00201", "Monday", "16:00", "16:30", None, first.swimmer_id, second.swimmer_id)
+        instructors = [_make_instructor("00301"), _make_instructor("00302")]
+        history = [
+            HistoricalPairing(swimmer.swimmer_id, "00301", "Prior", 2)
+            for swimmer in (individual, first, second)
+        ]
+        loader = MockDataLoader()
+
+        continuity, individuals, pairs, available, disputed, _ = continuity_pass_fixed_rosters(
+            [(individual_booking, individual)], [(pair_booking, first, second)], instructors, history
+        )
+        compatibility = compatibility_pass_fixed_rosters(individuals, pairs, available, scorer, loader)
+        matches = generate_explanations(
+            continuity + compatibility, instructors, [individual, first, second], scorer, loader,
+            disputed_ids=disputed,
+        )
+
+        assert disputed == {"00101", "00102"}
+        by_class = {match['class_id']: match for match in matches}
+        assert by_class["00200"]['match_type'] == 'continuity'
+        assert by_class["00200"]['confidence'] == 90
+        pair = by_class["00201"]
+        assert pair['match_type'] == 'compatibility'
+        assert pair['instructor_id'] == "00302"
+        assert pair['swimmer_1_score'] == pair['swimmer_2_score']
+        score = pair['compatibility_score']
+        base = 80 if score >= 75 else 65 if score >= 50 else 45 if score >= 25 else 25
+        assert pair['confidence'] == base - 10
 
 
 class TestWeakSignals:

@@ -94,8 +94,9 @@ members, exclusions and occupancy without changing the proposal.
 review need after assignment. Kept matches receive 65. Continuity has its own
 base. Compatibility uses score tiers and can deduct for a weaker pair member,
 a continuity dispute, or a single qualified instructor in the supplied pool.
-Continuity confidence can also deduct for a dispute. The limited-choice check
-uses the first swimmer's qualifications for pairs. See
+A dispute marks a pair whose previous instructor was claimed by an individual's
+continuity. The limited-choice check uses the first swimmer's qualifications
+for pairs. See
 [confidence tests](../solvers/python_cpsat/engine/tests/test_explainability.py).
 
 Review confidence below 70 and all [flags](../core/flag_vocabulary.json).
