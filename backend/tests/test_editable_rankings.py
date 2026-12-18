@@ -349,6 +349,40 @@ def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):
     assert detail[f"{kind}_min"] == 4
 
 
+@pytest.mark.parametrize(("color_count", "style_count", "color_rank", "style_rank", "considerations"), [
+    (5, 7, 5, 7, ["Primary color (Color 5) is #5/5", "Teaching style (Style 7) is #7/7"]),
+    (5, 7, 4, 5, []),
+    (3, 4, 3, 3, ["Primary color (Color 3) is #3/3", "Teaching style (Style 3) is #3/4"]),
+])
+def test_written_explanation_uses_each_ranking_length(
+    app, color_count, style_count, color_rank, style_rank, considerations,
+):
+    client, services = app
+    files = services.state.settings["last_selected_files"]
+    _write(Path(files["personality_colors"]), ["color_id", "color_name", "traits"], [
+        (rank, f"Color {rank}", "Synthetic traits") for rank in range(1, color_count + 1)
+    ])
+    _write(Path(files["instructor_styles"]), ["style_id", "style_name", "style_code", "traits", "expertise_area"], [
+        (rank, f"Style {rank}", "TEST", "Synthetic traits", "") for rank in range(1, style_count + 1)
+    ])
+    for kind, count in (("color", color_count), ("style", style_count)):
+        _write(Path(files[f"swimmer_type_{kind}_rankings"]), ["swimmer_type_id", f"{kind}_id", "rank"], [
+            (type_id, rank, rank) for type_id in ("001", "1") for rank in range(1, count + 1)
+        ])
+    _edit_csv(Path(files["instructors"]), lambda rows: rows[0].update(
+        primary_color_id=color_rank, secondary_color_id="1", primary_style_id=style_rank, secondary_style_id="1",
+    ))
+
+    generated = _generate(client)
+    assert generated.is_success, generated.text
+    match, = generated.json()["matches"]
+    explanation = match["explanation"]
+    assert ("Considerations:" in explanation) == bool(considerations)
+    assert [line for line in explanation.splitlines() if line.startswith("  - ")] == [
+        f"  - {signal} for Padded type" for signal in considerations
+    ]
+
+
 @pytest.mark.parametrize("kind", ["color", "style"])
 @pytest.mark.parametrize("fault", ["duplicate ranking", "incomplete rankings", "unknown lookup ID", "unknown swimmer type ID"])
 def test_invalid_rankings_are_rejected_at_each_boundary(app, kind, fault, monkeypatch):

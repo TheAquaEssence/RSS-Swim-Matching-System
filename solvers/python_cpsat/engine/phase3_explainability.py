@@ -470,8 +470,8 @@ def _get_negative_signals(
     signals = []
     color_name = data_loader.get_color_name(instructor.primary_color_id) or "Unknown"
     style_name = data_loader.get_style_name(instructor.primary_style_id) or "Unknown"
-    num_colors = 4
-    num_styles = 6
+    num_colors = result.color_score.total_options
+    num_styles = result.style_score.total_options
 
     if result.color_score.primary_rank >= num_colors:
         signals.append(
