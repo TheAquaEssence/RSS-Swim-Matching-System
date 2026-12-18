@@ -160,7 +160,7 @@ def test_bom_export_reimports_cleanly(client):
 
 
 def test_preview_accepts_xlsx_upload(client, tmp_path):
-    from backend.tests.test_csv_import import _write_minimal_xlsx
+    from backend.tests.xlsx_support import write_minimal_xlsx
 
     rows = [
         ["instructor_id", "first_name", "last_name",
@@ -170,7 +170,7 @@ def test_preview_accepts_xlsx_upload(client, tmp_path):
         ["101", "Ada", "Lovelace", "1", "2", "3", "4", "0", "1", "1", "0", "0"],
     ]
     workbook = tmp_path / "instructors.xlsx"
-    _write_minimal_xlsx(workbook, rows)
+    write_minimal_xlsx(workbook, rows)
 
     response = client.post(
         "/api/instructors/import/preview",

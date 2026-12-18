@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from backend import server
 from backend.services import generation_service, solver_runner
 from backend.services.generation_service import GenerationService
+from backend.tests.generate_support import make_generate_env
 from backend.tests.test_generation_service import _dependencies, _settings
-from backend.tests.test_logging import _make_generate_env
 from core import aqua_logging
 
 
@@ -140,7 +140,7 @@ def test_result_read_failure_does_not_log_exception_text(diagnostics):
 
 
 def test_unexpected_generation_error_keeps_request_correlation(tmp_path, monkeypatch, diagnostics):
-    _, _, settings = _make_generate_env(tmp_path)
+    _, _, settings = make_generate_env(tmp_path)
     services = server.create_application_services(initial_settings=settings, persist_settings=False)
     monkeypatch.setattr(server, "save_settings", Mock())
     monkeypatch.setattr(GenerationService, "generate", Mock(side_effect=RuntimeError(DETAIL)))
