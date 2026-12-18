@@ -190,3 +190,61 @@ def test_swap_accepts_json(client):
 def test_reload_accepts_json(client):
     resp = client.post("/xai/api/reload", json={})
     assert resp.status_code != 415
+
+
+def test_alternatives_rank_unequal_scores_with_signed_deltas_and_reasons(monkeypatch):
+    from backend import xai_router
+
+    profiles = {
+        sid: {"swimmer_id": sid, "swimmer_type_id": 1, "age": 7, "skill_level": 3, "has_special_needs": needs}
+        for sid, needs in (("001", False), ("002", True))
+    }
+    traits = {
+        "01": (2, 3, 3, 4),
+        "02": (1, 2, 1, 2),
+        "03": (4, 3, 6, 5),
+        "04": (3, 4, 2, 1),
+        "05": (1, 4, 5, 6),
+        "06": (4, 1, 4, 3),
+    }
+    instructors = {
+        iid: {
+            "instructor_id": iid, "name": f"Sample Coach {iid}",
+            "primary_color_id": pc, "secondary_color_id": sc,
+            "primary_style_id": ps, "secondary_style_id": ss,
+            "can_teach_babies": False, "can_teach_adults": False, "can_teach_adapted": iid != "04",
+        }
+        for iid, (pc, sc, ps, ss) in traits.items()
+    }
+    matches = [{"type": "pair", "swimmer_1_id": "001", "swimmer_2_id": "002", "instructor_id": "01"}]
+    manager = SimpleNamespace(
+        matches=matches,
+        get_match=lambda idx: matches[idx] if 0 <= idx < len(matches) else None,
+        get_swimmer=profiles.get,
+        get_instructor=instructors.get,
+        all_instructors=lambda: list(instructors.values()),
+    )
+    monkeypatch.setattr(xai_router, "DataManager", lambda _: manager)
+    app = FastAPI()
+    source = Path(__file__).resolve().parents[2] / "data/source"
+    app.include_router(xai_router.create_xai_router(get_job_dir=lambda: "", source_dir=str(source)))
+    with TestClient(app) as client:
+        indexed = client.get("/xai/api/match/0/alternatives").json()
+        swapped = client.post(
+            "/xai/api/what-if/swap", json={"swimmer_id": "002", "current_instructor_id": "01"},
+        ).json()
+
+    for rows in (indexed["alternatives"], swapped["alternatives"]):
+        scores = [row["score"] for row in rows]
+        assert scores == sorted(scores, reverse=True)
+        assert len(set(scores)) > 1
+    current = swapped["current"]["score"]
+    deltas = [row["delta"] for row in swapped["alternatives"]]
+    assert deltas == [round(row["score"] - current, 2) for row in swapped["alternatives"]]
+    assert any(delta > 0 for delta in deltas) and any(delta < 0 for delta in deltas)
+    reasons = {row["instructor_id"]: row["why_not"] for row in swapped["alternatives"]}
+    assert reasons["04"] == "Not eligible: adapted"
+    assert all(
+        reason == "Available qualified replacement (compatibility comparison)"
+        for iid, reason in reasons.items() if iid != "04"
+    )

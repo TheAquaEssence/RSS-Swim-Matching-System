@@ -172,6 +172,10 @@ def test_file_selection_history_side_effects(tmp_path, endpoint, purpose):
     assert settings["last_selected_files"]["historical_pairings"] == ("" if purpose == "classes" else str(history))
     expected_exclusions = session_ids if purpose == "classes" and endpoint == "pick_file" else session_ids[:1]
     assert sorted(settings["deselected_session_ids"]) == expected_exclusions
+    # The change must also be saved, so a restart doesn't bring back old history.
+    saved = json.loads(services.paths.settings_path.read_text(encoding="utf-8"))
+    assert saved["last_selected_files"]["historical_pairings"] == settings["last_selected_files"]["historical_pairings"]
+    assert sorted(saved["deselected_session_ids"]) == expected_exclusions
 
 
 @pytest.mark.parametrize(
