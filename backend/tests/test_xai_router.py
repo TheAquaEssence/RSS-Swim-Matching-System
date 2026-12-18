@@ -1,4 +1,7 @@
 """Tests for the XAI dashboard routes mounted in FastAPI."""
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 from unittest.mock import MagicMock, patch
 from fastapi import FastAPI
@@ -78,6 +81,60 @@ def test_alternatives_returns_200(client):
     resp = client.get("/xai/api/match/0/alternatives")
     assert resp.status_code == 200
     assert resp.json()["ok"] is True
+
+
+def test_pair_alternatives_and_swap_keep_route_shapes_and_stable_ties(monkeypatch):
+    from backend import xai_router
+
+    profiles = {
+        sid: {"swimmer_id": sid, "swimmer_type_id": 1, "age": 7, "skill_level": 3, "has_special_needs": needs}
+        for sid, needs in (("001", False), ("002", True))
+    }
+    instructor_ids = ["01", "1", "007", "006", "005", "004", "003"]
+    instructors = {
+        iid: {
+            "instructor_id": iid, "name": f"Sample Coach {iid}",
+            "primary_color_id": 1, "secondary_color_id": 2,
+            "primary_style_id": 1, "secondary_style_id": 2,
+            "can_teach_babies": False, "can_teach_adults": False, "can_teach_adapted": iid != "1",
+        }
+        for iid in instructor_ids
+    }
+    matches = [
+        {"type": "pair", "swimmer_1_id": "001", "swimmer_2_id": "002", "instructor_id": "01"},
+        {"type": "individual", "swimmer_id": "003", "instructor_id": "1"},
+    ]
+    manager = SimpleNamespace(
+        matches=matches,
+        get_match=lambda idx: matches[idx] if 0 <= idx < len(matches) else None,
+        get_swimmer=profiles.get,
+        get_instructor=instructors.get,
+        all_instructors=lambda: list(instructors.values()),
+    )
+    monkeypatch.setattr(xai_router, "DataManager", lambda _: manager)
+    app = FastAPI()
+    source = Path(__file__).resolve().parents[2] / "data/source"
+    app.include_router(xai_router.create_xai_router(get_job_dir=lambda: "", source_dir=str(source)))
+    with TestClient(app) as client:
+        indexed = client.get("/xai/api/match/0/alternatives").json()
+        missing_match = client.get("/xai/api/match/9/alternatives")
+        swapped = client.post(
+            "/xai/api/what-if/swap", json={"swimmer_id": "002", "current_instructor_id": "01"},
+        ).json()
+
+    assert missing_match.status_code == 404
+    assert indexed["ok"] is swapped["ok"] is True
+    assert indexed["current"] == swapped["current"]
+    assert [row["instructor_id"] for row in indexed["alternatives"]] == instructor_ids[1:6]
+    assert [row["instructor_id"] for row in swapped["alternatives"]] == instructor_ids[1:]
+    assert all(row["delta"] == 0 for row in swapped["alternatives"])
+    assert indexed["alternatives"] == [
+        {key: val for key, val in row.items() if key != "delta"} for row in swapped["alternatives"][:5]
+    ]
+    blocked = indexed["alternatives"][0]
+    assert blocked["blocked_by"] == ["adapted", "instructor already assigned to another group"]
+    assert blocked["eligible"] is False
+    assert indexed["alternatives"][1]["eligible"] is True
 
 
 # ---------------------------------------------------------------------------

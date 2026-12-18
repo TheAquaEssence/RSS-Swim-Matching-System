@@ -125,6 +125,55 @@ def test_run_history_modes_and_recovery(tmp_path, monkeypatch):
     assert restarted.get("/api/sessions").json()["sessions"] == sessions
 
 
+@pytest.mark.parametrize("with_current_relationships", [True, False])
+def test_generation_filters_history_to_booked_swimmers_and_available_instructors(
+    tmp_path, monkeypatch, with_current_relationships,
+):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    history = tmp_path / "history.csv"
+    history.write_text(
+        (PAIRS if with_current_relationships else HEADER + "00101,00999,Past,2\n")
+        + "101,00302,Past,2\n00999,00302,Past,2\n00888,00999,Past,2\n",
+        encoding="utf-8",
+    )
+    services.state.settings["last_selected_files"]["historical_pairings"] = str(history)
+
+    result = client.post("/api/generate", json={"assignment_choice": "reassign", "history_source": "csv"})
+    assert result.status_code == 200, result.text
+    eligible_history = Path(services.state.last_job_dir) / "history_eligible.csv"
+    assert eligible_history.read_text(encoding="utf-8") == (PAIRS if with_current_relationships else HEADER)
+    match, = result.json()["matches"]
+    assert match["match_type"] == ("continuity" if with_current_relationships else "compatibility")
+
+
+@pytest.mark.parametrize("endpoint", ["pick_file", "reset_file", "clear_file"])
+@pytest.mark.parametrize("purpose", ["classes", "swimmers"])
+def test_file_selection_history_side_effects(tmp_path, endpoint, purpose):
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    imported = store(client, PAIRS + "00101,00301,Other,1\n")
+    assert imported.status_code == 200
+    session_ids = sorted(imported.json()["ids"])
+    assert len(session_ids) == 2
+    settings = services.state.settings
+    settings["deselected_session_ids"] = session_ids[:1]
+    history = tmp_path / "history.csv"
+    history.write_text(PAIRS, encoding="utf-8")
+    settings["last_selected_files"]["historical_pairings"] = str(history)
+
+    payload = {"purpose": purpose}
+    if endpoint == "pick_file":
+        selected = tmp_path / f"{purpose}.csv"
+        selected.write_text("id\n1\n", encoding="utf-8")
+        payload["selected_path"] = str(selected)
+    result = client.post(f"/api/{endpoint}", json=payload)
+
+    assert result.json() == {"ok": True}
+    assert settings["last_selected_files"]["historical_pairings"] == ("" if purpose == "classes" else str(history))
+    expected_exclusions = session_ids if purpose == "classes" and endpoint == "pick_file" else session_ids[:1]
+    assert sorted(settings["deselected_session_ids"]) == expected_exclusions
+
+
 @pytest.mark.parametrize(
     "source, ids",
     [
