@@ -2,7 +2,6 @@
 
 import math
 from collections.abc import Collection
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -24,17 +23,15 @@ def _profile_reference_id(
     value: str | int, reference_ids: Collection[str], label: str, *, frozen: bool,
 ) -> str:
     if type(value) is int and frozen:
-        # Older profiles discarded the spelling of integer IDs. A plain ID
-        # can be ambiguous too if the snapshot also contains a padded ID.
+        # Older profiles stored int(float(csv_id)), which can collapse
+        # distinct spellings and round large integers before conversion.
         matches = []
         for reference_id in reference_ids:
-            if "_" in reference_id:
-                continue
             try:
-                numeric_id = Decimal(reference_id)
-            except InvalidOperation:
+                numeric_id = int(float(reference_id))
+            except (ValueError, OverflowError):
                 continue
-            if numeric_id.is_finite() and numeric_id == value:
+            if numeric_id == value:
                 matches.append(reference_id)
         if len(matches) == 1:
             return matches[0]

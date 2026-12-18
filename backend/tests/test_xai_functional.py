@@ -126,17 +126,26 @@ def test_api_match_detail_includes_profiles(client):
     assert data["match"]["swimmer_name"] == "Alice"
 
 
-@pytest.mark.parametrize("profile_format", ["legacy", "legacy decimal", "ambiguous", "exact", "missing"])
-def test_frozen_padded_references_use_numeric_equivalence_only_for_legacy_profiles(
-    client, sample_job_dir, profile_format,
+@pytest.mark.parametrize(("expected_result", "color_id", "other_color_id", "stored_color_id"), [
+    pytest.param("success", "001", "4", 1, id="legacy-padded"),
+    pytest.param("success", "1.0", "4", 1, id="legacy-decimal"),
+    pytest.param("ambiguous", "001", "1", 1, id="legacy-ambiguous-padding"),
+    pytest.param("ambiguous", "0_1", "1", 1, id="legacy-ambiguous-underscore"),
+    pytest.param("ambiguous", "9007199254740993", "9007199254740992", 9007199254740992, id="legacy-ambiguous-precision"),
+    pytest.param("success", "001", "1", "001", id="exact-padded"),
+    pytest.param("success", "0_1", "1", "0_1", id="exact-underscore"),
+    pytest.param("success", "9007199254740993", "9007199254740992", "9007199254740993", id="exact-large-id"),
+    pytest.param("missing", "001", "4", "1", id="missing-exact-id"),
+])
+def test_frozen_references_use_numeric_equivalence_only_for_legacy_profiles(
+    client, sample_job_dir, expected_result, color_id, other_color_id, stored_color_id,
 ):
     expected = client.get("/xai/api/match/0").json()["breakdown"]
     frozen = sample_job_dir / "reference_inputs"
     shutil.copytree(SOURCE_DIR, frozen)
-    legacy_color_id = "1.0" if profile_format == "legacy decimal" else "001"
     for basename, id_col, plain, padded in (
-        ("personality_colors", "color_id", "1", legacy_color_id),
-        ("swimmer_type_color_rankings", "color_id", "1", legacy_color_id),
+        ("personality_colors", "color_id", "1", color_id),
+        ("swimmer_type_color_rankings", "color_id", "1", color_id),
         ("instructor_styles", "style_id", "1", "001"),
         ("swimmer_type_style_rankings", "style_id", "1", "001"),
         ("swimmer_types", "swimmer_type_id", "2", "002"),
@@ -151,32 +160,36 @@ def test_frozen_padded_references_use_numeric_equivalence_only_for_legacy_profil
         for row in rows:
             if row[id_col] == plain:
                 row[id_col] = padded
-            elif profile_format in {"ambiguous", "exact"} and id_col == "color_id" and row[id_col] == "4":
-                row[id_col] = plain
+            elif id_col == "color_id" and row[id_col] == "4":
+                row[id_col] = other_color_id
         with path.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, headers)
             writer.writeheader()
             writer.writerows(rows)
 
     profiles_path = sample_job_dir / "profiles.json"
-    if profile_format in {"exact", "missing"}:
-        profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
+    profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
+    instructor = profiles["instructors"]["10"]
+    # Legacy profiles.json stored IDs as JSON numbers after int(float(csv_id)).
+    instructor["primary_color_id"] = stored_color_id
+    if isinstance(stored_color_id, str):
         profiles["swimmers"]["1"]["swimmer_type_id"] = "002"
-        profiles["instructors"]["10"].update(
-            primary_color_id="001" if profile_format == "exact" else "1",
-            secondary_color_id="2", primary_style_id="001", secondary_style_id="3",
-        )
-        profiles_path.write_text(json.dumps(profiles), encoding="utf-8")
+        instructor.update(secondary_color_id="2", primary_style_id="001", secondary_style_id="3")
+    profiles_path.write_text(json.dumps(profiles), encoding="utf-8")
     before = profiles_path.read_bytes()
 
     detail = client.get("/xai/api/match/0")
-    if profile_format in {"legacy", "legacy decimal", "exact"}:
+    if expected_result == "success":
         assert detail.is_success, detail.text
         assert detail.json()["breakdown"] == expected
     else:
-        assert detail.status_code == 400
+        assert detail.status_code == 400, detail.text
         message = detail.json()["detail"]
-        assert ("ambiguous colour ID 1" if profile_format == "ambiguous" else "colour ID '1'") in message
+        if expected_result == "ambiguous":
+            assert f"ambiguous colour ID {stored_color_id}" in message
+            assert repr(color_id) in message and repr(other_color_id) in message
+        else:
+            assert f"colour ID {stored_color_id!r}" in message
         assert "generate a new run" in message
     assert profiles_path.read_bytes() == before
 
