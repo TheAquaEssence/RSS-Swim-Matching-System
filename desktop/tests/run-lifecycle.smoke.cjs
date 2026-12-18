@@ -30,12 +30,17 @@ async function checkLifecycle(browser, theme) {
   page.on('pageerror', error => errors.push(error.message));
   try {
     // Start in Sources even if the other theme has already generated a result.
-    await page.route(latestResultUrl, noResult);
+    await page.route(latestResultUrl, noResult, {times: 1});
+    const initialResult = page.waitForResponse(latestResultUrl);
     await page.goto(process.env.AQUA_SMOKE_URL);
-    await page.clock.install();
+    await initialResult;
     await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme);
     await expectStep(page, 'sources', 'sources');
-    await page.unroute(latestResultUrl, noResult);
+
+    // Only explicit clock advances should count toward elapsed time, even on a slow solver.
+    const start = Date.now();
+    await page.clock.install({time: start});
+    await page.clock.pauseAt(start + 60_000);
 
     let release;
     const pending = new Promise(resolve => { release = resolve; });
@@ -55,7 +60,7 @@ async function checkLifecycle(browser, theme) {
     const elapsed = page.locator('#generationElapsed');
     assert.equal(await elapsed.innerText(), 'Elapsed 0:00');
     await page.clock.fastForward(2200);
-    assert.match(await elapsed.innerText(), /^Elapsed 0:0[2-9]$/);
+    assert.equal(await elapsed.innerText(), 'Elapsed 0:02');
     assert.equal(await generate.isDisabled(), true);
     await generate.dispatchEvent('click');
     assert.equal(requests, 1);
@@ -91,7 +96,7 @@ async function checkLifecycle(browser, theme) {
     await expectStatus(page, 'succeeded', 'Matching result ready.');
     assert.equal(await page.locator('#results-section #generationStatus').isVisible(), true);
     const finished = await elapsed.innerText();
-    assert.match(finished, /^Elapsed 0:0[2-9]$/);
+    assert.equal(finished, 'Elapsed 0:02');
     await page.clock.fastForward(3100);
     assert.equal(await elapsed.innerText(), finished);
     const count = await page.locator('#results-body tr').count();
@@ -127,6 +132,7 @@ async function checkLifecycle(browser, theme) {
     await page.locator('#results-body tr').first().waitFor();
     assert.equal(await page.locator('#results-body tr').count(), count);
 
+    await page.clock.resume();
     await page.reload();
     await page.locator('#results-body tr').first().waitFor();
     assert.equal(await page.locator('#results-body tr').count(), count);
