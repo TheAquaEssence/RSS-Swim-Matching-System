@@ -32,6 +32,7 @@ def client():
         mock_engine = MagicMock()
         mock_engine.score_swimmer_instructor.return_value = {"score": 80, "breakdown": {}}
         mock_engine.score_group.return_value = {"score": 80, "breakdown": {}}
+        mock_engine.ranked_replacements.return_value = []
         mock_engine.replacement_blocks.return_value = []
         mock_engine.check_constraints.return_value = []
         mock_engine_cls.return_value = mock_engine
@@ -81,6 +82,7 @@ def test_alternatives_returns_200(client):
     resp = client.get("/xai/api/match/0/alternatives")
     assert resp.status_code == 200
     assert resp.json()["ok"] is True
+    assert resp.json()["alternatives"] == []
 
 
 def test_pair_alternatives_and_swap_keep_route_shapes_and_stable_ties(monkeypatch):
