@@ -15,7 +15,8 @@ import pandas as pd
 from core.roster_scope import InputValidationError, validate_csv_shape
 from core.scoring.ranking_loader import RankingTable, load_rankings, reference_ids
 from core.swimmer_types import coerce_swimmer_type_id
-from .config import DATA_VALIDATION, PAIRING_CONSTRAINTS
+from .config import DATA_VALIDATION
+from .pairing_rules import pair_gaps
 
 
 EntityId = str | int
@@ -764,17 +765,16 @@ class DataLoader:
                 )
                 continue
             swimmer_1, swimmer_2 = pair_members
-            level_diff = abs(swimmer_1.skill_level - swimmer_2.skill_level)
-            age_diff = abs(swimmer_1.age - swimmer_2.age)
-            if level_diff > PAIRING_CONSTRAINTS['max_level_diff']:
-                errors.append(
-                    f"Pair {pair_id} exceeds maximum skill-level difference: "
-                    f"{level_diff} > {PAIRING_CONSTRAINTS['max_level_diff']}"
-                )
-            if age_diff > PAIRING_CONSTRAINTS['max_age_diff']:
+            for gap in pair_gaps(swimmer_1, swimmer_2):
+                if gap.field == "skill_level":
+                    errors.append(
+                        f"Pair {pair_id} exceeds maximum skill-level difference: "
+                        f"{gap.difference} > {gap.limit}"
+                    )
+                    continue
                 errors.append(
                     f"Pair {pair_id} exceeds maximum age difference: "
-                    f"{age_diff:g} > {PAIRING_CONSTRAINTS['max_age_diff']}"
+                    f"{gap.difference:g} > {gap.limit}"
                 )
 
         for cls in self.classes.values():

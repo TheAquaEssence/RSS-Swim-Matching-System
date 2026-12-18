@@ -112,6 +112,27 @@ class WhatIfEngine:
             blocked.append('instructor already assigned to another group')
         return list(dict.fromkeys(blocked))
 
+    def ranked_replacements(self, profiles, current_instructor_id):
+        """Score and explain other instructors in stable descending score order."""
+        alternatives = []
+        for instructor in self.dm.all_instructors():
+            instructor_id = instructor["instructor_id"]
+            if str(instructor_id) == str(current_instructor_id):
+                continue
+            scores = self.score_group(profiles, instructor)
+            scores["instructor_id"] = instructor_id
+            scores["instructor_name"] = instructor.get("name", "")
+            blocked = self.replacement_blocks(profiles, instructor)
+            scores["eligible"] = not blocked
+            scores["blocked_by"] = blocked
+            scores["why_not"] = (
+                "Not eligible: " + ", ".join(blocked) if blocked
+                else "Available qualified replacement (compatibility comparison)"
+            )
+            alternatives.append(scores)
+        alternatives.sort(key=lambda item: item["score"], reverse=True)
+        return alternatives
+
     def score_swimmer_instructor(self, swimmer_profile: Dict, instructor_profile: Dict,
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
         """Score a swimmer-instructor pair and return breakdown."""
@@ -195,21 +216,9 @@ class WhatIfEngine:
         current_scores["instructor_id"] = current_instructor_id
         current_scores["instructor_name"] = current_instr.get("name", "") if current_instr else ""
 
-        alternatives = []
-        for instr in self.dm.all_instructors():
-            if str(instr["instructor_id"]) == str(current_instructor_id):
-                continue
-            scores = self.score_group(profiles, instr)
-            scores["instructor_id"] = instr["instructor_id"]
-            scores["instructor_name"] = instr.get("name", "")
+        alternatives = self.ranked_replacements(profiles, current_instructor_id)
+        for scores in alternatives:
             scores["delta"] = round(scores["score"] - current_scores.get("score", 0), 2)
-            scores['blocked_by'] = self.replacement_blocks(profiles, instr)
-            scores['eligible'] = not scores['blocked_by']
-            scores['why_not'] = ('Not eligible: ' + ', '.join(scores['blocked_by'])
-                                 if scores['blocked_by'] else 'Available qualified replacement (compatibility comparison)')
-            alternatives.append(scores)
-
-        alternatives.sort(key=lambda x: x["score"], reverse=True)
         return {"current": current_scores, "alternatives": alternatives}
 
     def tune_weights(self, weights: Dict) -> List[Dict]:

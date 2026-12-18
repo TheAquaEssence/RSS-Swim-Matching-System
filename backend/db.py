@@ -1018,6 +1018,41 @@ def apply_instructors_import(
     return _apply_instructor_rows(rows, accepted, imported_by, connection=connection)
 
 
+def _write_imported_instructor(con: sqlite3.Connection, values: dict) -> None:
+    con.execute(
+        """
+        INSERT INTO instructors (
+            instructor_id, first_name, last_name,
+            primary_color_id, secondary_color_id,
+            primary_style_id, secondary_style_id,
+            is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted,
+            used_default_profile, profile_source, updated_at, updated_by
+        ) VALUES (
+            :instructor_id, :first_name, :last_name,
+            :primary_color_id, :secondary_color_id, :primary_style_id, :secondary_style_id,
+            :is_team_captain, :can_teach_babies, :can_teach_adults, :can_teach_adapted,
+            :used_default_profile, :profile_source, :updated_at, :updated_by
+        )
+        ON CONFLICT(instructor_id) DO UPDATE SET
+            first_name           = excluded.first_name,
+            last_name            = excluded.last_name,
+            primary_color_id     = excluded.primary_color_id,
+            secondary_color_id   = excluded.secondary_color_id,
+            primary_style_id     = excluded.primary_style_id,
+            secondary_style_id   = excluded.secondary_style_id,
+            is_team_captain      = excluded.is_team_captain,
+            can_teach_babies     = excluded.can_teach_babies,
+            can_teach_adults     = excluded.can_teach_adults,
+            can_teach_adapted    = excluded.can_teach_adapted,
+            used_default_profile = excluded.used_default_profile,
+            profile_source       = excluded.profile_source,
+            updated_at           = excluded.updated_at,
+            updated_by           = excluded.updated_by
+        """,
+        values,
+    )
+
+
 def _apply_instructor_rows(rows: list[dict], accepted: list, imported_by: Optional[str], *, connection=None) -> dict:
     rows_by_id = {r["instructor_id"]: r for r in rows}
 
@@ -1060,50 +1095,7 @@ def _apply_instructor_rows(rows: list[dict], accepted: list, imported_by: Option
                     row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
             else:
                 created_ids.append(iid)
-            used_default, profile_source = row["used_default_profile"], row["profile_source"]
-            con.execute(
-                """
-                INSERT INTO instructors (
-                    instructor_id, first_name, last_name,
-                    primary_color_id, secondary_color_id,
-                    primary_style_id, secondary_style_id,
-                    is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted,
-                    used_default_profile, profile_source, updated_at, updated_by
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(instructor_id) DO UPDATE SET
-                    first_name           = excluded.first_name,
-                    last_name            = excluded.last_name,
-                    primary_color_id     = excluded.primary_color_id,
-                    secondary_color_id   = excluded.secondary_color_id,
-                    primary_style_id     = excluded.primary_style_id,
-                    secondary_style_id   = excluded.secondary_style_id,
-                    is_team_captain      = excluded.is_team_captain,
-                    can_teach_babies     = excluded.can_teach_babies,
-                    can_teach_adults     = excluded.can_teach_adults,
-                    can_teach_adapted    = excluded.can_teach_adapted,
-                    used_default_profile = excluded.used_default_profile,
-                    profile_source       = excluded.profile_source,
-                    updated_at           = excluded.updated_at,
-                    updated_by           = excluded.updated_by
-                """,
-                (
-                    row["instructor_id"],
-                    row["first_name"],
-                    row["last_name"],
-                    row["primary_color_id"],
-                    row["secondary_color_id"],
-                    row["primary_style_id"],
-                    row["secondary_style_id"],
-                    row["is_team_captain"],
-                    row["can_teach_babies"],
-                    row["can_teach_adults"],
-                    row["can_teach_adapted"],
-                    used_default,
-                    profile_source,
-                    now,
-                    imported_by,
-                ),
-            )
+            _write_imported_instructor(con, {**row, "updated_at": now, "updated_by": imported_by})
             if row["instructor_id"] in existing_ids:
                 updated += 1
             else:
@@ -1166,49 +1158,25 @@ def undo_instructors_import(history_id: Optional[int] = None) -> dict:
             cur = con.execute("DELETE FROM instructors WHERE instructor_id = ?", (str(iid),))
             removed += cur.rowcount
         for prev in previous_rows:
-            con.execute(
-                """
-                INSERT INTO instructors (
-                    instructor_id, first_name, last_name,
-                    primary_color_id, secondary_color_id,
-                    primary_style_id, secondary_style_id,
-                    is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted,
-                    used_default_profile, profile_source, updated_at, updated_by
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(instructor_id) DO UPDATE SET
-                    first_name           = excluded.first_name,
-                    last_name            = excluded.last_name,
-                    primary_color_id     = excluded.primary_color_id,
-                    secondary_color_id   = excluded.secondary_color_id,
-                    primary_style_id     = excluded.primary_style_id,
-                    secondary_style_id   = excluded.secondary_style_id,
-                    is_team_captain      = excluded.is_team_captain,
-                    can_teach_babies     = excluded.can_teach_babies,
-                    can_teach_adults     = excluded.can_teach_adults,
-                    can_teach_adapted    = excluded.can_teach_adapted,
-                    used_default_profile = excluded.used_default_profile,
-                    profile_source       = excluded.profile_source,
-                    updated_at           = excluded.updated_at,
-                    updated_by           = excluded.updated_by
-                """,
-                (
-                    prev["instructor_id"],
-                    prev.get("first_name", ""),
-                    prev.get("last_name", ""),
-                    prev.get("primary_color_id"),
-                    prev.get("secondary_color_id"),
-                    prev.get("primary_style_id"),
-                    prev.get("secondary_style_id"),
-                    prev.get("is_team_captain", 0),
-                    prev.get("can_teach_babies"),
-                    prev.get("can_teach_adults"),
-                    prev.get("can_teach_adapted"),
-                    prev.get("used_default_profile", 1),
-                    prev.get("profile_source", 1),
-                    prev.get("updated_at"),
-                    prev.get("updated_by"),
-                ),
-            )
+            # Earlier import snapshots can omit fields added to later profiles.
+            _write_imported_instructor(con, {
+                "first_name": "",
+                "last_name": "",
+                "primary_color_id": None,
+                "secondary_color_id": None,
+                "primary_style_id": None,
+                "secondary_style_id": None,
+                "is_team_captain": 0,
+                "can_teach_babies": None,
+                "can_teach_adults": None,
+                "can_teach_adapted": None,
+                "used_default_profile": 1,
+                "profile_source": 1,
+                "updated_at": None,
+                "updated_by": None,
+                **prev,
+                "instructor_id": prev["instructor_id"],
+            })
         con.execute("DELETE FROM instructor_import_history WHERE id = ?", (row["id"],))
         con.commit()
 

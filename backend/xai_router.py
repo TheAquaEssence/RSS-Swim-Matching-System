@@ -186,21 +186,7 @@ def create_xai_router(
         current_breakdown["instructor_id"] = instr_id
         current_breakdown["instructor_name"] = instructor.get("name", "")
 
-        alternatives = []
-        for other in dm.all_instructors():
-            other_id = other["instructor_id"]
-            if str(other_id) == str(instr_id):
-                continue
-            scores = engine.score_group(profiles, other)
-            scores["instructor_id"] = other_id
-            scores["instructor_name"] = other.get("name", "")
-            blocked = engine.replacement_blocks(profiles, other)
-            scores['eligible'] = not blocked
-            scores['blocked_by'] = blocked
-            scores["why_not"] = "Not eligible: " + ", ".join(blocked) if blocked else "Available qualified replacement (compatibility comparison)"
-            alternatives.append(scores)
-
-        alternatives.sort(key=lambda x: x["score"], reverse=True)
+        alternatives = engine.ranked_replacements(profiles, instr_id)
         return JSONResponse(
             {"ok": True, "current": current_breakdown, "alternatives": alternatives[:5]},
             headers=_NO_CACHE_HEADERS,

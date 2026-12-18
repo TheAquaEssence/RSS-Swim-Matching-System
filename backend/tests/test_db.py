@@ -1,6 +1,9 @@
 """Tests for backend/db.py — SQLite historical pairings store."""
 import csv
 import io
+import json
+import sqlite3
+
 import pytest
 
 from backend.db import (
@@ -468,6 +471,25 @@ def test_undo_field_subset_restores_full_previous_row(db):
     )
     undo_instructors_import()
     assert get_instructor("101")["last_name"] == "Lovelace"
+
+
+def test_undo_restores_legacy_snapshot_with_missing_profile_fields(db):
+    snapshot = {"created_ids": [], "previous_rows": [{"instructor_id": "00101"}]}
+    with sqlite3.connect(db) as con:
+        con.execute(
+            "INSERT INTO instructor_import_history (imported_at, summary, snapshot) VALUES (?, ?, ?)",
+            ("2026-01-01", "Legacy import", json.dumps(snapshot)),
+        )
+
+    assert undo_instructors_import() == {"restored": 1, "removed": 0, "summary": "Legacy import"}
+    instructor = get_instructor("00101")
+    assert instructor["first_name"] == instructor["last_name"] == ""
+    assert instructor["is_team_captain"] == 0
+    assert instructor["profile_source"] == instructor["used_default_profile"] == 1
+    assert all(instructor[field] is None for field in (
+        "primary_color_id", "secondary_color_id", "primary_style_id", "secondary_style_id",
+        "can_teach_babies", "can_teach_adults", "can_teach_adapted", "updated_at", "updated_by",
+    ))
 
 
 def test_undo_without_history_raises(db):
