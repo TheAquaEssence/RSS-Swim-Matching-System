@@ -175,3 +175,14 @@ comparisons are in the
 [product contract](product-contract.md#scoring-confidence-and-history).
 An earlier forced session count of one was an unintended priority change and
 has been removed.
+
+## Confidence margin — decided 17 December 2026
+
+Confidence does not include a margin between the chosen instructor and the
+next-best alternative. Production matches never supplied those scores, so the
+bonus was always zero. A computed margin would have lifted some matches above
+the review threshold and reduced staff review. Confidence keeps four heuristic
+signals: base by assignment method, weaker pair member, dispute, and limited
+choice. The limited-choice penalty covers bookings with no eligible
+alternative. Revisiting the margin needs a new decision. See
+[#12](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12).
