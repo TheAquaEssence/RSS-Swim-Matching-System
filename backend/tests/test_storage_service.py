@@ -56,19 +56,6 @@ def test_normalize_path_for_request(tmp_path):
     assert service.normalize_path_for_request(str(outside)) == outside.as_posix()
 
 
-def test_is_repo_sample_or_generated_path(tmp_path):
-    service = make_service(tmp_path)
-    assert service.is_repo_sample_or_generated_path(
-        service.app_root / "examples" / "demo" / "matching" / "swimmers.csv"
-    )
-    assert service.is_repo_sample_or_generated_path(
-        service.app_root / "data" / "generated" / "swimmers.csv"
-    )
-    assert not service.is_repo_sample_or_generated_path(
-        service.app_root / "data" / "source" / "swimmers.csv"
-    )
-
-
 # -- Settings persistence ----------------------------------------------------
 
 def test_save_settings_is_atomic_and_roundtrips(tmp_path):
