@@ -12,9 +12,10 @@ Implements the scoring formula from the CP-SAT specification v2.0:
 """
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Optional, Tuple
 
-from .config import SCORING_WEIGHTS, NORMALIZATION
+from .config import SCORING_WEIGHTS
+from .ranking_loader import RankingTable
 
 
 @dataclass
@@ -28,6 +29,8 @@ class ColorScore:
     secondary_weighted: float
     raw_total: float
     normalized: float  # 0-100
+    total_options: int
+    bounds: tuple[float, float]
 
 
 @dataclass
@@ -41,6 +44,8 @@ class StyleScore:
     secondary_weighted: float
     raw_total: float
     normalized: float  # 0-100
+    total_options: int
+    bounds: tuple[float, float]
     is_dia: bool
 
 
@@ -55,6 +60,23 @@ class CompatibilityResult:
 def _rank_to_points(rank: int, total_options: int) -> float:
     """Convert a preference rank to points. Rank 1 = max points."""
     return float(total_options - (rank - 1))
+
+
+def _trait_bounds(count: int, primary_weight: float, secondary_weight: float) -> tuple[float, float]:
+    """Bound the weighted points when two different traits are available."""
+    larger_weight, smaller_weight = sorted((primary_weight, secondary_weight), reverse=True)
+    second_worst = min(2, count)
+    second_best = max(1, count - 1)
+    return larger_weight + second_worst * smaller_weight, count * larger_weight + second_best * smaller_weight
+
+
+def _normalize(raw_total: float, bounds: tuple[float, float]) -> float:
+    floor, ceiling = bounds
+    if ceiling == floor:
+        return 100.0  # A single choice always earns the best available rank.
+    normalized = ((raw_total - floor) / (ceiling - floor)) * 100
+    # Repeated traits can exceed the bounds derived from distinct choices.
+    return max(0.0, min(100.0, normalized))
 
 
 def aggregate_pair_score(score1: float, score2: float) -> float:
@@ -74,22 +96,32 @@ class CompatibilityScorer:
 
     def __init__(
         self,
-        color_rankings: Dict[Tuple[int, int], int],
-        style_rankings: Dict[Tuple[int, int], int],
-        weights: Optional[Dict] = None,
+        color_rankings: RankingTable,
+        style_rankings: RankingTable,
+        weights: Optional[dict[str, float]] = None,
     ):
         """
         Initialize scorer with ranking tables.
 
         Args:
-            color_rankings: Dict[(swimmer_type_id, color_id)] -> rank (1-4)
-            style_rankings: Dict[(swimmer_type_id, style_id)] -> rank (1-6)
+            color_rankings: Dict[(swimmer_type_id, color_id)] -> rank
+            style_rankings: Dict[(swimmer_type_id, style_id)] -> rank
             weights: Optional custom weights (defaults to SCORING_WEIGHTS)
         """
         self._color_rankings = color_rankings
         self._style_rankings = style_rankings
         self._weights = weights or SCORING_WEIGHTS
-        self._norm = NORMALIZATION
+        self._num_colors = len({item_id for _, item_id in color_rankings})
+        self._num_styles = len({item_id for _, item_id in style_rankings})
+        self._color_bounds = _trait_bounds(
+            self._num_colors, self._weights["color_primary"], self._weights["color_secondary"],
+        )
+        self._style_bounds = _trait_bounds(
+            self._num_styles, self._weights["style_primary"], self._weights["style_secondary"],
+        )
+        dia_bonus = self._weights["dia_universal_bonus"]
+        dia_weight = self._weights["dia_secondary_weight"]
+        self._dia_style_bounds = dia_bonus + dia_weight, dia_bonus + self._num_styles * dia_weight
 
     # =========================================================================
     # Core methods (primitive IDs — maximum reusability)
@@ -97,11 +129,11 @@ class CompatibilityScorer:
 
     def score(
         self,
-        swimmer_type_id: int,
-        primary_color_id: int,
-        secondary_color_id: int,
-        primary_style_id: int,
-        secondary_style_id: int,
+        swimmer_type_id: str,
+        primary_color_id: str,
+        secondary_color_id: str,
+        primary_style_id: str,
+        secondary_style_id: str,
         primary_style_code: str,
     ) -> CompatibilityResult:
         """
@@ -133,11 +165,11 @@ class CompatibilityScorer:
 
     def score_value(
         self,
-        swimmer_type_id: int,
-        primary_color_id: int,
-        secondary_color_id: int,
-        primary_style_id: int,
-        secondary_style_id: int,
+        swimmer_type_id: str,
+        primary_color_id: str,
+        secondary_color_id: str,
+        primary_style_id: str,
+        secondary_style_id: str,
         primary_style_code: str,
     ) -> float:
         """Convenience: return just the combined float score (0-100)."""
@@ -149,12 +181,12 @@ class CompatibilityScorer:
 
     def score_color(
         self,
-        swimmer_type_id: int,
-        primary_color_id: int,
-        secondary_color_id: int,
+        swimmer_type_id: str,
+        primary_color_id: str,
+        secondary_color_id: str,
     ) -> ColorScore:
         """Calculate color compatibility score with full breakdown."""
-        num_colors = self._norm['num_colors']
+        num_colors = self._num_colors
 
         pri_rank = self._color_rankings[(swimmer_type_id, primary_color_id)]
         sec_rank = self._color_rankings[(swimmer_type_id, secondary_color_id)]
@@ -167,9 +199,7 @@ class CompatibilityScorer:
 
         raw_total = pri_weighted + sec_weighted
 
-        color_min = self._norm['color_min']
-        color_max = self._norm['color_max']
-        normalized = ((raw_total - color_min) / (color_max - color_min)) * 100
+        normalized = _normalize(raw_total, self._color_bounds)
 
         return ColorScore(
             primary_rank=pri_rank,
@@ -180,17 +210,19 @@ class CompatibilityScorer:
             secondary_weighted=sec_weighted,
             raw_total=raw_total,
             normalized=round(normalized, 2),
+            total_options=num_colors,
+            bounds=self._color_bounds,
         )
 
     def score_style(
         self,
-        swimmer_type_id: int,
-        primary_style_id: int,
-        secondary_style_id: int,
+        swimmer_type_id: str,
+        primary_style_id: str,
+        secondary_style_id: str,
         primary_style_code: str,
     ) -> StyleScore:
         """Calculate style compatibility score with full breakdown."""
-        num_styles = self._norm['num_styles']
+        num_styles = self._num_styles
         is_dia = (primary_style_code == 'DIA')
 
         sec_rank = self._style_rankings[(swimmer_type_id, secondary_style_id)]
@@ -210,13 +242,8 @@ class CompatibilityScorer:
 
         raw_total = pri_weighted + sec_weighted
 
-        if is_dia:
-            style_min = self._norm['dia_style_min']
-            style_max = self._norm['dia_style_max']
-        else:
-            style_min = self._norm['style_min']
-            style_max = self._norm['style_max']
-        normalized = ((raw_total - style_min) / (style_max - style_min)) * 100
+        bounds = self._dia_style_bounds if is_dia else self._style_bounds
+        normalized = _normalize(raw_total, bounds)
 
         return StyleScore(
             primary_rank=pri_rank,
@@ -227,17 +254,19 @@ class CompatibilityScorer:
             secondary_weighted=sec_weighted,
             raw_total=raw_total,
             normalized=round(normalized, 2),
+            total_options=num_styles,
+            bounds=bounds,
             is_dia=is_dia,
         )
 
     def score_pair(
         self,
-        swimmer_type_id_1: int,
-        swimmer_type_id_2: int,
-        primary_color_id: int,
-        secondary_color_id: int,
-        primary_style_id: int,
-        secondary_style_id: int,
+        swimmer_type_id_1: str,
+        swimmer_type_id_2: str,
+        primary_color_id: str,
+        secondary_color_id: str,
+        primary_style_id: str,
+        secondary_style_id: str,
         primary_style_code: str,
     ) -> Tuple[float, float, float]:
         """
@@ -265,7 +294,7 @@ class CompatibilityScorer:
         self,
         swimmer,
         instructor,
-        style_lookup_fn: Callable[[int], Optional[str]],
+        style_lookup_fn: Callable[[str], Optional[str]],
     ) -> CompatibilityResult:
         """
         Score a swimmer-instructor pair using domain objects.
@@ -289,7 +318,7 @@ class CompatibilityScorer:
         self,
         swimmer,
         instructor,
-        style_lookup_fn: Callable[[int], Optional[str]],
+        style_lookup_fn: Callable[[str], Optional[str]],
     ) -> float:
         """Convenience: return just the combined float score for domain objects."""
         return self.score_match(swimmer, instructor, style_lookup_fn).combined_score
@@ -299,7 +328,7 @@ class CompatibilityScorer:
         swimmer1,
         swimmer2,
         instructor,
-        style_lookup_fn: Callable[[int], Optional[str]],
+        style_lookup_fn: Callable[[str], Optional[str]],
     ) -> Tuple[float, float, float]:
         """
         Calculate pair compatibility using domain objects.

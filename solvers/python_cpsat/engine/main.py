@@ -17,7 +17,7 @@ import os
 import sys
 import argparse
 
-from core.scoring import CompatibilityScorer, RankingLoader
+from core.scoring import CompatibilityScorer
 
 from .data_loader import DataLoader
 from .phase1_continuity import continuity_pass
@@ -88,9 +88,7 @@ def main(data_dir: str | None = None, output_dir: str | None = None) -> None:
     # =========================================================================
 
     print("Initializing ranking-based scorer...")
-    ranking_loader = RankingLoader(os.path.join(data_dir, 'source'))
-    color_rankings, style_rankings = ranking_loader.load_all()
-    scorer = CompatibilityScorer(color_rankings, style_rankings)
+    scorer = CompatibilityScorer(data_loader.color_rankings, data_loader.style_rankings)
     print("  Scorer ready (ranking-based, harmonic mean for pairs)")
     print()
 

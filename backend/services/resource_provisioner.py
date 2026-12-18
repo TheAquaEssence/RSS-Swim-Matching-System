@@ -55,12 +55,14 @@ def provision_resource_for_edit(
     app_root: Path,
     app_data_root: Path,
     writable_resources_root: Path,
+    copy_if_missing: bool = True,
 ) -> Path:
     """Return an editable path, copying a bundled resource only when needed.
 
     External user-selected files remain in place. Source-development mode also
     preserves its historical in-workspace behavior. In packaged/separate-data
     mode a bundled file is copied once and subsequent calls retain user edits.
+    With copying disabled, return the existing file that an edit would read.
     """
 
     source = source.resolve()
@@ -78,6 +80,8 @@ def provision_resource_for_edit(
     )
     if destination.exists():
         return destination
+    if not copy_if_missing:
+        return source
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(f".{destination.name}.{os.getpid()}.tmp")

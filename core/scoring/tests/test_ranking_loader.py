@@ -1,6 +1,7 @@
 """Tests for RankingLoader."""
 
 import os
+from pathlib import Path
 import tempfile
 import pytest
 from core.scoring.ranking_loader import RankingLoader
@@ -10,6 +11,10 @@ from core.scoring.ranking_loader import RankingLoader
 def valid_source_dir():
     """Create a temp directory with valid ranking CSVs."""
     with tempfile.TemporaryDirectory() as tmpdir:
+        source = Path(tmpdir)
+        (source / 'swimmer_types.csv').write_text('swimmer_type_id\n1\n2\n')
+        (source / 'personality_colors.csv').write_text('color_id\n1\n2\n3\n4\n')
+        (source / 'instructor_styles.csv').write_text('style_id\n1\n2\n3\n4\n5\n6\n')
         # Color rankings: 2 swimmer types × 4 colors
         with open(os.path.join(tmpdir, 'swimmer_type_color_rankings.csv'), 'w') as f:
             f.write('swimmer_type_id,color_id,rank\n')
@@ -29,22 +34,6 @@ def valid_source_dir():
         yield tmpdir
 
 
-@pytest.fixture
-def incomplete_source_dir():
-    """Create a temp directory with incomplete ranking CSVs."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        # Missing color rank for type 1, color 4
-        with open(os.path.join(tmpdir, 'swimmer_type_color_rankings.csv'), 'w') as f:
-            f.write('swimmer_type_id,color_id,rank\n')
-            f.write('1,1,1\n1,2,2\n1,3,3\n')  # Missing color 4
-
-        with open(os.path.join(tmpdir, 'swimmer_type_style_rankings.csv'), 'w') as f:
-            f.write('swimmer_type_id,style_id,rank\n')
-            f.write('1,1,1\n1,2,2\n1,5,3\n1,4,4\n1,3,5\n1,6,6\n')
-
-        yield tmpdir
-
-
 class TestRankingLoader:
 
     def test_load_color_rankings(self, valid_source_dir):
@@ -52,22 +41,22 @@ class TestRankingLoader:
         color_rankings, _ = loader.load_all()
 
         # Type 1 ranks Blue as #1
-        assert color_rankings[(1, 1)] == 1
+        assert color_rankings[("1", "1")] == 1
         # Type 1 ranks Gold as #4
-        assert color_rankings[(1, 4)] == 4
+        assert color_rankings[("1", "4")] == 4
         # Type 2 ranks Green as #1
-        assert color_rankings[(2, 3)] == 1
+        assert color_rankings[("2", "3")] == 1
 
     def test_load_style_rankings(self, valid_source_dir):
         loader = RankingLoader(valid_source_dir)
         _, style_rankings = loader.load_all()
 
         # Type 1 ranks NR as #1
-        assert style_rankings[(1, 1)] == 1
+        assert style_rankings[("1", "1")] == 1
         # Type 1 ranks DIA as #6
-        assert style_rankings[(1, 6)] == 6
+        assert style_rankings[("1", "6")] == 6
         # Type 2 ranks HE as #1
-        assert style_rankings[(2, 2)] == 1
+        assert style_rankings[("2", "2")] == 1
 
     def test_correct_count(self, valid_source_dir):
         loader = RankingLoader(valid_source_dir)
@@ -76,12 +65,13 @@ class TestRankingLoader:
         assert len(color_rankings) == 8   # 2 types × 4 colors
         assert len(style_rankings) == 12  # 2 types × 6 styles
 
-    def test_incomplete_data_raises(self, incomplete_source_dir):
-        loader = RankingLoader(incomplete_source_dir)
-        with pytest.raises(ValueError, match="Ranking validation failed"):
-            loader.load_all()
+    def test_incomplete_data_raises(self, valid_source_dir):
+        path = Path(valid_source_dir) / "swimmer_type_color_rankings.csv"
+        path.write_text(path.read_text().removesuffix("2,2,4\n"))
+        with pytest.raises(ValueError, match="incomplete rankings for swimmer type '2'"):
+            RankingLoader(valid_source_dir).load_all()
 
     def test_missing_file_raises(self):
         loader = RankingLoader('/nonexistent/path')
-        with pytest.raises(FileNotFoundError):
+        with pytest.raises(ValueError, match="Could not read swimmer_types.csv"):
             loader.load_all()

@@ -116,9 +116,9 @@ class TestDataLoader:
         loader = DataLoader(data_dir)
         loader.load_all()
         # Type 1 ranks Blue (color 1) as #1
-        assert loader.color_rankings[(1, 1)] == 1
+        assert loader.color_rankings[("1", "1")] == 1
         # Type 1 ranks Gold (color 4) as #4
-        assert loader.color_rankings[(1, 4)] == 4
+        assert loader.color_rankings[("1", "4")] == 4
 
     def test_get_ranking_tables(self, data_dir):
         loader = DataLoader(data_dir)
@@ -126,13 +126,13 @@ class TestDataLoader:
         tables = loader.get_ranking_tables()
         assert 'color' in tables
         assert 'style' in tables
-        assert (1, 1) in tables['color']
+        assert ("1", "1") in tables['color']
 
     def test_style_code_lookup(self, data_dir):
         loader = DataLoader(data_dir)
         loader.load_all()
-        assert loader.get_style_code(6) == 'DIA'
-        assert loader.get_style_code(3) == 'TD'
+        assert loader.get_style_code("6") == 'DIA'
+        assert loader.get_style_code("3") == 'TD'
 
     def test_historical_pairings(self, data_dir):
         loader = DataLoader(data_dir)
@@ -164,7 +164,7 @@ class TestDataLoader:
 
         loader = DataLoader(data_dir)
         loader.load_all()
-        assert loader.swimmers[1].swimmer_type_id == 8
+        assert loader.swimmers[1].swimmer_type_id == "8"
 
 
 class TestDataLoaderErrorHandling:
@@ -203,7 +203,7 @@ class TestNonResponseTypeReferenceData:
         from pathlib import Path
         from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID
         path = Path("data/source/swimmer_types.csv")
-        ids = {int(row["swimmer_type_id"]) for row in csv.DictReader(path.open())}
+        ids = {row["swimmer_type_id"] for row in csv.DictReader(path.open())}
         assert NON_RESPONSE_SWIMMER_TYPE_ID in ids, (
             f"swimmer_type_id={NON_RESPONSE_SWIMMER_TYPE_ID} must be registered for Jackrabbit non-response swimmers"
         )
@@ -215,11 +215,11 @@ class TestNonResponseTypeReferenceData:
         from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID
         path = Path("data/source/swimmer_type_color_rankings.csv")
         ranks = {
-            int(row["color_id"]): int(row["rank"])
+            row["color_id"]: int(row["rank"])
             for row in csv.DictReader(path.open())
-            if int(row["swimmer_type_id"]) == NON_RESPONSE_SWIMMER_TYPE_ID
+            if row["swimmer_type_id"] == NON_RESPONSE_SWIMMER_TYPE_ID
         }
-        assert set(ranks.keys()) == {1, 2, 3, 4}, (
+        assert set(ranks.keys()) == {"1", "2", "3", "4"}, (
             f"All 4 color_ids must have a rank for type_id={NON_RESPONSE_SWIMMER_TYPE_ID}"
         )
         assert set(ranks.values()) == {1, 2, 3, 4}, "Ranks must be a valid permutation 1-4"
@@ -231,11 +231,11 @@ class TestNonResponseTypeReferenceData:
         from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID
         path = Path("data/source/swimmer_type_style_rankings.csv")
         ranks = {
-            int(row["style_id"]): int(row["rank"])
+            row["style_id"]: int(row["rank"])
             for row in csv.DictReader(path.open())
-            if int(row["swimmer_type_id"]) == NON_RESPONSE_SWIMMER_TYPE_ID
+            if row["swimmer_type_id"] == NON_RESPONSE_SWIMMER_TYPE_ID
         }
-        assert set(ranks.keys()) == {1, 2, 3, 4, 5, 6}, (
+        assert set(ranks.keys()) == {"1", "2", "3", "4", "5", "6"}, (
             f"All 6 style_ids must have a rank for type_id={NON_RESPONSE_SWIMMER_TYPE_ID}"
         )
         assert set(ranks.values()) == {1, 2, 3, 4, 5, 6}, "Ranks must be a valid permutation 1-6"

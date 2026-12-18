@@ -245,6 +245,43 @@ def _migration_6_unknown_qualifications(con: sqlite3.Connection) -> None:
         )
 
 
+def _migration_7_instructor_trait_ids_as_text(con: sqlite3.Connection) -> None:
+    """Preserve leading zeroes and text IDs in saved instructor traits."""
+    con.execute(
+        """
+        CREATE TABLE instructors_text_traits (
+            instructor_id        TEXT PRIMARY KEY,
+            first_name           TEXT NOT NULL,
+            last_name            TEXT NOT NULL DEFAULT '',
+            primary_color_id     TEXT,
+            secondary_color_id   TEXT,
+            primary_style_id     TEXT,
+            secondary_style_id   TEXT,
+            is_team_captain      INTEGER NOT NULL DEFAULT 0,
+            can_teach_babies     INTEGER,
+            can_teach_adults     INTEGER,
+            can_teach_adapted    INTEGER,
+            used_default_profile INTEGER NOT NULL DEFAULT 1,
+            profile_source       INTEGER NOT NULL DEFAULT 1,
+            updated_at           TEXT,
+            updated_by           TEXT
+        )
+        """
+    )
+    con.execute(
+        """
+        INSERT INTO instructors_text_traits
+        SELECT instructor_id, first_name, last_name,
+               primary_color_id, secondary_color_id, primary_style_id, secondary_style_id,
+               is_team_captain, can_teach_babies, can_teach_adults, can_teach_adapted,
+               used_default_profile, profile_source, updated_at, updated_by
+        FROM instructors
+        """
+    )
+    con.execute("DROP TABLE instructors")
+    con.execute("ALTER TABLE instructors_text_traits RENAME TO instructors")
+
+
 # Position in this tuple is the schema version. Never reorder or rewrite a
 # released migration; append a new callable and increment the version instead.
 _MIGRATIONS = (
@@ -254,6 +291,7 @@ _MIGRATIONS = (
     _migration_4_history_counts,
     _migration_5_bundle_recovery,
     _migration_6_unknown_qualifications,
+    _migration_7_instructor_trait_ids_as_text,
 )
 CURRENT_SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -751,31 +789,35 @@ def _resolve_reference_value(
     field: str,
     row_num: int,
     warnings: list[str],
-) -> Optional[int]:
-    """
-    Resolve a color/style cell into an id. Accepts a numeric id or a name.
-    `lookup` maps lowercase name → (id, canonical_name). Misspellings within
-    fuzzy-match range are accepted with a confirmation warning.
-    """
+    *,
+    from_id_column: bool,
+) -> Optional[str]:
+    """Resolve an exact ID or a human CSV name, warning about fuzzy matches."""
     v = str(raw or "").strip()
     if not v:
         return None
-    try:
-        return int(v)
-    except ValueError:
-        pass
+    lookup = lookup or {}
+    key = " ".join(v.split()).lower()
+    name_match = lookup.get(v.lower()) or lookup.get(key)
+    if name_match and not from_id_column:
+        return str(name_match[0])
+    if v.isascii() and v.lstrip("+-").isdigit():
+        return v
+    if lookup and any(str(ref_id) == v for ref_id, _ in lookup.values()):
+        return v
+    if not lookup and from_id_column:
+        return v
     label = field.removesuffix("_id")  # match the human CSV header, e.g. primary_color
     if not lookup:
         warnings.append(f"Row {row_num}: {label} {v!r} could not be resolved (no reference data loaded) — left empty")
         return None
-    key = " ".join(v.split()).lower()
-    if key in lookup:
-        return lookup[key][0]
+    if name_match:
+        return str(name_match[0])
     close = difflib.get_close_matches(key, lookup.keys(), n=1, cutoff=0.7)
     if close:
         ref_id, canonical = lookup[close[0]]
         warnings.append(f"Row {row_num}: {label} {v!r} interpreted as '{canonical}' — please confirm")
-        return ref_id
+        return str(ref_id)
     known = ", ".join(sorted(canonical for _, canonical in lookup.values()))
     warnings.append(f"Row {row_num}: {label} {v!r} is not a known name (known: {known}) — left empty")
     return None
@@ -787,7 +829,7 @@ def _derived_profile_fields(row: dict) -> tuple[int, int]:
         return 1, 1
     if not all(str(row.get(f) or "").strip() for f in _IMPORT_NAME_FIELDS):
         return 1, 2
-    if not all(isinstance(row.get(f), int) and row[f] > 0 for f in _PROFILE_FIELDS):
+    if not all(str(row.get(f) or "").strip() for f in _PROFILE_FIELDS):
         return 1, 2
     return 0, 0
 
@@ -842,8 +884,10 @@ def parse_instructors_csv_text(
         for f in _IMPORT_NAME_FIELDS:
             row[f] = str(r.get(f) or "").strip()
         for f in _PROFILE_FIELDS:
-            raw = next((r[alias] for alias in _PROFILE_FIELD_ALIASES[f] if alias in r), None)
-            row[f] = _resolve_reference_value(raw, lookups[f], f, row_num, warnings)
+            column = next((alias for alias in _PROFILE_FIELD_ALIASES[f] if alias in r), f)
+            row[f] = _resolve_reference_value(
+                r.get(column), lookups[f], f, row_num, warnings, from_id_column=column == f,
+            )
         row["is_team_captain"] = _parse_capability(
             r.get("is_team_captain"), "is_team_captain", row_num, warnings, blank=0
         ) or 0
@@ -1200,6 +1244,9 @@ def update_instructor(
         for field in _QUALIFICATIONS:
             if field in allowed and allowed[field] not in (0, 1):
                 allowed[field] = None
+        for field in _PROFILE_FIELDS:
+            if field in allowed and allowed[field] is not None:
+                allowed[field] = str(allowed[field]).strip()
         used_default, profile_source = _derived_profile_fields({**dict(existing), **allowed})
 
         # Apply update
@@ -1251,7 +1298,7 @@ def instructor_stats() -> dict:
     id None means the field is unset).
     """
     def _distribution(con: sqlite3.Connection, primary_col: str, secondary_col: str) -> list[dict]:
-        counts: dict[Optional[int], dict] = {}
+        counts: dict[Optional[str], dict] = {}
         for col, key in ((primary_col, "primary"), (secondary_col, "secondary")):
             for row in con.execute(
                 f"SELECT {col} AS id, COUNT(*) AS n FROM instructors GROUP BY {col}"
@@ -1259,7 +1306,7 @@ def instructor_stats() -> dict:
                 entry = counts.setdefault(row["id"], {"id": row["id"], "primary": 0, "secondary": 0})
                 entry[key] = row["n"]
         # Unset ids last, otherwise by id for a stable order
-        return sorted(counts.values(), key=lambda e: (e["id"] is None, e["id"] or 0))
+        return sorted(counts.values(), key=lambda e: (e["id"] is None, e["id"] or ""))
 
     with _connect() as con:
         totals = con.execute(
@@ -1319,7 +1366,7 @@ def export_instructors_csv(
         if value in (None, ""):
             return ""
         if names:
-            return names.get(int(value), str(value))
+            return names.get(str(value), str(value))
         return str(value)
 
     out = io.StringIO()

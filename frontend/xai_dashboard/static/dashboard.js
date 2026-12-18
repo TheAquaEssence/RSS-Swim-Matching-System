@@ -10,20 +10,18 @@ const state = {
   filters: { search: '', type: '', format: '', flaggedOnly: false },
   sortCol: 'idx',
   sortAsc: true,
-  selectedMatchIdx: null,     // index of match shown in detail panel
 };
 
 const charts = {};  // Chart.js instances keyed by name
+let _overviewRequest = null;
+let _detailRequest = null;
 let _currentMatchData = null;  // stored for audit modal
 let _lastFocusedElement = null;
 let _lastAuditFocusedElement = null;
 
 const cache = {
-  overview: null,        // cached overview API response
-  overviewAt: 0,         // timestamp (ms) when overview was cached
   alternatives: {},      // keyed by match idx → cached alternatives response
 };
-const OVERVIEW_TTL_MS = 30_000;  // 30 seconds
 const THEME_KEY = 'aqua_theme';
 
 function applyDashboardTheme(theme) {
@@ -95,16 +93,15 @@ function hideLoading(container) {
   container.querySelectorAll('.loading-overlay').forEach(el => el.remove());
 }
 
-function invalidateOverviewState() {
-  cache.overview = null;
-  cache.overviewAt = 0;
-  cache.alternatives = {};
-}
-
 // ==================== API HELPERS ====================
 async function api(path) {
   const resp = await fetch(path, { cache: 'no-store' });
-  if (!resp.ok) throw new Error(`API ${path} returned ${resp.status}`);
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => null);
+    const error = new Error(body?.detail || `API ${path} returned ${resp.status}`);
+    error.detail = body?.detail;
+    throw error;
+  }
   return resp.json();
 }
 
@@ -276,19 +273,18 @@ function showView(viewId) {
 
 function openDetailPanel(idx) {
   _lastFocusedElement = document.activeElement;
-  state.selectedMatchIdx = idx;
+  const detail = loadMatchDetail(idx);
   document.getElementById('detail-panel').classList.remove('hidden');
   document.getElementById('panel-backdrop').classList.remove('hidden');
   document.getElementById('btn-close-panel').focus();
-  loadMatchDetail(idx);
+  return detail;
 }
 
 function closeDetailPanel() {
-  state.selectedMatchIdx = null;
+  _detailRequest = null;
   document.getElementById('detail-panel').classList.add('hidden');
   document.getElementById('panel-backdrop').classList.add('hidden');
-  destroyChart('breakdown');
-  destroyChart('alternatives');
+  resetMatchDetail();
   if (_lastFocusedElement instanceof HTMLElement) _lastFocusedElement.focus();
   _lastFocusedElement = null;
 }
@@ -354,7 +350,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Reload button
   document.getElementById('btn-reload').onclick = async () => {
     await apiPost('/xai/api/reload', {});
-    invalidateOverviewState();
     await loadOverview();
   };
 
@@ -367,23 +362,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return; // Initial load is handled by DOMContentLoaded.
-  invalidateOverviewState();
   void loadOverview();
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  invalidateOverviewState();
   void loadOverview();
 });
 
 // ==================== OVERVIEW ====================
 async function loadOverview() {
   const container = document.getElementById('view-overview');
-  showLoading(container);
+  const request = Symbol();
+  if (_overviewRequest === null) showLoading(container);
+  _overviewRequest = request;
   try {
     const data = await api('/xai/api/overview');
-    if (!data.ok) return;
+    if (_overviewRequest !== request || !data.ok) return;
+    const matchData = data.has_result ? await api('/xai/api/matches') : null;
+    if (_overviewRequest !== request || (matchData && !matchData.ok)) return;
+
+    // Match indices and their comparisons belong to the currently displayed list.
+    closeDetailPanel();
+    cache.alternatives = {};
+    state.matches = matchData?.matches || [];
+    state.unassigned = matchData?.unassigned || [];
+
     // A directly opened URL may have no completed run, even after restart.
     document.getElementById('analysis-status').textContent = data.has_result ? 'Analysis ready' : 'No matching result';
     document.getElementById('no-result').classList.toggle('hidden', data.has_result);
@@ -392,29 +396,19 @@ async function loadOverview() {
     for (const view of ['overview', 'explorer']) {
       document.getElementById('view-' + view).classList.toggle('hidden', !data.has_result || view !== state.view);
     }
-    if (!data.has_result) {
-      state.matches = [];
-      state.unassigned = [];
-      closeAuditModal();
-      closeDetailPanel();
-      return;
-    }
-    cache.overview = data;
-    cache.overviewAt = Date.now();
-    // Also load matches (not cached — fresh on every overview load)
-    const matchData = await api('/xai/api/matches');
-    if (matchData.ok) {
-      state.matches = matchData.matches || [];
-      state.unassigned = matchData.unassigned || [];
-    }
+    if (!data.has_result) return;
     _renderOverview(data);
     buildFlaggedTable(collectFlaggedMatches(state.matches, data.flagged || []));
     if (state.view === 'explorer') renderExplorer();
   } catch (err) {
+    if (_overviewRequest !== request) return;
     console.error('Failed to load overview:', err);
     showError('Failed to load overview data — is the server running?');
   } finally {
-    hideLoading(container);
+    if (_overviewRequest === request) {
+      _overviewRequest = null;
+      hideLoading(container);
+    }
   }
 }
 
@@ -803,58 +797,91 @@ function renderExplorerCards(matches) {
 }
 
 // ==================== MATCH DETAIL ====================
+function resetMatchDetail(match) {
+  _currentMatchData = null;
+  closeAuditModal();
+  document.getElementById('audit-subtitle').textContent = '';
+  document.getElementById('audit-tables').innerHTML = '';
+  document.getElementById('detail-error').textContent = '';
+  document.getElementById('detail-calculations').hidden = true;
+  document.querySelector('#breakdown-table tbody').innerHTML = '';
+  document.getElementById('alternatives-list').innerHTML = '';
+  const recalculation = document.getElementById('detail-recalculation');
+  recalculation.hidden = true;
+  recalculation.textContent = '';
+  destroyChart('breakdown');
+  destroyChart('alternatives');
+  renderMatchSummary(match);
+}
+
+function renderMatchSummary(match) {
+  document.getElementById('detail-summary').hidden = !match;
+  const conf = normalizeConfidence(match?.confidence);
+  const matchType = match?.match_type || 'compatibility';
+
+  const badge = document.getElementById('detail-confidence');
+  badge.textContent = conf == null ? '—' : conf.toFixed(1);
+  badge.style.background = conf == null ? '' : confidenceColor(conf);
+
+  const typeBadge = document.getElementById('detail-type-badge');
+  typeBadge.textContent = match ? matchType : '';
+  typeBadge.className = 'match-type-badge badge-' + matchType;
+
+  document.getElementById('detail-swimmer-name').textContent = match ? getSwimmerLabel(match) : '';
+  document.getElementById('detail-instructor-name').textContent =
+    match?.instructor_name || match?.instructor_id || '—';
+  document.getElementById('detail-reason').textContent = match?.reason_summary || match?.reason || '—';
+
+  const explanation = match?.explanation || '';
+  document.getElementById('detail-explanation-text').textContent = explanation;
+  document.getElementById('detail-explanation').style.display = explanation ? '' : 'none';
+  renderDetailFlags(match);
+
+  const recordedScore = matchType === 'compatibility' && Number.isFinite(match?.compatibility_score)
+    ? match.compatibility_score.toFixed(2)
+    : null;
+  const matchScore = document.getElementById('detail-match-score');
+  matchScore.hidden = recordedScore === null;
+  matchScore.textContent = recordedScore === null ? '' : `Recorded match score ${recordedScore} / 100`;
+  return recordedScore;
+}
+
 async function loadMatchDetail(idx) {
+  const request = Symbol();
+  _detailRequest = request;
+  const recordedMatch = state.matches[idx];
+  resetMatchDetail(recordedMatch);
+
   try {
     // Fetch match detail + alternatives in parallel (alternatives are cached by idx)
     const detailPromise = api(`/xai/api/match/${idx}`);
-    const altPromise = cache.alternatives[idx]
-      ? Promise.resolve(cache.alternatives[idx])
-      : api(`/xai/api/match/${idx}/alternatives`).then(r => {
-          if (r.ok) cache.alternatives[idx] = r;
-          return r;
-        }).catch(() => ({ ok: false, alternatives: [] }));
+    const alternatives = cache.alternatives;
+    const altPromise = alternatives[idx] ?? api(`/xai/api/match/${idx}/alternatives`)
+      .catch(error => ({ ok: false, alternatives: [], detail: error.detail }));
     const [detailData, altData] = await Promise.all([detailPromise, altPromise]);
 
-    if (!detailData.ok || state.selectedMatchIdx !== idx) return;
+    if (_detailRequest !== request) return;
+    if (!detailData.ok) throw new Error(detailData.detail || detailData.error);
+    if (altData.ok) alternatives[idx] = altData;
 
     const match = detailData.match;
     const breakdown = detailData.breakdown;
     const labels = match.type === 'pair'
       ? [match.swimmer_1_name || match.swimmer_1_id, match.swimmer_2_name || match.swimmer_2_id]
       : [getSwimmerLabel(match)];
-    const conf = normalizeConfidence(match.confidence) || 0;
-    const matchType = match.match_type || 'compatibility';
-
-    // Layer 1: Summary
-    const badge = document.getElementById('detail-confidence');
-    badge.textContent = conf.toFixed(1);
-    badge.style.background = confidenceColor(conf);
-
-    const typeBadge = document.getElementById('detail-type-badge');
-    typeBadge.textContent = matchType;
-    typeBadge.className = 'match-type-badge badge-' + matchType;
-
-    document.getElementById('detail-swimmer-name').textContent = getSwimmerLabel(match);
-    document.getElementById('detail-instructor-name').textContent =
-      match.instructor_name || match.instructor_id || '—';
-    document.getElementById('detail-reason').textContent =
-      match.reason_summary || match.reason || '—';
-
-    // Explanation
-    const explanationEl = document.getElementById('detail-explanation');
-    const explanationText = document.getElementById('detail-explanation-text');
-    const explanation = match.explanation || '';
-    if (explanation) {
-      explanationText.textContent = explanation;
-      explanationEl.style.display = '';
-    } else {
-      explanationEl.style.display = 'none';
-    }
-    renderDetailFlags(match);
+    const recordedScore = renderMatchSummary(match);
+    document.getElementById('detail-calculations').hidden = false;
 
     // Layer 2: Scoring breakdown
     const breakdownCanvas = document.getElementById('chart-breakdown');
+    const recalculation = document.getElementById('detail-recalculation');
     if (breakdown && !breakdown.profile_missing) {
+      const calculatedScore = breakdown.score.toFixed(2);
+      recalculation.hidden = !detailData.legacy_scoring && recordedScore !== null;
+      const label = detailData.legacy_scoring
+        ? 'Recalculated with current scoring rules'
+        : 'Calculated compatibility score';
+      recalculation.textContent = `${label} (${calculatedScore} / 100)`;
       breakdownCanvas.style.display = '';
       buildBreakdownChart(breakdown);
       buildBreakdownTable(breakdown, labels);
@@ -885,13 +912,15 @@ async function loadMatchDetail(idx) {
     } else {
       destroyChart('alternatives');
       alternativesCanvas.style.display = 'none';
-      document.getElementById('alternatives-list').innerHTML =
-        '<p class="empty-msg">Alternative instructors are unavailable because the saved profile data for this run is incomplete.</p>';
+      const message = altData.detail ||
+        'Alternative instructors are unavailable because the saved profile data for this run is incomplete.';
+      document.getElementById('alternatives-list').innerHTML = `<p class="empty-msg">${escapeHtml(message)}</p>`;
     }
 
   } catch (err) {
-    console.error('Failed to load match detail:', err);
-    showError('Failed to load match details.');
+    if (_detailRequest !== request) return;
+    resetMatchDetail(recordedMatch);
+    document.getElementById('detail-error').textContent = err.message || 'Failed to load match details.';
   }
 }
 
@@ -920,7 +949,7 @@ function buildBreakdownChart(breakdown) {
       indexAxis: 'y',
       responsive: true,
       scales: {
-        x: { beginAtZero: true, max: 100, title: { display: true, text: 'Score (0-100)' } }
+        x: { beginAtZero: true, max: 100, title: { display: true, text: 'Calculated component score (0–100)' } }
       }
     }
   });
@@ -936,7 +965,7 @@ function buildBreakdownTable(breakdown, labels) {
   const tbody = document.querySelector('#breakdown-table tbody');
   tbody.innerHTML = '';
 
-  const rows = [['Combined Score', breakdown.score.toFixed(1)]];
+  const rows = [];
   if (breakdown.member_scores) {
     breakdown.member_scores.forEach((member, i) => {
       rows.push([escapeHtml(labels[i]), member.score.toFixed(1)]);
@@ -1003,7 +1032,7 @@ function buildAuditTables(current, alternatives, labels) {
     ...top3.map(a => (a.instructor_name || '?') + (a.eligible ? '' : ' (blocked)'))
   ];
 
-  let html = '';
+  let html = '<p>Scores in this comparison use the current scoring rules.</p>';
 
   if (current.member_scores) {
     html += '<p>Pair compatibility uses the harmonic mean of both swimmers’ scores before any request bonus.</p>';
@@ -1025,7 +1054,7 @@ function buildAuditTables(current, alternatives, labels) {
   html += '<hr style="border-color:#2d2d4e; margin: 12px 0;">';
 
   // Combined score pills
-  html += '<div class="audit-section-title">Combined Score</div>';
+  html += '<div class="audit-section-title">Combined comparison scores</div>';
   html += buildCombinedPills(allScores);
 
   // Legend cards (collapsible, at bottom)
@@ -1189,8 +1218,8 @@ function buildLegendCards() {
       <span class="legend-card-toggle">▼</span>
     </div>
     <div class="legend-card-body" id="legend-norm-body">
-      Raw points differ between sections (colour has fewer options than style).
-      Normalising puts every section on the same 0–100 scale so they can be fairly compared and averaged.
+      The colour and style lists can have different numbers of options.
+      Each is normalised separately to a 0–100 scale so the scores can be compared and averaged.
       The green bar and value show the highest-scoring instructor for each section.
     </div>
   </div>`;

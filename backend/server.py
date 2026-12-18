@@ -285,28 +285,25 @@ def get_writable_setting_path(
         return destination
 
 
-def _load_swimmer_type_names(path: Path) -> dict[int, str]:
+def _load_swimmer_type_names(path: Path) -> dict[str, str]:
     _, rows = read_csv_file(path)
     swimmer_types = {}
     for row in rows:
         swimmer_type_id = row.get("swimmer_type_id", "").strip()
         if not swimmer_type_id:
             continue
-        swimmer_types[int(swimmer_type_id)] = row.get("swimmer_type_name", "").strip()
+        swimmer_types[swimmer_type_id] = row.get("swimmer_type_name", "").strip()
     return swimmer_types
 
 
-def _load_reference_name_lookup(path: Path, id_col: str, name_col: str) -> dict[int, str]:
+def _load_reference_name_lookup(path: Path, id_col: str, name_col: str) -> dict[str, str]:
     _, rows = read_csv_file(path)
-    lookup: dict[int, str] = {}
+    lookup: dict[str, str] = {}
     for row in rows:
         raw_id = str(row.get(id_col, "")).strip()
         if not raw_id:
             continue
-        try:
-            lookup[int(raw_id)] = str(row.get(name_col, "")).strip()
-        except (TypeError, ValueError):
-            continue
+        lookup[raw_id] = str(row.get(name_col, "")).strip()
     return lookup
 
 
@@ -315,7 +312,7 @@ def _load_reference_options(
     id_col: str,
     name_col: str,
     state: ApplicationState | None = None,
-) -> tuple[list[dict[str, int | str]], str | None]:
+) -> tuple[list[dict[str, str]], str | None]:
     candidates: list[Path] = []
     selected_path = get_setting_path(setting_key, state)
     if selected_path:
@@ -341,7 +338,7 @@ def _load_reference_options(
             continue
         if lookup:
             return (
-                [{"id": key, "name": value} for key, value in sorted(lookup.items())],
+                [{"id": key, "name": value} for key, value in lookup.items()],
                 str(candidate),
             )
     return [], None
@@ -961,10 +958,10 @@ class ProfileUpdate(TypedDict):
     """Only the fields staff changed. Null means not set."""
 
     source_row_number: RecordId
-    primary_color_id: NotRequired[RecordId | None]
-    secondary_color_id: NotRequired[RecordId | None]
-    primary_style_id: NotRequired[RecordId | None]
-    secondary_style_id: NotRequired[RecordId | None]
+    primary_color_id: NotRequired[NonBlank | RecordId | None]
+    secondary_color_id: NotRequired[NonBlank | RecordId | None]
+    primary_style_id: NotRequired[NonBlank | RecordId | None]
+    secondary_style_id: NotRequired[NonBlank | RecordId | None]
     can_teach_babies: NotRequired[bool | None]
     can_teach_adults: NotRequired[bool | None]
     can_teach_adapted: NotRequired[bool | None]
@@ -1085,6 +1082,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
     application.include_router(
         create_rankings_router(
             get_setting_path=lambda key: get_setting_path(key, state, storage=storage),
+            get_edit_source=lambda path: storage.provision_for_edit(path, copy_if_missing=False),
             get_writable_setting_path=lambda key: get_writable_setting_path(key, state, storage=storage),
             no_cache_headers=NO_CACHE,
         )

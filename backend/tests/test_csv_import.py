@@ -185,7 +185,7 @@ def test_import_students_defaults_missing_survey_type_to_non_response():
     rows = list(csv.DictReader(io.StringIO(converted)))
 
     assert rows
-    assert all(int(row["swimmer_type_id"]) == NON_RESPONSE_SWIMMER_TYPE_ID for row in rows)
+    assert all(row["swimmer_type_id"] == NON_RESPONSE_SWIMMER_TYPE_ID for row in rows)
     assert any("Non-Response / Unknown" in warning for warning in warnings)
 
 

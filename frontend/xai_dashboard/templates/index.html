@@ -248,13 +248,14 @@
           </div>
 
           <div class="panel-body">
-            <div class="detail-summary">
+            <div class="detail-summary" id="detail-summary" hidden>
               <div class="detail-status-row">
                 <div class="confidence-badge" id="detail-confidence" aria-label="Confidence score">—</div>
                 <span class="match-type-badge" id="detail-type-badge">—</span>
               </div>
               <h3 id="detail-swimmer-name">—</h3>
               <p class="detail-sub">Matched with <strong id="detail-instructor-name">—</strong></p>
+              <p class="detail-sub" id="detail-match-score" hidden></p>
               <p class="detail-reason" id="detail-reason">—</p>
 
               <div class="detail-explanation" id="detail-explanation" style="display:none;">
@@ -267,22 +268,27 @@
               </div>
             </div>
 
-            <details class="detail-section" open>
-              <summary>Score breakdown</summary>
-              <div class="detail-section-body">
-                <canvas id="chart-breakdown" height="150"></canvas>
-                <table id="breakdown-table"><tbody></tbody></table>
-              </div>
-            </details>
+            <p class="detail-reason" id="detail-error" role="alert"></p>
 
-            <details class="detail-section">
-              <summary>Compare instructors</summary>
-              <div class="detail-section-body">
-                <p class="alt-reason">These scores compare instructors for this booking only. They do not change assignments or rerun matching.</p>
-                <canvas id="chart-alternatives" height="200"></canvas>
-                <div id="alternatives-list"></div>
-              </div>
-            </details>
+            <div id="detail-calculations" hidden>
+              <details class="detail-section" open>
+                <summary>Score breakdown</summary>
+                <div class="detail-section-body">
+                  <p class="alt-reason" id="detail-recalculation" hidden></p>
+                  <canvas id="chart-breakdown" height="150"></canvas>
+                  <table id="breakdown-table"><tbody></tbody></table>
+                </div>
+              </details>
+
+              <details class="detail-section">
+                <summary>Compare instructors</summary>
+                <div class="detail-section-body">
+                  <p class="alt-reason">These comparison scores use the current scoring rules for this booking.</p>
+                  <canvas id="chart-alternatives" height="200"></canvas>
+                  <div id="alternatives-list"></div>
+                </div>
+              </details>
+            </div>
           </div>
         </aside>
       </div>

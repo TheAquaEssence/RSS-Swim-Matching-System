@@ -1,12 +1,13 @@
 """What-If Engine for instant swap/relax/tune queries using CompatibilityScorer."""
 
-import os
 import math
+from collections.abc import Collection
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
 
+from core.roster_scope import InputValidationError
 from core.scoring.compatibility_scorer import CompatibilityScorer, aggregate_pair_score
 from core.scoring.ranking_loader import RankingLoader
 from core.scoring.config import SCORING_WEIGHTS
@@ -18,35 +19,61 @@ from solvers.python_cpsat.engine.qualifications import qualification_gaps
 _QUALIFICATION_BLOCKERS = {"adapted": "adapted", "baby": "babies", "adult": "adults"}
 
 
+def _profile_reference_id(
+    value: str | int, reference_ids: Collection[str], label: str, *, frozen: bool,
+) -> str:
+    if type(value) is int and frozen:
+        # Older profiles stored int(float(csv_id)), which can collapse
+        # distinct spellings and round large integers before conversion.
+        matches = []
+        for reference_id in reference_ids:
+            try:
+                numeric_id = int(float(reference_id))
+            except (ValueError, OverflowError):
+                continue
+            if numeric_id == value:
+                matches.append(reference_id)
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            choices = ", ".join(repr(reference_id) for reference_id in sorted(matches))
+            raise InputValidationError(
+                f"This older run has an ambiguous {label} ID {value}: {choices}. "
+                "Check the profile IDs in the source files and generate a new run to see the explanation."
+            )
+    elif str(value) in reference_ids:
+        return str(value)
+    raise InputValidationError(
+        f"The {label} ID {value!r} stored with this run is missing from its reference table. "
+        "Check the profile IDs in the source files and generate a new run to see the explanation."
+    )
+
+
 class WhatIfEngine:
     """Provides instant what-if queries using the CompatibilityScorer."""
 
     def __init__(self, data_manager, source_dir: str = "data/source"):
         self.dm = data_manager
+        self._has_frozen_references = False
         job_dir = getattr(data_manager, 'job_dir', None)
         if isinstance(job_dir, (str, Path)):
             snapshot = Path(job_dir) / 'reference_inputs'
             if snapshot.is_dir():
                 source_dir = str(snapshot)
+                self._has_frozen_references = True
         loader = RankingLoader(source_dir)
         color_rankings, style_rankings = loader.load_all()
         self._default_scorer = CompatibilityScorer(color_rankings, style_rankings)
         self._color_rankings = color_rankings
         self._style_rankings = style_rankings
+        self._swimmer_type_ids = {type_id for type_id, _ in color_rankings}
 
-        # Load label lookups from source CSVs
-        self._color_labels = {}
-        self._style_labels = {}
-        self._style_codes = {}
-        colors_path = os.path.join(source_dir, "personality_colors.csv")
-        styles_path = os.path.join(source_dir, "instructor_styles.csv")
-        if os.path.exists(colors_path):
-            df = pd.read_csv(colors_path)
-            self._color_labels = dict(zip(df["color_id"].astype(int), df["color_name"]))
-        if os.path.exists(styles_path):
-            df = pd.read_csv(styles_path)
-            self._style_labels = dict(zip(df["style_id"].astype(int), df["style_name"]))
-            self._style_codes = dict(zip(df["style_id"].astype(int), df["style_code"]))
+        colors = pd.read_csv(Path(source_dir) / "personality_colors.csv", dtype=str, keep_default_na=False)
+        self._color_labels = dict(zip(colors["color_id"].str.strip(), colors["color_name"]))
+        styles = pd.read_csv(Path(source_dir) / "instructor_styles.csv", dtype=str, keep_default_na=False)
+        style_ids = styles["style_id"].str.strip()
+        self._style_labels = dict(zip(style_ids, styles["style_name"]))
+        self._style_codes = dict(zip(style_ids, styles["style_code"].str.strip()))
 
     def group_profiles(self, swimmer_id):
         for match in self.dm.matches:
@@ -110,14 +137,21 @@ class WhatIfEngine:
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
         """Score a swimmer-instructor pair and return breakdown."""
         s = scorer or self._default_scorer
-        style_code = self._style_codes.get(instructor_profile["primary_style_id"], "")
+        frozen = self._has_frozen_references
+        type_id = _profile_reference_id(
+            swimmer_profile["swimmer_type_id"], self._swimmer_type_ids, "swimmer type", frozen=frozen,
+        )
+        pc_id = _profile_reference_id(instructor_profile["primary_color_id"], self._color_labels, "colour", frozen=frozen)
+        sc_id = _profile_reference_id(instructor_profile["secondary_color_id"], self._color_labels, "colour", frozen=frozen)
+        ps_id = _profile_reference_id(instructor_profile["primary_style_id"], self._style_labels, "style", frozen=frozen)
+        ss_id = _profile_reference_id(instructor_profile["secondary_style_id"], self._style_labels, "style", frozen=frozen)
         result = s.score(
-            swimmer_type_id=swimmer_profile["swimmer_type_id"],
-            primary_color_id=instructor_profile["primary_color_id"],
-            secondary_color_id=instructor_profile["secondary_color_id"],
-            primary_style_id=instructor_profile["primary_style_id"],
-            secondary_style_id=instructor_profile["secondary_style_id"],
-            primary_style_code=style_code,
+            swimmer_type_id=type_id,
+            primary_color_id=pc_id,
+            secondary_color_id=sc_id,
+            primary_style_id=ps_id,
+            secondary_style_id=ss_id,
+            primary_style_code=self._style_codes.get(ps_id, ""),
         )
 
         cs = result.color_score
@@ -131,42 +165,42 @@ class WhatIfEngine:
             "detail": {
                 "primary_color": {
                     "rank": cs.primary_rank,
-                    "of": 4,
+                    "of": cs.total_options,
                     "points": cs.primary_points,
                     "weight": 2.0,
                     "weighted": cs.primary_weighted,
-                    "label": self._color_labels.get(instructor_profile["primary_color_id"], "?"),
+                    "label": self._color_labels.get(pc_id, "?"),
                 },
                 "secondary_color": {
                     "rank": cs.secondary_rank,
-                    "of": 4,
+                    "of": cs.total_options,
                     "points": cs.secondary_points,
                     "weight": 1.0,
                     "weighted": cs.secondary_weighted,
-                    "label": self._color_labels.get(instructor_profile["secondary_color_id"], "?"),
+                    "label": self._color_labels.get(sc_id, "?"),
                 },
                 "color_raw_total": cs.raw_total,
-                "color_min": 4.0,
-                "color_max": 11.0,
+                "color_min": cs.bounds[0],
+                "color_max": cs.bounds[1],
                 "primary_style": {
                     "rank": ss.primary_rank,
-                    "of": 6,
+                    "of": ss.total_options,
                     "points": ss.primary_points,
                     "weight": 2.0 if not ss.is_dia else 0,
                     "weighted": ss.primary_weighted,
-                    "label": self._style_labels.get(instructor_profile["primary_style_id"], "?"),
+                    "label": self._style_labels.get(ps_id, "?"),
                 },
                 "secondary_style": {
                     "rank": ss.secondary_rank,
-                    "of": 6,
+                    "of": ss.total_options,
                     "points": ss.secondary_points,
                     "weight": 1.0 if not ss.is_dia else 2.0,
                     "weighted": ss.secondary_weighted,
-                    "label": self._style_labels.get(instructor_profile["secondary_style_id"], "?"),
+                    "label": self._style_labels.get(ss_id, "?"),
                 },
                 "style_raw_total": ss.raw_total,
-                "style_min": 4.0 if not ss.is_dia else 5.0,
-                "style_max": 17.0 if not ss.is_dia else 15.0,
+                "style_min": ss.bounds[0],
+                "style_max": ss.bounds[1],
             },
         }
 

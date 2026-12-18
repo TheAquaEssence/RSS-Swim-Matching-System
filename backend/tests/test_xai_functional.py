@@ -3,7 +3,9 @@
 Ported from the retired Flask suite (frontend/xai_dashboard/tests/test_app.py)
 so route behavior — not just status codes — stays covered under FastAPI.
 """
+import csv
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -124,6 +126,95 @@ def test_api_match_detail_includes_profiles(client):
     assert data["match"]["swimmer_name"] == "Alice"
 
 
+def test_legacy_scoring_is_flagged_when_request_caps_both_totals(client, sample_job_dir):
+    profile_path = sample_job_dir / "profiles.json"
+    profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+    profiles["swimmers"]["1"].update(swimmer_type_id=1, notes="prefer Coach A")
+    profiles["instructors"]["10"].update(
+        primary_color_id=1, secondary_color_id=1, primary_style_id=1, secondary_style_id=5,
+    )
+    profile_path.write_text(json.dumps(profiles), encoding="utf-8")
+    result_path = sample_job_dir / "result.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    # Before component bounds, the colour score was 114.29 and the base was 103.30.
+    result["matches"][0]["compatibility_score"] = 100
+    result_path.write_text(json.dumps(result), encoding="utf-8")
+
+    detail = client.get("/xai/api/match/0").json()
+    assert detail["legacy_scoring"] is True
+    assert detail["match"]["compatibility_score"] == detail["breakdown"]["score"] == 100
+    assert detail["breakdown"]["color_score"] == 100
+    assert detail["breakdown"]["base_score"] == 96.16
+
+
+@pytest.mark.parametrize(("expected_result", "color_id", "other_color_id", "stored_color_id"), [
+    pytest.param("success", "001", "4", 1, id="legacy-padded"),
+    pytest.param("success", "1.0", "4", 1, id="legacy-decimal"),
+    pytest.param("ambiguous", "001", "1", 1, id="legacy-ambiguous-padding"),
+    pytest.param("ambiguous", "0_1", "1", 1, id="legacy-ambiguous-underscore"),
+    pytest.param("ambiguous", "9007199254740993", "9007199254740992", 9007199254740992, id="legacy-ambiguous-precision"),
+    pytest.param("success", "001", "1", "001", id="exact-padded"),
+    pytest.param("success", "0_1", "1", "0_1", id="exact-underscore"),
+    pytest.param("success", "9007199254740993", "9007199254740992", "9007199254740993", id="exact-large-id"),
+    pytest.param("missing", "001", "4", "1", id="missing-exact-id"),
+])
+def test_frozen_references_use_numeric_equivalence_only_for_legacy_profiles(
+    client, sample_job_dir, expected_result, color_id, other_color_id, stored_color_id,
+):
+    expected = client.get("/xai/api/match/0").json()["breakdown"]
+    frozen = sample_job_dir / "reference_inputs"
+    shutil.copytree(SOURCE_DIR, frozen)
+    for basename, id_col, plain, padded in (
+        ("personality_colors", "color_id", "1", color_id),
+        ("swimmer_type_color_rankings", "color_id", "1", color_id),
+        ("instructor_styles", "style_id", "1", "001"),
+        ("swimmer_type_style_rankings", "style_id", "1", "001"),
+        ("swimmer_types", "swimmer_type_id", "2", "002"),
+        ("swimmer_type_color_rankings", "swimmer_type_id", "2", "002"),
+        ("swimmer_type_style_rankings", "swimmer_type_id", "2", "002"),
+    ):
+        path = frozen / f"{basename}.csv"
+        with path.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            headers = reader.fieldnames
+            rows = list(reader)
+        for row in rows:
+            if row[id_col] == plain:
+                row[id_col] = padded
+            elif id_col == "color_id" and row[id_col] == "4":
+                row[id_col] = other_color_id
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, headers)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    profiles_path = sample_job_dir / "profiles.json"
+    profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
+    instructor = profiles["instructors"]["10"]
+    # Legacy profiles.json stored IDs as JSON numbers after int(float(csv_id)).
+    instructor["primary_color_id"] = stored_color_id
+    if isinstance(stored_color_id, str):
+        profiles["swimmers"]["1"]["swimmer_type_id"] = "002"
+        instructor.update(secondary_color_id="2", primary_style_id="001", secondary_style_id="3")
+    profiles_path.write_text(json.dumps(profiles), encoding="utf-8")
+    before = profiles_path.read_bytes()
+
+    detail = client.get("/xai/api/match/0")
+    if expected_result == "success":
+        assert detail.is_success, detail.text
+        assert detail.json()["breakdown"] == expected
+    else:
+        assert detail.status_code == 400, detail.text
+        message = detail.json()["detail"]
+        if expected_result == "ambiguous":
+            assert f"ambiguous colour ID {stored_color_id}" in message
+            assert repr(color_id) in message and repr(other_color_id) in message
+        else:
+            assert f"colour ID {stored_color_id!r}" in message
+        assert "generate a new run" in message
+    assert profiles_path.read_bytes() == before
+
+
 def test_api_match_not_found(client):
     assert client.get("/xai/api/match/99").status_code == 404
 
@@ -222,7 +313,7 @@ def test_pair_comparisons_use_production_aggregation_and_bonus(client, fixed_pai
     scorer = CompatibilityScorer(*rankings)
     weights = {"color_vs_style": 0.7}
     tuned = CompatibilityScorer(*rankings, weights={**SCORING_WEIGHTS, **weights})
-    args = (2, 1, 1, 2, 1, 3, "NR")
+    args = ("2", "1", "1", "2", "1", "3", "NR")
     base, first, second = scorer.score_pair(*args)
     assert first != second
     expected = base + 15

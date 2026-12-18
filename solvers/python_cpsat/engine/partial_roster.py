@@ -9,6 +9,7 @@ from dataclasses import dataclass, field as dataclass_field
 from pathlib import Path
 
 from core.roster_scope import InputValidationError, validate_single_slot
+from core.scoring.ranking_loader import reference_ids
 
 from .config import DATA_VALIDATION
 
@@ -52,10 +53,7 @@ def instructor_trait_ids(colors, styles):
         key = f"{trait}_id"
         frame = reader._read_csv(path, f"instructor {trait} reference")
         _require_columns(frame, {key}, f"instructor {trait} reference")
-        _reject_duplicate_keys(frame, [key], f"instructor {trait} reference")
-        if frame.empty:
-            raise InputValidationError(f"Select a nonempty instructor {trait} reference table")
-        result[trait] = {_required_int(value, key, n, minimum=1) for n, value in enumerate(frame[key], 2)}
+        result[trait] = reference_ids(frame.to_dict("records"), key)
     return result
 
 
@@ -63,11 +61,8 @@ def missing_instructor_fields(row, trait_ids):
     """Use the same completion checks for Keep and worker eligibility."""
     missing = [f for f in _INSTRUCTOR_NAMES if not str(row.get(f) or "").strip()]
     for field in _TRAITS:
-        try:
-            value = _required_int(row.get(field), field, 0, minimum=1)
-            if value not in trait_ids[field.split("_")[1]]:
-                missing.append(field)
-        except ValueError:
+        value = str(row.get(field) or "").strip()
+        if value not in trait_ids[field.split("_")[1]]:
             missing.append(field)
     for field in _QUALIFICATIONS:
         try:

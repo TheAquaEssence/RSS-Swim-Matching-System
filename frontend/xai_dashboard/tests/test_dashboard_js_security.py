@@ -176,6 +176,8 @@ def test_stage_three_decision_rows_are_keyboard_accessible():
 def test_stage_three_detail_survives_unavailable_alternative_profiles():
     source = DASHBOARD_JS.read_text(encoding="utf-8")
 
-    assert ".catch(() => ({ ok: false, alternatives: [] }))" in source
+    assert ".catch(error => ({ ok: false, alternatives: [], detail: error.detail }))" in source
+    assert "const message = altData.detail ||" in source
+    assert '${escapeHtml(message)}</p>' in source
     assert "Score components are unavailable" in source
     assert "Alternative instructors are unavailable" in source

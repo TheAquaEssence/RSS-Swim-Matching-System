@@ -250,8 +250,8 @@ def test_import_parses_human_friendly_format(client):
     assert preview["ok"] is True
     row = preview["new"][0]
     # names resolved to ids via the data/source reference tables
-    assert isinstance(row["primary_color_id"], int)
-    assert isinstance(row["primary_style_id"], int)
+    assert isinstance(row["primary_color_id"], str)
+    assert isinstance(row["primary_style_id"], str)
     # X / Yes / true / blank all parsed
     assert row["can_teach_babies"] == 1
     assert row["can_teach_adults"] == 1

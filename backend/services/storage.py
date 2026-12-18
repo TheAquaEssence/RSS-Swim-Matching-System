@@ -111,7 +111,7 @@ class StorageService:
             return self.default_file_paths[key]
         return raw_path
 
-    def provision_for_edit(self, source: Path) -> Path:
+    def provision_for_edit(self, source: Path, *, copy_if_missing: bool = True) -> Path:
         """Copy a bundled resource to the writable tree before editing.
 
         External user-selected files are returned unchanged; see
@@ -122,4 +122,5 @@ class StorageService:
             app_root=self.app_root,
             app_data_root=self.app_data_root,
             writable_resources_root=self.writable_resources_dir,
+            copy_if_missing=copy_if_missing,
         )

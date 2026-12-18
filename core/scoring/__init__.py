@@ -11,7 +11,7 @@ from .compatibility_scorer import (
     StyleScore,
 )
 from .ranking_loader import RankingLoader
-from .config import SCORING_WEIGHTS, NORMALIZATION
+from .config import SCORING_WEIGHTS
 
 __all__ = [
     'CompatibilityScorer',
@@ -20,5 +20,4 @@ __all__ = [
     'StyleScore',
     'RankingLoader',
     'SCORING_WEIGHTS',
-    'NORMALIZATION',
 ]

@@ -69,7 +69,7 @@ def test_descriptive_pair_review_edit_and_reopen(tmp_path, monkeypatch, caplog):
     assert [p["age"] for p in pair] == [None, 7]
     for swimmer in pair:
         assert swimmer["has_special_needs"] is True
-        assert swimmer["swimmer_type_id"] == 8
+        assert swimmer["swimmer_type_id"] == "8"
         assert swimmer["swimmer_type_name"] == "Non-Response / Unknown"
         assert swimmer["missing_information"] == group["missing_information"]
         assert swimmer["flag_codes"] == ["missing_required_information"]
@@ -118,7 +118,7 @@ def test_unknown_needs_and_partner_are_independent(tmp_path):
     assert incomplete.get("special_needs_details") == DETAILS
     assert incomplete["notes"] == REQUEST
     assert partner["notes"] == partner["special_needs_details"] == ""
-    assert partner["swimmer_type_id"] == 1
+    assert partner["swimmer_type_id"] == "1"
     assert partner["first_name"] == "First"
     assert partner["last_name"] == "Example"
 
@@ -159,7 +159,7 @@ def test_optional_columns_can_be_omitted_and_added_during_review(tmp_path):
     partial = profile(client, "0002")
     assert partial.get("special_needs_details") == partial.get("notes") == ""
     assert partial["skill_level"] is None
-    assert partial["swimmer_type_id"] == 8
+    assert partial["swimmer_type_id"] == "8"
     editor = client.get(EDITOR)
     assert editor.status_code == 200
     saved = save(client, editor.json(), notes=REQUEST, special_needs_details=DETAILS, swimmer_type_id="1")

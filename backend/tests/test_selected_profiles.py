@@ -124,7 +124,7 @@ def test_identity_refresh_preserves_edits_across_restart(tmp_path, monkeypatch):
     applied = client.post("/api/instructors/import/apply", json={"csv": preview["csv"], "accepted_ids": ["00301"]})
     assert applied.status_code == 200
     saved = _test_services(tmp_path).repository.get_instructor("00301")
-    assert saved["primary_color_id"] == 4
+    assert saved["primary_color_id"] == "4"
     assert saved["can_teach_adapted"] == 1
 
 
@@ -151,7 +151,7 @@ def test_path_import_preserves_curated_profile(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
     source = select(services, tmp_path, "instructor_id,first_name,last_name\n00301,Fresh,Identity\n")
     services.repository.import_instructors_csv(source)
-    assert services.repository.get_instructor("00301")["primary_color_id"] == 1
+    assert services.repository.get_instructor("00301")["primary_color_id"] == "1"
 
 
 def test_explicit_csv_mode_rejects_defaults_but_allows_complete_rows(tmp_path, monkeypatch):

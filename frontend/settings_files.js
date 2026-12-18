@@ -99,7 +99,7 @@
     return [
       ...Object.keys(TRAIT_FIELDS).filter((field) => {
         const options = field.includes("color") ? colors : styles;
-        return !options.some((option) => Number(option.id) === Number(profile[field] ?? 0));
+        return !options.some((option) => String(option.id) === String(profile[field] ?? ""));
       }),
       ...Object.keys(QUALIFICATION_FIELDS).filter((field) => (profile[field] ?? null) === null),
     ];
@@ -215,10 +215,10 @@
     const items = Array.isArray(result?.items) ? result.items : [];
     return items
       .map((item) => ({
-        id: Number(item?.id),
+        id: String(item?.id ?? ""),
         name: String(item?.fields?.[labelField] || item?.id || ""),
       }))
-      .filter((item) => Number.isFinite(item.id) && item.id > 0);
+      .filter((item) => item.id !== "");
   }
 
   async function refreshUiFromHost(existingSettings = null) {

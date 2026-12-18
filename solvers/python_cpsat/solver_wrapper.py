@@ -62,7 +62,8 @@ if _user_site and _user_site not in sys.path:
     sys.path.insert(0, _user_site)
 
 from core.roster_scope import InputValidationError
-from core.scoring import CompatibilityScorer, RankingLoader
+from core.scoring import CompatibilityScorer
+from core.scoring.config import SCORING_RULES_VERSION
 from core.flags import (
     FLAG_CODES,
     expand_flag_codes,
@@ -231,9 +232,7 @@ def main(argv=None):
             )
 
             # Build scorer
-            ranking_loader = RankingLoader(source_dir)
-            color_rankings, style_rankings = ranking_loader.load_all()
-            scorer = CompatibilityScorer(color_rankings, style_rankings)
+            scorer = CompatibilityScorer(loader.color_rankings, loader.style_rankings)
 
             swimmers = loader.get_all_swimmers()
             instructors = loader.get_all_instructors()
@@ -538,6 +537,7 @@ def main(argv=None):
 
             result = {
                 "ok": True,
+                "scoring_rules_version": SCORING_RULES_VERSION,
                 "result_files": {
                     "classes_filled": _to_contract_path(output_csv_path, app_root),
                     "report": _to_contract_path(report_path, app_root),

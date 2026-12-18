@@ -418,6 +418,9 @@ def _explain_pair(
     return explanation
 
 
+_POSITIVE_RANK_LIMIT = 2
+
+
 def _get_positive_signals(
     result: CompatibilityResult,
     instructor: Instructor,
@@ -431,13 +434,13 @@ def _get_positive_signals(
     style_name = data_loader.get_style_name(instructor.primary_style_id) or "Unknown"
     sec_style_name = data_loader.get_style_name(instructor.secondary_style_id) or "Unknown"
 
-    if result.color_score.primary_rank <= 2:
+    if result.color_score.primary_rank <= _POSITIVE_RANK_LIMIT:
         signals.append(
             f"Primary color ({color_name}) is #{result.color_score.primary_rank} choice "
             f"for {swimmer_type_name}"
         )
 
-    if result.color_score.secondary_rank <= 2:
+    if result.color_score.secondary_rank <= _POSITIVE_RANK_LIMIT:
         signals.append(
             f"Secondary color ({sec_color_name}) is #{result.color_score.secondary_rank} choice"
         )
@@ -446,13 +449,16 @@ def _get_positive_signals(
         signals.append(
             "Do-It-All instructor with universal adaptability"
         )
-    elif result.style_score.primary_rank is not None and result.style_score.primary_rank <= 2:
+    elif (
+        result.style_score.primary_rank is not None
+        and result.style_score.primary_rank <= _POSITIVE_RANK_LIMIT
+    ):
         signals.append(
             f"Teaching style ({style_name}) is #{result.style_score.primary_rank} choice "
             f"for {swimmer_type_name}"
         )
 
-    if result.style_score.secondary_rank <= 2:
+    if result.style_score.secondary_rank <= _POSITIVE_RANK_LIMIT:
         signals.append(
             f"Secondary style ({sec_style_name}) is #{result.style_score.secondary_rank} choice"
         )
@@ -470,21 +476,23 @@ def _get_negative_signals(
     signals = []
     color_name = data_loader.get_color_name(instructor.primary_color_id) or "Unknown"
     style_name = data_loader.get_style_name(instructor.primary_style_id) or "Unknown"
-    num_colors = 4
-    num_styles = 6
+    num_colors = result.color_score.total_options
+    num_styles = result.style_score.total_options
+    lowest_negative_rank = _POSITIVE_RANK_LIMIT + 1
 
-    if result.color_score.primary_rank >= num_colors:
+    if result.color_score.primary_rank >= max(lowest_negative_rank, num_colors):
         signals.append(
             f"Primary color ({color_name}) is #{result.color_score.primary_rank}/{num_colors} "
             f"for {swimmer_type_name}"
         )
 
-    if not result.style_score.is_dia and result.style_score.primary_rank is not None:
-        if result.style_score.primary_rank >= num_styles - 1:
-            signals.append(
-                f"Teaching style ({style_name}) is #{result.style_score.primary_rank}/{num_styles} "
-                f"for {swimmer_type_name}"
-            )
+    style_rank = result.style_score.primary_rank
+    if (
+        not result.style_score.is_dia
+        and style_rank is not None
+        and style_rank >= max(lowest_negative_rank, num_styles - 1)
+    ):
+        signals.append(f"Teaching style ({style_name}) is #{style_rank}/{num_styles} for {swimmer_type_name}")
 
     return signals
 

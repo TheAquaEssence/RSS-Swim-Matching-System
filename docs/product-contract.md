@@ -236,7 +236,12 @@ Only instructors in the selected pool are available for fixed rosters.
 
 Preserve the shared ranking scorer, current primary/secondary trait weighting,
 DIA handling, pair harmonic mean, and note boosts unless a specific policy
-change is approved. The owner confirmed that captains have baby, adult and
+change is approved. Staff can add and rename colors and teaching styles, then
+reorder preferences for each swimmer type. Editor saves, matching and
+explainability require exactly one rank for each configured swimmer type and
+item, with ranks 1 through the number of items. Compatibility points and
+normalization use those counts. Color, style and swimmer-type IDs are strings
+and retain leading zeroes. The owner confirmed that captains have baby, adult and
 adapted teaching capabilities. Enabling Captain in the instructor panel
 intentionally enables all three capability fields. The solver enforces those
 fields as usual; National Lifeguard certification alone does not establish them.
@@ -251,6 +256,14 @@ Exactly 50 does not trigger this flag. The production default assignment floor
 is zero; qualification and fixed-pair constraints remain mandatory. This review
 flag is separate from confidence. Existing explicit solver threshold overrides
 remain available to internal callers, but are not the default release policy.
+
+**Repeated picks, approved 18 December 2026.** Each colour and style
+compatibility component stays within 0–100. Scores for two different picks are
+unchanged. With two picks of the same colour or style, the component is bounded
+to that range. For example, swimmer type `1` with colour picks `4` and `4` and
+style picks `3` and `6` now scores `3.85` instead of `−3.30`, so the booking can
+be staffed at the default zero floor. Hard constraints and instructor
+qualifications are unchanged.
 
 The archive supplies at most one historical instructor per swimmer and defines
 `num_sessions` as consecutive sessions. The release's multi-session database
@@ -274,6 +287,12 @@ Selected reference files are now copied into each job's `reference_inputs`
 directory under canonical names, with original paths and SHA-256 hashes recorded
 in its manifest. Matching and XAI use those copies. Invalid explicit selections
 fail rather than falling back to similarly named files in another directory.
+The dashboard displays the compatibility score recorded at matching time. For
+older runs, it labels the score breakdown as recalculated with the current
+rules, even if the totals agree. If recalculation fails, the dashboard shows
+the selected assignment's available recorded details and a recovery message.
+Instructor comparisons use the current rules for all instructors and identify
+those scores as comparisons.
 
 XAI alternatives check both pair members, explicit qualifications, note exclusions
 and instructor capacity. Pair comparison scores use the harmonic mean. Blocked
@@ -305,7 +324,6 @@ not deleted or reclassified by this change.
 | IDs | Integer relations | Preserve release string IDs and leading zeroes required by imports. |
 | Swimmer profiles | One type; secondary type described as future, inconsistently assumed later | Keep one type; questionnaire design and secondary-type scoring are deferred. |
 | Adapted-needs source | Describes the needs flag as derived from diagnosis text in notes | Current internal loader consumes an explicit boolean; import handles exported needs data. Preserve explicit verified input; do not assume notes parsing establishes a diagnosis. |
-| Expandable rankings | Claims additional teaching styles require only CSV edits | Current scoring normalization assumes four colors and six styles. Additional dimensions require a deliberate scorer/validation change; they are not a release feature. |
 | Missing survey data | Seven swimmer types described | Release includes Non-Response / Unknown (canonical ID 8), with review flags. Preserve that fallback and document it accurately. |
 
 ## Import and export behavior

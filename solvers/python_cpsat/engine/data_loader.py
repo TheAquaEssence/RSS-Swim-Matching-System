@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 from core.roster_scope import InputValidationError, validate_csv_shape
+from core.scoring.ranking_loader import RankingTable, load_rankings, reference_ids
 from core.swimmer_types import coerce_swimmer_type_id
 from .config import DATA_VALIDATION
 from .pairing_rules import pair_gaps
@@ -261,7 +262,7 @@ class Swimmer:
     swimmer_id: EntityId
     first_name: str
     last_name: str
-    swimmer_type_id: int
+    swimmer_type_id: str
     skill_level: int
     age: float
     has_special_needs: bool
@@ -279,10 +280,10 @@ class Instructor:
     instructor_id: EntityId
     first_name: str
     last_name: str
-    primary_color_id: int
-    secondary_color_id: int
-    primary_style_id: int
-    secondary_style_id: int
+    primary_color_id: str
+    secondary_color_id: str
+    primary_style_id: str
+    secondary_style_id: str
     is_team_captain: bool
     can_teach_NL: bool
     can_teach_babies: bool
@@ -318,7 +319,7 @@ class HistoricalPairing:
 @dataclass
 class PersonalityColor:
     """Reference data for personality colors."""
-    color_id: int
+    color_id: str
     color_name: str
     traits: str
 
@@ -326,7 +327,7 @@ class PersonalityColor:
 @dataclass
 class InstructorStyle:
     """Reference data for instructor teaching styles."""
-    style_id: int
+    style_id: str
     style_code: str
     style_name: str
     traits: str
@@ -336,7 +337,7 @@ class InstructorStyle:
 @dataclass
 class SwimmerType:
     """Reference data for swimmer personality types."""
-    swimmer_type_id: int
+    swimmer_type_id: str
     swimmer_type_name: str
 
 
@@ -364,13 +365,13 @@ class DataLoader:
         self.historical_pairings: List[HistoricalPairing] = []
 
         # Reference data
-        self.personality_colors: Dict[int, PersonalityColor] = {}
-        self.instructor_styles: Dict[int, InstructorStyle] = {}
-        self.swimmer_types: Dict[int, SwimmerType] = {}
+        self.personality_colors: Dict[str, PersonalityColor] = {}
+        self.instructor_styles: Dict[str, InstructorStyle] = {}
+        self.swimmer_types: Dict[str, SwimmerType] = {}
 
         # Ranking tables (v2 — replaces compatibility tables)
-        self.color_rankings: Dict[Tuple[int, int], int] = {}
-        self.style_rankings: Dict[Tuple[int, int], int] = {}
+        self.color_rankings: RankingTable = {}
+        self.style_rankings: RankingTable = {}
         self.class_resolution_flags: Dict[EntityId, List[str]] = {}
         self.fixed_roster_mode_requested = False
 
@@ -454,10 +455,10 @@ class DataLoader:
         """Load personality colors, instructor styles, and swimmer types."""
         colors_df = self._read_csv(os.path.join(self.source_dir, 'personality_colors.csv'), "personality colors reference table")
         _require_columns(colors_df, {'color_id', 'color_name', 'traits'}, "personality colors")
-        _reject_duplicate_keys(colors_df, ['color_id'], "personality colors")
+        reference_ids(colors_df.to_dict("records"), "color_id")
         for row_number, (_, row) in enumerate(colors_df.iterrows(), start=2):
             color = PersonalityColor(
-                color_id=_required_int(row['color_id'], 'color_id', row_number, minimum=1),
+                color_id=_required_text(row['color_id'], 'color_id', row_number),
                 color_name=_required_text(row['color_name'], 'color_name', row_number),
                 traits=_optional_text(row['traits'])
             )
@@ -469,10 +470,10 @@ class DataLoader:
             {'style_id', 'style_code', 'style_name', 'traits', 'expertise_area'},
             "instructor styles",
         )
-        _reject_duplicate_keys(styles_df, ['style_id'], "instructor styles")
+        reference_ids(styles_df.to_dict("records"), "style_id")
         for row_number, (_, row) in enumerate(styles_df.iterrows(), start=2):
             style = InstructorStyle(
-                style_id=_required_int(row['style_id'], 'style_id', row_number, minimum=1),
+                style_id=_required_text(row['style_id'], 'style_id', row_number),
                 style_code=_optional_text(row['style_code']),
                 style_name=_required_text(row['style_name'], 'style_name', row_number),
                 traits=_optional_text(row['traits']),
@@ -482,12 +483,10 @@ class DataLoader:
 
         types_df = self._read_csv(os.path.join(self.source_dir, 'swimmer_types.csv'), "swimmer types reference table")
         _require_columns(types_df, {'swimmer_type_id', 'swimmer_type_name'}, "swimmer types")
-        _reject_duplicate_keys(types_df, ['swimmer_type_id'], "swimmer types")
+        reference_ids(types_df.to_dict("records"), "swimmer_type_id")
         for row_number, (_, row) in enumerate(types_df.iterrows(), start=2):
             swimmer_type = SwimmerType(
-                swimmer_type_id=_required_int(
-                    row['swimmer_type_id'], 'swimmer_type_id', row_number, minimum=1
-                ),
+                swimmer_type_id=_required_text(row['swimmer_type_id'], 'swimmer_type_id', row_number),
                 swimmer_type_name=_required_text(
                     row['swimmer_type_name'], 'swimmer_type_name', row_number
                 )
@@ -495,46 +494,15 @@ class DataLoader:
             self.swimmer_types[swimmer_type.swimmer_type_id] = swimmer_type
 
     def _load_ranking_tables(self) -> None:
-        """Load color and style ranking matrices (v2 format)."""
-        color_rank_df = self._read_csv(
-            os.path.join(self.source_dir, 'swimmer_type_color_rankings.csv'),
-            "swimmer type-color rankings"
+        """Load rankings against the references already read from the frozen inputs."""
+        self.color_rankings = load_rankings(
+            self.source_dir, "color", self.personality_colors.keys(), self.swimmer_types.keys(),
         )
-        _require_columns(
-            color_rank_df, {'swimmer_type_id', 'color_id', 'rank'}, "color rankings"
+        self.style_rankings = load_rankings(
+            self.source_dir, "style", self.instructor_styles.keys(), self.swimmer_types.keys(),
         )
-        _reject_duplicate_keys(
-            color_rank_df, ['swimmer_type_id', 'color_id'], "color rankings"
-        )
-        for row_number, (_, row) in enumerate(color_rank_df.iterrows(), start=2):
-            key = (
-                _required_int(row['swimmer_type_id'], 'swimmer_type_id', row_number, minimum=1),
-                _required_int(row['color_id'], 'color_id', row_number, minimum=1),
-            )
-            self.color_rankings[key] = _required_int(
-                row['rank'], 'rank', row_number, minimum=1
-            )
 
-        style_rank_df = self._read_csv(
-            os.path.join(self.source_dir, 'swimmer_type_style_rankings.csv'),
-            "swimmer type-style rankings"
-        )
-        _require_columns(
-            style_rank_df, {'swimmer_type_id', 'style_id', 'rank'}, "style rankings"
-        )
-        _reject_duplicate_keys(
-            style_rank_df, ['swimmer_type_id', 'style_id'], "style rankings"
-        )
-        for row_number, (_, row) in enumerate(style_rank_df.iterrows(), start=2):
-            key = (
-                _required_int(row['swimmer_type_id'], 'swimmer_type_id', row_number, minimum=1),
-                _required_int(row['style_id'], 'style_id', row_number, minimum=1),
-            )
-            self.style_rankings[key] = _required_int(
-                row['rank'], 'rank', row_number, minimum=1
-            )
-
-    def _coerce_swimmer_type_id(self, raw_value) -> int:
+    def _coerce_swimmer_type_id(self, raw_value) -> str:
         swimmer_types = {
             swimmer_type_id: swimmer_type.swimmer_type_name
             for swimmer_type_id, swimmer_type in self.swimmer_types.items()
@@ -575,18 +543,10 @@ class DataLoader:
                 instructor_id=_required_id(row['instructor_id'], 'instructor_id', row_number),
                 first_name=_required_text(row['first_name'], 'first_name', row_number),
                 last_name=_required_text(row['last_name'], 'last_name', row_number),
-                primary_color_id=_required_int(
-                    row['primary_color_id'], 'primary_color_id', row_number, minimum=1
-                ),
-                secondary_color_id=_required_int(
-                    row['secondary_color_id'], 'secondary_color_id', row_number, minimum=1
-                ),
-                primary_style_id=_required_int(
-                    row['primary_style_id'], 'primary_style_id', row_number, minimum=1
-                ),
-                secondary_style_id=_required_int(
-                    row['secondary_style_id'], 'secondary_style_id', row_number, minimum=1
-                ),
+                primary_color_id=_required_text(row['primary_color_id'], 'primary_color_id', row_number),
+                secondary_color_id=_required_text(row['secondary_color_id'], 'secondary_color_id', row_number),
+                primary_style_id=_required_text(row['primary_style_id'], 'primary_style_id', row_number),
+                secondary_style_id=_required_text(row['secondary_style_id'], 'secondary_style_id', row_number),
                 is_team_captain=_coerce_bool(
                     row.get('is_team_captain'), 'is_team_captain', row_number, default=False
                 ),
@@ -924,19 +884,19 @@ class DataLoader:
                 return pairing
         return None
 
-    def get_style_code(self, style_id: int) -> Optional[str]:
+    def get_style_code(self, style_id: str) -> Optional[str]:
         style = self.instructor_styles.get(style_id)
         return style.style_code if style else None
 
-    def get_color_name(self, color_id: int) -> Optional[str]:
+    def get_color_name(self, color_id: str) -> Optional[str]:
         color = self.personality_colors.get(color_id)
         return color.color_name if color else None
 
-    def get_style_name(self, style_id: int) -> Optional[str]:
+    def get_style_name(self, style_id: str) -> Optional[str]:
         style = self.instructor_styles.get(style_id)
         return style.style_name if style else None
 
-    def get_swimmer_type_name(self, swimmer_type_id: int) -> Optional[str]:
+    def get_swimmer_type_name(self, swimmer_type_id: str) -> Optional[str]:
         swimmer_type = self.swimmer_types.get(swimmer_type_id)
         return swimmer_type.swimmer_type_name if swimmer_type else None
 

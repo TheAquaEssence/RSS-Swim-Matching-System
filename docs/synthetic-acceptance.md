@@ -90,6 +90,9 @@ the pair in class `001`. **Show Calculation** should list both swimmers.
 **Compare instructors** should show that `0204` lacks adapted qualification
 and is already assigned.
 
+Refreshing Explainability closes the match detail and calculation audit.
+Reopen an assignment to see details and comparisons for the refreshed result.
+
 Weight tuning and qualification relaxation are API-only comparisons. The
 colour share (`color_vs_style`) ranges from 0 to 1. The pair score uses the
 harmonic mean before any request bonus. Relaxing one qualification lists the

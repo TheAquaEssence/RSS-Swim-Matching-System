@@ -72,6 +72,8 @@ def test_python_cpsat_wrapper_logs_success_and_failure(tmp_path, monkeypatch):
     loader = SimpleNamespace(
         classes={},
         historical_pairings=[],
+        color_rankings={},
+        style_rankings={},
         get_all_swimmers=lambda: [swimmer],
         get_all_instructors=lambda: [instructor],
         uses_fixed_class_rosters=lambda: False,
@@ -82,7 +84,6 @@ def test_python_cpsat_wrapper_logs_success_and_failure(tmp_path, monkeypatch):
     request_path.write_text(json.dumps(_request_payload("job_python", tmp_path)), encoding="utf-8")
 
     monkeypatch.setattr(module.DataLoader, "from_files", lambda **kwargs: loader)
-    monkeypatch.setattr(module, "RankingLoader", lambda source_dir: SimpleNamespace(load_all=lambda: ({}, {})))
     monkeypatch.setattr(module, "CompatibilityScorer", lambda *args, **kwargs: object())
     monkeypatch.setattr(module, "continuity_pass", lambda swimmers, instructors, historical: ([], swimmers, instructors, set(), {}))
     monkeypatch.setattr(

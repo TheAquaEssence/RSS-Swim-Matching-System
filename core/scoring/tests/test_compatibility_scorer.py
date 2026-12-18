@@ -1,10 +1,48 @@
 """Tests for CompatibilityScorer."""
 
+import csv
+from itertools import permutations, product
+from pathlib import Path
+
 import pytest
 from core.scoring.compatibility_scorer import (
     CompatibilityScorer,
     _rank_to_points,
 )
+from core.scoring.ranking_loader import RankingLoader
+
+
+def test_distinct_traits_keep_original_demo_scores():
+    source = Path(__file__).resolve().parents[3] / "data" / "source"
+    colors, styles = RankingLoader(source).load_all()
+    scorer = CompatibilityScorer(colors, styles)
+    with (source / "instructor_styles.csv").open(newline="", encoding="utf-8") as handle:
+        style_codes = {row["style_id"]: row["style_code"] for row in csv.DictReader(handle)}
+
+    profiles = product(
+        sorted({type_id for type_id, _ in colors}),
+        permutations(sorted({color_id for _, color_id in colors}), 2),
+        permutations(style_codes, 2),
+    )
+    count = 0
+    for type_id, (pc, sc), (ps, ss) in profiles:
+        # Fixed point scales and bounds from the scorer before editable rankings.
+        color_raw = 2 * (5 - colors[type_id, pc]) + (5 - colors[type_id, sc])
+        expected_color = (color_raw - 4) / (11 - 4) * 100
+        secondary_points = 7 - styles[type_id, ss]
+        if style_codes[ps] == "DIA":
+            style_raw = 3 + 2 * secondary_points
+            expected_style = (style_raw - 5) / (15 - 5) * 100
+        else:
+            style_raw = 2 * (7 - styles[type_id, ps]) + secondary_points
+            expected_style = (style_raw - 4) / (17 - 4) * 100
+
+        result = scorer.score(type_id, pc, sc, ps, ss, style_codes[ps])
+        assert result.color_score.normalized == round(expected_color, 2)
+        assert result.style_score.normalized == round(expected_style, 2)
+        assert result.combined_score == round(round(expected_color, 2) * 0.5 + round(expected_style, 2) * 0.5, 2)
+        count += 1
+    assert count == 2880
 
 
 # ============================================================================
@@ -335,3 +373,21 @@ class TestConvenienceMethods:
         assert pair_obj == pair_ids
         assert s1_obj == s1_ids
         assert s2_obj == s2_ids
+
+
+def test_single_available_trait_earns_top_rank_without_dividing_by_zero():
+    scorer = CompatibilityScorer({("001", "only-color"): 1}, {("001", "only-style"): 1})
+    for style_code in ("HE", "DIA"):
+        result = scorer.score("001", "only-color", "only-color", "only-style", "only-style", style_code)
+        assert result.combined_score == 100
+        assert result.color_score.total_options == result.style_score.total_options == 1
+
+
+def test_dia_bounds_use_loaded_style_count():
+    styles = {("001", f"style-{rank}"): rank for rank in range(1, 8)}
+    scorer = CompatibilityScorer({("001", "color"): 1}, styles)
+    best = scorer.score_style("001", "style-2", "style-1", "DIA")
+    worst = scorer.score_style("001", "style-2", "style-7", "DIA")
+    assert best.bounds == worst.bounds == (5, 17)
+    assert best.normalized == 100
+    assert worst.normalized == 0

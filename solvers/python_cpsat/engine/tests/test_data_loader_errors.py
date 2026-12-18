@@ -244,9 +244,9 @@ class TestFailSafeInputValidation:
         loader = DataLoader(data_dir)
         loader.load_all()
 
-        assert loader.personality_colors[1].traits == ''
-        assert loader.instructor_styles[1].style_code == ''
-        assert loader.instructor_styles[1].expertise_area == ''
+        assert loader.personality_colors["1"].traits == ''
+        assert loader.instructor_styles["1"].style_code == ''
+        assert loader.instructor_styles["1"].expertise_area == ''
 
     def test_explicit_instructor_boolean_strings_are_parsed(self, data_dirs):
         data_dir, _, generated = data_dirs

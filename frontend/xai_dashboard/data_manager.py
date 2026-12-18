@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from core.flags import expand_flag_codes, get_highest_severity
+from core.scoring.config import SCORING_RULES_VERSION
 
 
 def match_swimmer_ids(match: Dict) -> list[str | int]:
@@ -45,6 +46,10 @@ class DataManager:
     @property
     def has_result(self) -> bool:
         return self._result.get("ok") is True
+
+    @property
+    def uses_legacy_scoring(self) -> bool:
+        return self._result.get("scoring_rules_version") != SCORING_RULES_VERSION
 
     @property
     def summary(self) -> Dict:

@@ -24,10 +24,10 @@ Checkbox = bool | Annotated[int, Field(ge=0, le=1)]
 class EditableFields(TypedDict, total=False):
     first_name: str
     last_name: str
-    primary_color_id: RecordId | None
-    secondary_color_id: RecordId | None
-    primary_style_id: RecordId | None
-    secondary_style_id: RecordId | None
+    primary_color_id: NonBlank | RecordId | None
+    secondary_color_id: NonBlank | RecordId | None
+    primary_style_id: NonBlank | RecordId | None
+    secondary_style_id: NonBlank | RecordId | None
     is_team_captain: Checkbox
     can_teach_babies: Checkbox | None
     can_teach_adults: Checkbox | None
@@ -99,9 +99,9 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
             try:
                 options, _ = deps._load_reference_options(key, id_col, name_col)
                 if options:
-                    maps[names_key] = {int(o["id"]): str(o["name"]) for o in options}
+                    maps[names_key] = {str(o["id"]): str(o["name"]) for o in options}
                     maps[lookup_key] = {
-                        str(o["name"]).strip().lower(): (int(o["id"]), str(o["name"]))
+                        str(o["name"]).strip().lower(): (str(o["id"]), str(o["name"]))
                         for o in options if str(o["name"]).strip()
                     }
             except Exception:

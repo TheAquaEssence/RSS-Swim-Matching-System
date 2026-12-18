@@ -1,27 +1,10 @@
-"""Validate ranking edits and construct CSV rows from in-memory input."""
+"""Build and validate the reference and ranking rows from an editor save."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-
-class InvalidRankings(ValueError):
-    """A ranking edit that cannot be applied."""
-
-
-def validate_ranking_order(
-    items: Sequence[Mapping[str, Any]],
-    swimmer_types: Sequence[Mapping[str, Any]],
-) -> None:
-    """Require each swimmer type to rank every submitted item exactly once."""
-    if not swimmer_types or not items:
-        raise InvalidRankings("Rankings payload must include items and swimmer types")
-    expected_keys = {item["client_key"].strip() for item in items}
-    if len(expected_keys) != len(items):
-        raise InvalidRankings("Each rankings item needs a unique key")
-    for swimmer_type in swimmer_types:
-        keys = swimmer_type["item_keys"]
-        if len(keys) != len(expected_keys) or set(keys) != expected_keys:
-            raise InvalidRankings("Each swimmer type must rank every item exactly once")
+from core.roster_scope import InputValidationError
+from core.scoring.ranking_loader import reference_ids, validate_rankings
 
 
 def build_ranking_rows(
@@ -29,67 +12,71 @@ def build_ranking_rows(
     swimmer_types: Sequence[Mapping[str, Any]],
     lookup_headers: list[str],
     lookup_rows: list[dict],
+    types_rows: list[dict],
     item_id_col: str,
     item_name_col: str,
 ) -> tuple[list[dict], list[dict], bool]:
-    """Apply a validated ranking order and return lookup rows, rankings and a change flag."""
+    """Return the edited lookup and a validated, complete ranking matrix."""
     if item_id_col not in lookup_headers or item_name_col not in lookup_headers:
-        raise InvalidRankings("Lookup file has an invalid schema")
+        raise InputValidationError("Lookup file has an invalid schema")
 
-    existing_by_id = {
-        str(row.get(item_id_col, "")).strip(): row
-        for row in lookup_rows
-        if str(row.get(item_id_col, "")).strip()
-    }
-    used_ids = set(existing_by_id)
-    numeric_ids = [int(value) for value in used_ids if value.isdigit()]
+    used_ids = reference_ids(lookup_rows, item_id_col)
+    existing_by_id = {row[item_id_col].strip(): row for row in lookup_rows}
+    numeric_ids = [int(value) for value in used_ids if value.isascii() and value.isdigit()]
     next_id = max(numeric_ids, default=0) + 1
-    used_names = {
-        str(row.get(item_name_col, "")).strip().casefold()
-        for row in lookup_rows
-        if str(row.get(item_name_col, "")).strip()
-    }
+    used_names: set[str] = set()
     item_ids_by_key: dict[str, str] = {}
-    kept_existing_ids: set[str] = set()
-    new_lookup_rows: list[dict] = []
+    updated_by_id: dict[str, dict] = {}
     for item in items:
         client_key = item["client_key"].strip()
+        if client_key in item_ids_by_key:
+            raise InputValidationError("Each rankings item needs a unique key")
         name = item["name"].strip()
+        normalized_name = name.casefold()
+        if normalized_name in used_names:
+            raise InputValidationError("Rankings item name already exists")
+        used_names.add(normalized_name)
         raw_id = str(item.get("id") or "").strip()
         if raw_id:
             if raw_id not in existing_by_id:
-                raise InvalidRankings("Rankings item references an unknown lookup ID")
+                raise InputValidationError(f"Rankings item references an unknown lookup ID {raw_id!r}")
+            if raw_id in updated_by_id:
+                raise InputValidationError(f"Duplicate rankings item ID {raw_id!r}")
             assigned_id = raw_id
-            kept_existing_ids.add(raw_id)
+            existing = existing_by_id[assigned_id]
+            row = existing if existing[item_name_col] == name else {**existing, item_name_col: name}
         else:
-            normalized_name = name.casefold()
-            if normalized_name in used_names:
-                raise InvalidRankings("Rankings item name already exists")
-            while str(next_id) in used_ids:
-                next_id += 1
             assigned_id = str(next_id)
             next_id += 1
-            used_ids.add(assigned_id)
-            used_names.add(normalized_name)
-            new_row = {header: "" for header in lookup_headers}
-            new_row[item_id_col] = assigned_id
-            new_row[item_name_col] = name
-            new_lookup_rows.append(new_row)
+            row = dict.fromkeys(lookup_headers, "")
+            row.update({item_id_col: assigned_id, item_name_col: name})
+        updated_by_id[assigned_id] = row
         item_ids_by_key[client_key] = assigned_id
 
+    # Keep the lookup order separate from preferences, which can differ by swimmer type.
+    updated_lookup_rows = [
+        updated_by_id[item_id] for item_id in existing_by_id if item_id in updated_by_id
+    ] + [row for item_id, row in updated_by_id.items() if item_id not in existing_by_id]
+    item_ids = reference_ids(updated_lookup_rows, item_id_col)
+    type_ids = reference_ids(types_rows, "swimmer_type_id")
+
     ranking_rows = []
+    submitted_type_ids = set()
     for swimmer_type in swimmer_types:
+        type_id = str(swimmer_type["id"]).strip()
+        if type_id not in type_ids:
+            raise InputValidationError(f"Rankings reference an unknown swimmer type ID {type_id!r}")
+        if type_id in submitted_type_ids:
+            raise InputValidationError(f"Duplicate rankings for swimmer type {type_id!r}")
+        submitted_type_ids.add(type_id)
         for rank, key in enumerate(swimmer_type["item_keys"], start=1):
+            if key not in item_ids_by_key:
+                raise InputValidationError(f"Rankings reference an unknown item key {key!r}")
             ranking_rows.append({
-                "swimmer_type_id": str(swimmer_type["id"]),
+                "swimmer_type_id": type_id,
                 item_id_col: item_ids_by_key[key],
                 "rank": str(rank),
             })
 
-    updated_lookup_rows = [
-        row
-        for row in lookup_rows
-        if str(row.get(item_id_col, "")).strip() in kept_existing_ids
-    ] + new_lookup_rows
-    lookup_updated = bool(new_lookup_rows) or len(updated_lookup_rows) != len(lookup_rows)
-    return updated_lookup_rows, ranking_rows, lookup_updated
+    validate_rankings(ranking_rows, item_id_col, item_ids, type_ids)
+    return updated_lookup_rows, ranking_rows, updated_lookup_rows != lookup_rows
