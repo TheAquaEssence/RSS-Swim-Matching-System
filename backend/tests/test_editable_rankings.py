@@ -215,11 +215,13 @@ def test_reopened_result_keeps_recorded_score_when_current_rules_differ(app):
     assert generated.is_success, generated.text
     fresh_detail = client.get("/xai/api/match/0").json()
     assert fresh_detail["match"]["compatibility_score"] == fresh_detail["breakdown"]["score"] == 65
+    assert "legacy_scoring" not in fresh_detail
 
     job = Path(services.state.last_job_dir)
     result_path = job / "result.json"
     stored_result = json.loads(result_path.read_text(encoding="utf-8"))
     # The older rules used the four-colour scale even with a fifth reference.
+    del stored_result["scoring_rules_version"]
     stored_result["matches"][0]["compatibility_score"] = 50.0
     result_path.write_text(json.dumps(stored_result), encoding="utf-8")
     profile_path = job / "profiles.json"
@@ -234,6 +236,7 @@ def test_reopened_result_keeps_recorded_score_when_current_rules_differ(app):
     assert Path(restarted.state.last_job_dir) == job
     with TestClient(server.create_app(restarted)) as reopened:
         detail = reopened.get("/xai/api/match/0").json()
+        assert detail["legacy_scoring"] is True
         assert detail["match"]["compatibility_score"] == 50
         assert detail["breakdown"]["score"] == 65
 

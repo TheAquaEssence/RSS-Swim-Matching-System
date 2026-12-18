@@ -287,10 +287,12 @@ Selected reference files are now copied into each job's `reference_inputs`
 directory under canonical names, with original paths and SHA-256 hashes recorded
 in its manifest. Matching and XAI use those copies. Invalid explicit selections
 fail rather than falling back to similarly named files in another directory.
-The dashboard displays the compatibility score recorded at matching time. If
-the current rules produce a different score, the dashboard labels the
-recalculated breakdown. Instructor comparisons use the current rules for all
-instructors and identify those scores as comparisons.
+The dashboard displays the compatibility score recorded at matching time. For
+older runs, it labels the score breakdown as recalculated with the current
+rules, even if the totals agree. If recalculation fails, the dashboard shows
+the selected assignment's available recorded details and a recovery message.
+Instructor comparisons use the current rules for all instructors and identify
+those scores as comparisons.
 
 XAI alternatives check both pair members, explicit qualifications, note exclusions
 and instructor capacity. Pair comparison scores use the harmonic mean. Blocked

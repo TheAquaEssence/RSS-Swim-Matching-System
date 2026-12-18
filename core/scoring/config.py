@@ -4,6 +4,9 @@ Scoring configuration for the ranking-based compatibility system.
 All tunable scoring parameters live here. Never hardcode weights elsewhere.
 """
 
+# Bump when the scoring rules change. Older jobs have no version.
+SCORING_RULES_VERSION = 1
+
 # Primary:secondary weighting ratio (2:1)
 SCORING_WEIGHTS = {
     'color_primary': 2.0,

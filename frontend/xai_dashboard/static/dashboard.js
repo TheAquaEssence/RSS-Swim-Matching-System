@@ -884,11 +884,13 @@ async function loadMatchDetail(idx) {
     // Layer 2: Scoring breakdown
     const breakdownCanvas = document.getElementById('chart-breakdown');
     const recalculation = document.getElementById('detail-recalculation');
-    recalculation.hidden = true;
     if (breakdown && !breakdown.profile_missing) {
       const calculatedScore = breakdown.score.toFixed(2);
-      recalculation.hidden = calculatedScore === recordedScore;
-      recalculation.textContent = `Recalculated with current scoring rules (${calculatedScore} / 100)`;
+      recalculation.hidden = !detailData.legacy_scoring && recordedScore !== null;
+      const label = detailData.legacy_scoring
+        ? 'Recalculated with current scoring rules'
+        : 'Calculated compatibility score';
+      recalculation.textContent = `${label} (${calculatedScore} / 100)`;
       breakdownCanvas.style.display = '';
       buildBreakdownChart(breakdown);
       buildBreakdownTable(breakdown, labels);

@@ -19,6 +19,7 @@ def expose_result_files(result_payload: dict, job_dir: Path) -> dict:
     """Return a shallow payload copy with no internal filesystem paths exposed."""
 
     payload = dict(result_payload)
+    payload.pop("scoring_rules_version", None)
     try:
         history = json.loads((job_dir / "inputs/manifest.json").read_text(encoding="utf-8"))["history"]
         if (isinstance(history, dict) and history.get("source") in ("database", "csv", "none")

@@ -13,9 +13,9 @@ colour picks `4` and `4` and style picks `3` and `6` yield `3.85`, up from
 `−3.30`. Hard constraints and instructor qualifications are unchanged.
 
 The explainability dashboard shows the compatibility score recorded at matching
-time. If the current rules produce a different score from the run's saved
-inputs, the dashboard labels the recalculated breakdown. What-if comparisons
-use the current scoring rules for all instructors in the comparison.
+time. For older runs, the dashboard labels the breakdown as recalculated with
+the current rules, even when the totals agree. What-if comparisons use the
+current scoring rules for all instructors in the comparison.
 
 ## Owner clarification — 8 September 2026
 

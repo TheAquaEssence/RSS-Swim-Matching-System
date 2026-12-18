@@ -163,6 +163,7 @@ def create_xai_router(
 
         return JSONResponse(
             {"ok": True, "match": match, "breakdown": breakdown,
+             **({"legacy_scoring": True} if dm.uses_legacy_scoring else {}),
              "swimmer": swimmers[0], "instructor": instructor},
             headers=_NO_CACHE_HEADERS,
         )

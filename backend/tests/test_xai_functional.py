@@ -126,6 +126,27 @@ def test_api_match_detail_includes_profiles(client):
     assert data["match"]["swimmer_name"] == "Alice"
 
 
+def test_legacy_scoring_is_flagged_when_request_caps_both_totals(client, sample_job_dir):
+    profile_path = sample_job_dir / "profiles.json"
+    profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+    profiles["swimmers"]["1"].update(swimmer_type_id=1, notes="prefer Coach A")
+    profiles["instructors"]["10"].update(
+        primary_color_id=1, secondary_color_id=1, primary_style_id=1, secondary_style_id=5,
+    )
+    profile_path.write_text(json.dumps(profiles), encoding="utf-8")
+    result_path = sample_job_dir / "result.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    # Before component bounds, the colour score was 114.29 and the base was 103.30.
+    result["matches"][0]["compatibility_score"] = 100
+    result_path.write_text(json.dumps(result), encoding="utf-8")
+
+    detail = client.get("/xai/api/match/0").json()
+    assert detail["legacy_scoring"] is True
+    assert detail["match"]["compatibility_score"] == detail["breakdown"]["score"] == 100
+    assert detail["breakdown"]["color_score"] == 100
+    assert detail["breakdown"]["base_score"] == 96.16
+
+
 @pytest.mark.parametrize(("expected_result", "color_id", "other_color_id", "stored_color_id"), [
     pytest.param("success", "001", "4", 1, id="legacy-padded"),
     pytest.param("success", "1.0", "4", 1, id="legacy-decimal"),

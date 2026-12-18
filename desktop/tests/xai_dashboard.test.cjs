@@ -71,9 +71,10 @@ function dashboard(fetchResponse, matches) {
 test("Match details show the recorded score and label a differing recalculation", async () => {
   const match = { match_type: "compatibility", compatibility_score: 50 };
   const breakdown = { score: 65, color_score: 30, style_score: 100 };
+  let legacyScoring = true;
   const { element, run } = dashboard((url) => [200, url.endsWith("/alternatives")
     ? { ok: true, current: breakdown, alternatives: [] }
-    : { ok: true, match, breakdown }], [match]);
+    : { ok: true, match, breakdown, legacy_scoring: legacyScoring }], [match]);
 
   await run("openDetailPanel(0)");
   const recorded = element("detail-match-score");
@@ -83,6 +84,7 @@ test("Match details show the recorded score and label a differing recalculation"
   assert.equal(recalculated.hidden, false);
   assert.equal(recalculated.textContent, "Recalculated with current scoring rules (65.00 / 100)");
 
+  legacyScoring = false;
   match.compatibility_score = 65;
   await run("openDetailPanel(0)");
   assert.equal(recorded.textContent, "Recorded match score 65.00 / 100");
@@ -93,6 +95,20 @@ test("Match details show the recorded score and label a differing recalculation"
   await run("openDetailPanel(0)");
   assert.equal(recorded.hidden, true);
   assert.equal(recalculated.hidden, false);
+  assert.equal(recalculated.textContent, "Calculated compatibility score (65.00 / 100)");
+});
+
+test("A capped legacy total still labels its recalculated breakdown", async () => {
+  const match = { match_type: "compatibility", compatibility_score: 100 };
+  const breakdown = { score: 100, base_score: 96.16, color_score: 100, style_score: 92.3077 };
+  const { element, run } = dashboard((url) => [200, url.endsWith("/alternatives")
+    ? { ok: true, current: breakdown, alternatives: [] }
+    : { ok: true, match, breakdown, legacy_scoring: true }], [match]);
+
+  await run("openDetailPanel(0)");
+  assert.equal(element("detail-match-score").textContent, "Recorded match score 100.00 / 100");
+  assert.equal(element("detail-recalculation").hidden, false);
+  assert.equal(element("detail-recalculation").textContent, "Recalculated with current scoring rules (100.00 / 100)");
 });
 
 test("A failed legacy calculation keeps only the selected assignment's recorded details", async () => {
