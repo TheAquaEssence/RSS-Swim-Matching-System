@@ -135,25 +135,63 @@ function renderGenerateErrorHtml(result) {
 let dataSourcesSummarySettings = null;
 let generationInProgress = false;
 
-const WORKFLOW_STEP = {
-  sources: "sources",
-  generating: "generate",
-  "assignment-choice": "sources",
-  cancelled: "sources",
-  failed: "sources",
-  "timed-out": "sources",
-  succeeded: "review",
-  recovered: "review",
+const MATCHING_WORKFLOW = {
+  sources: { step: "sources", status: "" },
+  generating: { step: "generate", status: "Matching request in progress…" },
+  "assignment-choice": { step: "sources", status: "Waiting for your assignment choice." },
+  cancelled: { step: "sources", status: "Assignment choice cancelled." },
+  failed: { step: "sources", status: "Matching attempt failed." },
+  "timed-out": { step: "sources", status: "Matching worker timed out." },
+  unconfirmed: { step: "sources", status: "Matching result could not be confirmed." },
+  succeeded: { step: "review", status: "Matching result ready." },
+  recovered: { step: "review", status: "Previous matching result restored." },
 };
+
+let generationStartedAt = null;
+let generationElapsedMs = 0;
+let generationTimer = null;
+
+function renderGenerationFeedback(state, previousState) {
+  const feedback = document.getElementById("generationFeedback");
+  if (!feedback) return;
+  const status = document.getElementById("generationStatus");
+  const elapsed = document.getElementById("generationElapsed");
+  const updateElapsed = () => {
+    const currentMs = generationStartedAt === null ? 0 : performance.now() - generationStartedAt;
+    const seconds = Math.floor((generationElapsedMs + currentMs) / 1000);
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    elapsed.textContent = `Elapsed ${clock}`;
+  };
+
+  if (state === "generating") {
+    if (previousState !== "assignment-choice") generationElapsedMs = 0;
+    generationStartedAt = performance.now();
+    generationTimer = setInterval(updateElapsed, 1000);
+  } else if (generationStartedAt !== null) {
+    generationElapsedMs += performance.now() - generationStartedAt;
+    generationStartedAt = null;
+    clearInterval(generationTimer);
+    generationTimer = null;
+  }
+
+  const message = MATCHING_WORKFLOW[state].status;
+  feedback.dataset.state = state;
+  feedback.hidden = !message;
+  status.textContent = message;
+  elapsed.hidden = state === "sources" || state === "recovered";
+  if (!elapsed.hidden) updateElapsed();
+}
 
 function setMatchingWorkflowState(state) {
   const workflow = document.getElementById("matchingWorkflow");
   if (!workflow) return;
+  const previousState = workflow.dataset.state;
   workflow.dataset.state = state;
   for (const step of workflow.querySelectorAll("[data-step]")) {
-    if (step.dataset.step === WORKFLOW_STEP[state]) step.setAttribute("aria-current", "step");
+    if (step.dataset.step === MATCHING_WORKFLOW[state].step) step.setAttribute("aria-current", "step");
     else step.removeAttribute("aria-current");
   }
+  renderGenerationFeedback(state, previousState);
 }
 
 function renderDataSourcesSummary() {
@@ -442,9 +480,8 @@ function wireGenerateFlow() {
     setMatchingWorkflowState("generating");
     generateButton.disabled = true;
     generateButton.setAttribute("aria-busy", "true");
-    generateButton.textContent = "Generating matching\u2026";
-    output.classList.remove("hidden");
-    output.innerHTML = '<div class="status-generating"><span class="status-spinner" aria-hidden="true"></span><span>Generating matching\u2026</span></div>';
+    output.classList.add("hidden");
+    output.textContent = "";
 
     try {
       const history = window.AquaHistory?.request() ?? {};
@@ -457,21 +494,23 @@ function wireGenerateFlow() {
         cache: "no-store",
       });
       let resp = await sendGeneration();
-      let result = await resp.json().catch(() => ({}));
-      if (result.error_kind === 'assignment_choice_required') {
+      let result = await resp.json();
+      if (result?.error_kind === "assignment_choice_required") {
         setMatchingWorkflowState("assignment-choice");
         const choice = await chooseExistingAssignments(result.existing_assignments || []);
         if (!choice) {
           setMatchingWorkflowState("cancelled");
-          output.textContent = 'Matching cancelled. Existing assignments were not changed.';
+          output.classList.remove("hidden");
+          output.textContent = "Matching cancelled. Existing assignments were not changed.";
           return;
         }
         setMatchingWorkflowState("generating");
         resp = await sendGeneration(choice, result.assignment_fingerprint);
-        result = await resp.json().catch(() => ({}));
+        result = await resp.json();
       }
-      if (!resp.ok || !result?.ok) {
+      if (!resp.ok || !result?.ok || !(result.matches || result.summary)) {
         setMatchingWorkflowState(result?.error_kind === "solver_timeout" ? "timed-out" : "failed");
+        output.classList.remove("hidden");
         output.innerHTML = renderGenerateErrorHtml(result);
         if (["invalid_input", "missing_input_file", "empty_input_file"].includes(result?.error_kind)) {
           await window.AquaSettingsFiles.refreshUiFromHost().catch(() => {});
@@ -490,20 +529,14 @@ function wireGenerateFlow() {
         diagnosticsHtml +
         warningsHtml;
 
-      if (result.matches || result.summary) {
-        renderResults(result);
-        setMatchingWorkflowState("succeeded");
-        showWorkspaceView("results");
-        if (!diagnosticsHtml && !warningsHtml) {
-          output.classList.add("hidden");
-        }
-      } else {
-        setMatchingWorkflowState("failed");
-      }
+      output.classList.toggle("hidden", !diagnosticsHtml && !warningsHtml);
+      renderResults(result);
+      setMatchingWorkflowState("succeeded");
+      showWorkspaceView("results");
     } catch {
-      setMatchingWorkflowState("failed");
+      setMatchingWorkflowState("unconfirmed");
       output.classList.remove("hidden");
-      output.innerHTML = renderGenerateErrorHtml(null);
+      output.textContent = "The worker may still be running. Reopen the app to recover the latest completed result.";
     } finally {
       generationInProgress = false;
       generateButton.removeAttribute("aria-busy");

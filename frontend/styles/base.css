@@ -457,10 +457,6 @@ html[data-theme="light"] .output {
   color: #eef3fb;
 }
 
-html[data-theme="light"] .output .status-generating {
-  color: #d8e7ff;
-}
-
 html[data-theme="light"] .output .status-success {
   color: #9ce8bc;
 }
@@ -484,16 +480,10 @@ html[data-theme="light"] .output .status-warning-title {
   color: #ffd891;
 }
 
-html[data-theme="light"] .output .status-spinner {
-  border-color: rgba(255, 255, 255, 0.18);
-  border-top-color: #9ec5ff;
-}
-
 html[data-theme="light"] .output .status-error pre {
   background: rgba(8, 12, 18, 0.42);
 }
 
-.status-generating,
 .status-success,
 .status-warning,
 .status-error {
@@ -502,7 +492,6 @@ html[data-theme="light"] .output .status-error pre {
   gap: 8px;
 }
 
-.status-generating { color: var(--muted); }
 .status-success { color: var(--success); }
 .status-warning { color: var(--warning); align-items: flex-start; margin-top: 10px; }
 .status-error { color: var(--danger); flex-wrap: wrap; }
@@ -527,23 +516,6 @@ html[data-theme="light"] .output .status-error pre {
 }
 
 .status-icon { font-weight: bold; flex-shrink: 0; }
-
-.status-spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--border);
-  border-top-color: var(--primary);
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .status-spinner { animation: spin 0.7s linear infinite; }
-
-  @keyframes spin {
-    to { transform: rotate(360deg); }
-  }
-}
 
 .status-error details {
   width: 100%;

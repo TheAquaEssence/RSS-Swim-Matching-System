@@ -19,6 +19,11 @@ const noResult = route => route.fulfill({json: {ok: true, has_result: false}});
 const latestResultUrl = '**/api/latest_generation_result';
 const generateUrl = '**/api/generate';
 
+async function expectStatus(page, state, message) {
+  await page.locator(`#generationFeedback[data-state="${state}"]`).waitFor();
+  assert.equal(await page.locator('#generationStatus').innerText(), message);
+}
+
 async function checkLifecycle(browser, theme) {
   const page = await browser.newPage({colorScheme: theme, viewport: {width: 800, height: 600}});
   const errors = [];
@@ -27,12 +32,17 @@ async function checkLifecycle(browser, theme) {
     // Start in Sources even if the other theme has already generated a result.
     await page.route(latestResultUrl, noResult);
     await page.goto(process.env.AQUA_SMOKE_URL);
+    await page.clock.install();
     await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme);
     await expectStep(page, 'sources', 'sources');
     await page.unroute(latestResultUrl, noResult);
 
     let release;
     const pending = new Promise(resolve => { release = resolve; });
+    let requests = 0;
+    page.on('request', request => {
+      if (request.url().endsWith('/api/generate')) requests += 1;
+    });
     await page.route(generateUrl, async route => {
       await pending;
       await route.continue();
@@ -40,6 +50,15 @@ async function checkLifecycle(browser, theme) {
     const generate = page.locator('#generateButton');
     await generate.click();
     await expectStep(page, 'generating', 'generate');
+    await expectStatus(page, 'generating', 'Matching request in progress…');
+    assert.equal(await page.locator('#matchingView #generationStatus').isVisible(), true);
+    const elapsed = page.locator('#generationElapsed');
+    assert.equal(await elapsed.innerText(), 'Elapsed 0:00');
+    await page.clock.fastForward(2200);
+    assert.match(await elapsed.innerText(), /^Elapsed 0:0[2-9]$/);
+    assert.equal(await generate.isDisabled(), true);
+    await generate.dispatchEvent('click');
+    assert.equal(requests, 1);
     release();
 
     const dialog = page.getByRole('dialog', {name: 'Existing instructor assignments'});
@@ -47,14 +66,34 @@ async function checkLifecycle(browser, theme) {
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /00301/);
     await expectStep(page, 'assignment-choice', 'sources');
+    const paused = await elapsed.innerText();
+    await page.clock.fastForward(4000);
+    assert.equal(await elapsed.innerText(), paused);
     await cancel.click();
     await page.getByText('Matching cancelled. Existing assignments were not changed.', {exact: true}).waitFor();
     await expectStep(page, 'cancelled', 'sources');
     assert.equal(await page.locator('#resultsNavLink').getAttribute('aria-disabled'), 'true');
 
     await generate.click();
+    await dialog.waitFor();
+    let confirm;
+    const confirming = new Promise(resolve => { confirm = resolve; });
+    await page.route(generateUrl, async route => {
+      await confirming;
+      await route.continue();
+    }, {times: 1});
     await dialog.getByRole('button', {name: 'Reassign instructors', exact: true}).click();
+    await expectStatus(page, 'generating', 'Matching request in progress…');
+    assert.equal(await elapsed.innerText(), 'Elapsed 0:00');
+    await page.clock.fastForward(2100);
+    confirm();
     await page.locator('#results-body tr').first().waitFor();
+    await expectStatus(page, 'succeeded', 'Matching result ready.');
+    assert.equal(await page.locator('#results-section #generationStatus').isVisible(), true);
+    const finished = await elapsed.innerText();
+    assert.match(finished, /^Elapsed 0:0[2-9]$/);
+    await page.clock.fastForward(3100);
+    assert.equal(await elapsed.innerText(), finished);
     const count = await page.locator('#results-body tr').count();
     await page.locator('#matchingNavLink').click();
     await expectStep(page, 'succeeded', 'review');
@@ -65,7 +104,21 @@ async function checkLifecycle(browser, theme) {
     await generate.click();
     await page.getByText('Synthetic invalid input', {exact: true}).waitFor();
     await expectStep(page, 'failed', 'sources');
+    await expectStatus(page, 'failed', 'Matching attempt failed.');
     assert.equal(await page.locator('#results-body tr').count(), count);
+
+    await page.route(generateUrl, route => route.fulfill({
+      status: 500, json: {ok: false, error_kind: 'solver_timeout', error: 'Solver timed out'},
+    }), {times: 1});
+    await generate.click();
+    await expectStep(page, 'timed-out', 'sources');
+    await expectStatus(page, 'timed-out', 'Matching worker timed out.');
+    assert.equal(await elapsed.innerText(), 'Elapsed 0:00');
+
+    await page.route(generateUrl, route => route.abort('aborted'), {times: 1});
+    await generate.click();
+    await expectStatus(page, 'unconfirmed', 'Matching result could not be confirmed.');
+    assert.match(await page.locator('#output').innerText(), /worker may still be running/);
 
     await generate.click();
     await cancel.click();
@@ -79,6 +132,8 @@ async function checkLifecycle(browser, theme) {
     assert.equal(await page.locator('#results-body tr').count(), count);
     await page.locator('#matchingNavLink').click();
     await expectStep(page, 'recovered', 'review');
+    await expectStatus(page, 'recovered', 'Previous matching result restored.');
+    assert.equal(await elapsed.isHidden(), true);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -128,6 +183,6 @@ async function checkRecoveredArtifacts(browser) {
   try {
     for (const theme of ['dark', 'light']) await checkLifecycle(browser, theme);
     await checkRecoveredArtifacts(browser);
-    console.log('Rendered lifecycle checks passed in light and dark themes: workflow, assignment choice, old results and recovery.');
+    console.log('Rendered lifecycle checks passed in both themes: workflow, status, elapsed time, retries and recovery.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

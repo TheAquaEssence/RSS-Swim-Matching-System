@@ -42,6 +42,10 @@ function showWorkspaceView(viewName, { updateHash = true, focusHeading = true } 
   const resultsLink = document.getElementById("resultsNavLink");
   if (viewName === "results" && resultsLink?.getAttribute("aria-disabled") === "true") return false;
 
+  const feedback = document.getElementById("generationFeedback");
+  const feedbackSlot = document.getElementById(`${viewName}GenerationFeedback`);
+  if (feedback && feedbackSlot && feedback.parentElement !== feedbackSlot) feedbackSlot.append(feedback);
+
   document.querySelectorAll("[data-workspace-view]").forEach((view) => {
     view.hidden = view.dataset.workspaceView !== viewName;
   });

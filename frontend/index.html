@@ -198,6 +198,12 @@
             <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Maximum 1 level and 2 years apart</small></div></li>
           </ul>
           <div class="run-status" id="runReadinessStatus" role="status">Select all required sources to continue.</div>
+          <div id="matchingGenerationFeedback">
+            <div class="generation-feedback" id="generationFeedback" data-state="sources" hidden>
+              <span id="generationStatus" role="status"></span>
+              <span id="generationElapsed" hidden></span>
+            </div>
+          </div>
           <div class="actions-row run-actions">
             <button class="button button-primary" id="generateButton" type="button" disabled>
               Generate matching
@@ -225,6 +231,7 @@
           <a class="button button-primary" href="/xai/">Explain decisions</a>
         </div>
       </div>
+      <div id="resultsGenerationFeedback"></div>
       <div class="results-summary" id="results-summary"></div>
       <p id="resultHistory" hidden></p>
       <div class="results-toolbar" aria-label="Filter matching results">
