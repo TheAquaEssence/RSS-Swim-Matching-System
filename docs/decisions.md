@@ -203,10 +203,11 @@ has been removed.
 Confidence does not include a margin between the chosen instructor and the
 next-best alternative. Production matches never supplied those scores, so the
 bonus was always zero. A computed margin would have lifted some matches above
-the review threshold and reduced staff review. Confidence keeps four heuristic
-signals: base by assignment method, weaker pair member, dispute, and limited
-choice. The limited-choice penalty covers bookings with no eligible
-alternative. Revisiting the margin needs a new decision. See
+the review threshold and reduced staff review. The
+[product decision register](#product-decision-register--agreed-18-december-2026)
+removes the staffing, dispute and pair-weakness deductions and adds an
+**Insufficient information** state. The current four-signal code stays in place
+until that redesign is implemented. Revisiting the margin needs a new decision. See
 [#12](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12).
 
 ## Local data deletion — decided 17 December 2026
@@ -224,3 +225,320 @@ known app-created names inside app data and never follows links. It is
 ordinary deletion, not secure erasure. See
 [#30](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/30) and
 [#98](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/98).
+
+## Product decision register — agreed 18 December 2026
+
+This is the proposed product baseline for the next planning round. The current
+[product contract](product-contract.md), [matching rules](matching-process-rules-and-guidelines.md)
+and code govern production until each change is implemented and verified.
+Hard constraints HC-1–4 still apply to every assignment. The register cannot
+authorize an invalid assignment. Phase 1 work comes first.
+
+### Agreed
+
+**Confidence and review bands**
+
+- [A1, A2] Explain qualification shortages, availability shortages and
+  assignment restrictions across the whole booking. Assess adapted coverage
+  together with other coverage evidence and avoid duplicate penalties.
+  See [#92](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/92).
+- [A3, A3.1a, A3.1b, A3.1c, A3.1d, A3.1e.1, A3.1e.2] Use
+  action-oriented confidence bands and separate review indicators. Show when staff kept an
+  assignment. Show individual concerns for pairs and compatibility warnings
+  for full continuity. Distinguish a genuine dispute from unavailability.
+  Coverage flags can elevate review when warranted.
+- Remove the automatic kept score, margin bonus, extra pair-weakness penalty,
+  staffing deduction and dispute deduction. Exclude preference adjustments
+  from personality confidence. See [#12](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/12).
+
+Approved confidence formula. Partial continuity awaits confirmation [A3.1c.1],
+and the calculation approach awaits technical verification [A3.1f].
+
+| Circumstance | Confidence |
+| --- | --- |
+| Verified full continuity | 90 |
+| Individual compatibility | 50% colour + 50% teaching style |
+| Existing pair | Harmonic mean of individual compatibility |
+| Partial continuity | Combined personality compatibility |
+| Explicitly kept assignment | Same applicable evidence rules |
+| Insufficient personality evidence without verified full continuity | Insufficient information |
+| Unassigned | No numerical confidence |
+
+[A3, A4, A6] Use these approved review bands consistently across relevant
+screens and reports. Preserve historical scores and approvals. Independent flags
+can elevate review. Acknowledging a flag cannot authorize an invalid assignment.
+See [#95](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/95).
+
+| Confidence | Default review status |
+| --- | --- |
+| 70–100 | Routine |
+| 50–<70 | Review recommended |
+| 0–<50 | Priority review |
+| Insufficient information | Review recommended |
+| Unassigned | Action required |
+
+**Review workflow**
+
+- [A3.2a] Track assignment status and review priority independently. Present
+  Locked, Suggested, Review and Unassigned.
+- [A3.2b, A3.2c] Protect locks until staff explicitly unlock them. Preview
+  regeneration conflicts and revalidate the combined result. Support draft
+  exports, guided finalization, bulk acceptance and acknowledgement of valid
+  partial results.
+- [A3.2d.1, A3.2d.2] Autosave independent local drafts and recover the last
+  saved state. Protect finalized versions and their original snapshots. Allow
+  one editable revision draft per review and revalidate affected assignments.
+  Keep saved reviews separate from teaching history.
+- [A5, A6] Show up to three actionable alternatives by default. Expand
+  eligibility details and preview reassignment effects. Consolidate related
+  concerns and show the highest flag severity: Information, Review, Priority
+  review or Action required.
+
+**Day and week matching**
+
+- [B2, B3, B4] Use a common processing pipeline for Jackrabbit bundles and standalone
+  CSVs. Allow back-to-back assignments when supplied availability permits.
+  Skip overlapping intervals, preserve affected bookings and continue
+  independent slots. Keep each match within one fixed 30-minute slot.
+  See [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18)
+  and [#53](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/53).
+- [B8, B9, B12] Isolate failures and show live progress and recovery options.
+  Regenerate only the explicitly selected scope and preserve unaffected or
+  previously successful results. Provide operational filters and summaries
+  with separate booking and swimmer counts.
+
+**Settings, privacy and retention**
+
+- [C1, C2] Retire reference values and preserve their existing relationships.
+  Control permanent deletion. Use stable internal IDs independent of display
+  names and order. See [#94](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/94).
+- [C4] Carry forward the approved post-first-release Clear run files decision.
+  See [#30](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/30).
+- [C6] Make diagnostic file logging optional, warn about reduced troubleshooting
+  information when disabled, and allow an approved storage location.
+  See [#52](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/52).
+
+**Release and long-term development**
+
+- [D3] Remain unsigned for now, subject to deployment requirements. The public
+  release privacy gate still applies. See
+  [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82)
+  and [#77](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/77).
+- [D5, D6] Pilot React in the instructor editor and use the evidence to decide
+  whether to expand it. Keep CP-SAT as the sole production solver and evaluate
+  alternatives experimentally. See
+  [#50](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/50)
+  and [#51](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/51).
+  The separate maintenance benchmark keeps its existing limits. See
+  [#46](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/46).
+
+### Needs aquatics manager or organisation confirmation
+
+These recommendations await confirmation. Use the **Questions for the aquatics
+manager** process to record operational questions and what each answer unblocks.
+See [triage labels](agents/triage-labels.md).
+
+**Continuity and optimisation**
+
+- [A3.1c.1] Recognize partial continuity with coverage and individual safeguards.
+- [A3.3a, A3.3b, A3.3c] Remove unconditional private-first priority. Compare the
+  strongest historical relationship first, then the second strongest. Resolve
+  equivalent continuity claims across the whole slot.
+- [A3.3c.2a, A3.3c.2d] Allow bounded compatibility reductions for meaningful
+  fairness improvements. Weight the pair harmonic mean by two in optimisation.
+- [A3.3d, A3.3e, A3.3f] At equivalent coverage, stronger partial claims can outrank
+  weaker full claims. Prefer full continuity on equal claims. Protect the
+  eligible full-continuity baseline. Offer coverage-improving alternatives and
+  require explicit approval before adopting one. Use the proposed priorities below.
+
+**Teaching history**
+
+- [A3.4a, A3.4b, A3.4c] Give the most recent verified regular instructor the primary
+  claim. Measure the current uninterrupted relationship using consistent,
+  verified evidence. Consider historical familiarity before neutral
+  tie-breaking and show familiar alternatives.
+- [A3.4d, A3.4e] Preserve continuity through ordinary absences, scheduled breaks
+  and temporary substitutions. Treat verified enrolment interruptions as
+  historical familiarity. Recognize confirmed permanent replacements.
+
+**Adapted needs and instructor requests**
+
+- [A3.5a, A3.5b] Adapted eligibility stays mandatory in every assignment
+  method, including Keep and continuity. Awaiting confirmation: a way for staff
+  to review continuity discrepancies and correct verified inputs.
+  Use Required, Not required and Unknown with approved source-specific mappings.
+- [A3.6a, A3.6b] Have staff confirm structured requests before activation.
+  Provide optional interpretation assistance. The proposed categories are
+  Preferred, Strongly preferred, Prefer to avoid, Excluded and Required
+  instructor. Existing mandatory exclusions stay protected.
+- [A3.6c, A3.6d, A3.6e] Preserve continuity by default, enforce confirmed exclusions
+  across the booking and escalate significant conflicting preferences.
+  Count each member's preferences independently. Optimise flexible avoidance,
+  strong preference and ordinary preference in that order within the shared
+  fairness tolerance.
+- [A3.6f, A3.6g, A3.6h] Resolve instructor identity using stable IDs, allow optional
+  confirmed aliases and require confirmation for ambiguity. Start with
+  booking- and review-scoped requests. Use separate report profiles,
+  purpose-based visibility and access controls informed by IT.
+
+**Day and week matching**
+
+- [B1] Start with an explicitly confirmed shared instructor pool and per-slot
+  overrides. Add availability ranges only if suitable source data is confirmed.
+- [B5, B6, B7] Offer batch Keep/Reassign with slot and booking overrides. Preview
+  field-specific swimmer corrections and revalidate affected bookings. Share
+  the selected history within a compatible batch with explicit exceptions.
+- [B11] Provide chronological consolidated reports, individual slot and day
+  exports, and ZIP downloads.
+
+**Settings, privacy and retention**
+
+- [C3] Control reference administration with validation, impact previews and
+  appropriate authorization.
+- [C7] Preserve three-state adapted requirements. Treat failed or missing
+  capture as unknown and ask staff to resolve missing mandatory information.
+- [A3.2d.3, C5] Recommend purpose-based review retention, protection for active
+  review dependencies, expiry warnings and controlled deletion. Editable drafts
+  and finalized reviews are future features. The organisation must decide
+  whether to extend the lifetime of supporting job files or keep review
+  snapshots within the existing cleanup policy.
+
+The existing [Data and upgrades](#data-and-upgrades) guarantee remains in force.
+Jobs expire after 30 days and diagnostic logs after 14 days by default.
+No new retention period, extension or automatic deletion is authorized.
+
+| Data | Proposed treatment |
+| --- | --- |
+| Existing generated jobs | Current 30-day default |
+| Diagnostic logs | Current 14-day default |
+| Unfinished drafts | 30 days from meaningful activity, provisional |
+| Finalized reviews | 30 days from the applicable operational milestone, provisional |
+| Unreferenced temporary files | Seven days, provisional |
+| Instructor profiles and teaching history | Separate organisational policy |
+| External exports | Organisation-managed |
+
+**Release and long-term development**
+
+- [D2] Use an organisation-owned and funded signing identity with delegated
+  developer access if adopted. See
+  [#82](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/82).
+- [D4] Have the aquatics manager conduct operator review with support and
+  defined responsibilities from the development team. See
+  [#31](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/31).
+
+### Needs technical verification or benchmarking
+
+**Confidence and review bands**
+
+- [A3.1f] Verify direct personality-based confidence, the verified continuity
+  exception and the treatment of incomplete evidence.
+
+**Continuity and optimisation**
+
+- [A3.3c.1, A7, A8] Verify reproducible outcomes across supported environments
+  and neutral tie-breaking using stable identifiers for equivalent outcomes.
+- [A3.3c.2b, A3.3c.2c] Benchmark minimising squared individual shortfalls
+  below 50, then the number of weak assessments. Test a provisional tolerance
+  of 2% or five aggregate compatibility points, whichever is smaller.
+
+**Teaching history**
+
+- [A3.4f, A3.4g] Verify the evidence available for historical recommendations.
+  Require explicit confirmation, allow manual customisation, isolate uncertain
+  claims and allow optional clarification. Verify what the exporter actually
+  supplies about counts, chronology, substitutions and enrolment gaps.
+  See [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
+
+**Day and week matching**
+
+- [B10] Verify layered validation that rejects only the affected scope when
+  safely isolatable. Verify complete booking capture, string IDs, times and
+  fixed membership before relying on batch automation. Also verify current RSS
+  level and age, successful needs capture, request text, and any availability
+  ranges used. Document fallbacks for missing exporter capabilities.
+- [B13, B14] Benchmark one operational week initially at 1,800, 2,500 and
+  5,000 synthetic swimmer-booking records. Verify progress and cancellation.
+  Provisional targets are 2 seconds for an ordinary slot, 5 seconds for a busy
+  slot, 30 seconds for a day and 2 minutes for a week, each as an upper bound.
+
+**Release and long-term development**
+
+- [D1] The proposed amendment makes independent approval the default and
+  documents exceptional self-approval. Verify that it preserves the exact tested
+  artifacts and checksums. The current [release policy](#release-posture)
+  remains in force until the amendment is implemented and verified.
+  See [#35](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/35)
+  and [PR #100](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/pull/100).
+
+Confirm deployment and testing conditions with IT, including supported Windows
+systems, hardware, workstation access, installation permissions, loopback and
+worker restrictions, storage and signing requirements. Confirm who can access
+sensitive reports, how data is backed up and disposed of, whether reviews need
+access across workstations, and whether local operator acceptance testing can
+be authorized. Use synthetic fixtures in development.
+See [#52](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/52).
+
+### Proposed target matching priorities [A3.3f]
+
+The order awaits policy confirmation and the mathematical formulation awaits
+technical verification. Every alternative must independently satisfy mandatory
+constraints and preserve valid, explicitly protected staff decisions.
+
+| Priority | Objective |
+| --- | --- |
+| P0 | Enforce qualifications, identity, availability, capacity, fixed bookings and approved restrictions. |
+| P1 | Honour valid explicit staff protections. |
+| P2 | Establish the eligible full-continuity baseline. |
+| P3 | Resolve stronger historical claims, including qualifying partial continuity. |
+| P4 | Maximise swimmer coverage within approved continuity protections. |
+| P5 | Preserve remaining historical continuity opportunities. |
+| P6 | Establish maximum swimmer-count-weighted compatibility. |
+| P7 | Minimise squared individual shortfalls within the approved tolerance. |
+| P8 | Minimise remaining weak individual assessments. |
+| P9 | Optimise flexible avoidance, strong preferences and ordinary preferences in that order. |
+| P10 | Maximise remaining weighted compatibility. |
+| P11 | Preserve verified historical familiarity among equivalent outcomes. |
+| P12 | Apply deterministic final tie-breaking. |
+| P13 | Validate the combined result and generate explanations. |
+| P14 | Calculate and present authorized coverage-improving alternatives. |
+
+### Open policy conflicts
+
+Each conflict below is unresolved. The proposed resolutions await the authority
+listed for each.
+
+- **Continuity versus adapted capability [A3.5a].** Adapted eligibility stays
+  mandatory (HC-1–4) and is not open. Open: how discrepancies are flagged and
+  resolved. Authority is the aquatics manager.
+- **Private-first versus historical priority [A3.3a, A3.3b].** Compare
+  relationships by strength without automatic private priority. Authority is
+  the aquatics manager.
+- **Strongest relationship versus multiple relationships [A3.3b].** Compare the
+  strongest relationship first, then additional relationships. Authority is
+  the aquatics manager.
+- **Continuity versus swimmer coverage [A3.3e].** Offer a continuity-first
+  proposal and an alternative for manager approval. Authority is the aquatics
+  manager.
+- **Cumulative versus current history [A3.4a, A3.4b].** Use the most recent
+  regular instructor and consecutive evidence. The aquatics manager decides
+  policy and the exporter maintainers verify the available evidence.
+- **Manual interpretation of parent notes versus automatic parsing [A3.6a].**
+  Use human-confirmed structured requests. Authority is the aquatics manager.
+- **Existing `avoid` exclusions versus flexible avoidance [A3.6b, A3.6c].**
+  Preserve existing exclusions until explicitly reclassified. Authority is the
+  aquatics manager.
+- **Existing preference bonuses versus bounded optimisation [A3.6d].** Replace
+  bonuses after policy approval and benchmarking. The aquatics manager
+  approves policy and the development team verifies the approach.
+- **Current one-slot contract versus batch matching [B1–B4].** Match independent
+  30-minute slots within a batch. Authority is the product owner.
+- **Existing result recovery versus editable drafts [A3.2d.1, A3.2d.2].**
+  Extend persistence with recovery guarantees. Authority is shared by the
+  development team and the organisation.
+- **Existing cleanup versus active review dependencies [A3.2d.3, C4, C5].**
+  Keep referenced information through approved expiry. The organisation must
+  decide between extending supporting job lifetimes and keeping review
+  snapshots within existing cleanup. Current retention governs.
+- **Existing self-approval versus independent approval [D1].** Use independent
+  approval by default and document exceptional self-approval. Authority is
+  the repository maintainers.
