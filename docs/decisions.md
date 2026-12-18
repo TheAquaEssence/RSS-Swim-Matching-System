@@ -234,7 +234,7 @@ and code govern production until each change is implemented and verified.
 Hard constraints HC-1–4 still apply to every assignment. The register cannot
 authorize an invalid assignment. Phase 1 work comes first.
 
-### ✅ Agreed
+### Agreed
 
 **Confidence and review bands**
 
@@ -329,11 +329,10 @@ See [#95](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/95).
   alternatives experimentally. See
   [#50](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/50)
   and [#51](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/51).
-  The separate maintenance benchmark retains its approved limits of 18 attempts,
-  30 minutes and 10% of the weekly subscription.
-  See [#46](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/46).
+  The separate maintenance benchmark keeps its existing limits. See
+  [#46](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/46).
 
-### 🟡 Needs aquatics manager or organisation confirmation
+### Needs aquatics manager or organisation confirmation
 
 These recommendations await confirmation. Use the **Questions for the aquatics
 manager** process to record operational questions and what each answer unblocks.
@@ -364,8 +363,9 @@ See [triage labels](agents/triage-labels.md).
 
 **Adapted needs and instructor requests**
 
-- [A3.5a, A3.5b] Enforce adapted eligibility in every assignment method. Give
-  staff a way to review continuity discrepancies and correct verified inputs.
+- [A3.5a, A3.5b] Adapted eligibility stays mandatory in every assignment
+  method, including Keep and continuity. Awaiting confirmation: a way for staff
+  to review continuity discrepancies and correct verified inputs.
   Use Required, Not required and Unknown with approved source-specific mappings.
 - [A3.6a, A3.6b] Have staff confirm structured requests before activation.
   Provide optional interpretation assistance. The proposed categories are
@@ -426,7 +426,7 @@ No new retention period, extension or automatic deletion is authorized.
   defined responsibilities from the development team. See
   [#31](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/31).
 
-### 🔵 Needs technical verification or benchmarking
+### Needs technical verification or benchmarking
 
 **Confidence and review bands**
 
@@ -507,8 +507,9 @@ constraints and preserve valid, explicitly protected staff decisions.
 Each conflict below is unresolved. The proposed resolutions await the authority
 listed for each.
 
-- **Continuity versus adapted capability [A3.5a].** Preserve mandatory
-  eligibility and flag discrepancies. Authority is the aquatics manager.
+- **Continuity versus adapted capability [A3.5a].** Adapted eligibility stays
+  mandatory (HC-1–4) and is not open. Open: how discrepancies are flagged and
+  resolved. Authority is the aquatics manager.
 - **Private-first versus historical priority [A3.3a, A3.3b].** Compare
   relationships by strength without automatic private priority. Authority is
   the aquatics manager.
