@@ -1,8 +1,15 @@
 """Tests for Phase 3: Explainability Layer (v2)."""
 
+from dataclasses import replace
+from statistics import harmonic_mean
+
 import pytest
 from core.scoring import CompatibilityScorer
-from solvers.python_cpsat.engine.data_loader import Swimmer, Instructor
+from solvers.python_cpsat.engine.data_loader import Class, HistoricalPairing, Swimmer, Instructor
+from solvers.python_cpsat.engine.fixed_class_workflow import (
+    compatibility_pass_fixed_rosters,
+    continuity_pass_fixed_rosters,
+)
 from solvers.python_cpsat.engine.phase3_explainability import (
     generate_explanations,
     _calculate_confidence,
@@ -97,39 +104,126 @@ class TestNewConfidenceFormula:
         c5 = _calculate_confidence(match_5, disputed_ids=set(), all_instructors=[])
         assert c1 == c5 == 90
 
-    def test_compatibility_tiered_base_high(self):
+    @pytest.mark.parametrize("extra_fields", [{}, {'top_score': 80.0, 'second_best_score': 60.0}])
+    def test_compatibility_tiered_base_high(self, extra_fields):
         """Score >= 75 → base 80."""
         match = {'match_type': 'compatibility', 'type': 'individual',
-                 'swimmer_id': 1, 'compatibility_score': 80.0,
-                 'top_score': 80.0, 'second_best_score': 60.0}
+                 'swimmer_id': 1, 'compatibility_score': 80.0, **extra_fields}
         conf = _calculate_confidence(match, disputed_ids=set(), all_instructors=[])
-        # base=80, margin_bonus=min(10, (80-60)/5)=4 → 84
-        assert conf == 84
+        assert conf == 80
 
     def test_compatibility_tiered_base_low(self):
         """Score < 25 → base 25."""
         match = {'match_type': 'compatibility', 'type': 'individual',
-                 'swimmer_id': 1, 'compatibility_score': 20.0,
-                 'top_score': 20.0, 'second_best_score': 15.0}
+                 'swimmer_id': 1, 'compatibility_score': 20.0}
         conf = _calculate_confidence(match, disputed_ids=set(), all_instructors=[])
-        # base=25, margin_bonus=min(10,(20-15)/5)=1 → 26
-        assert conf == 26
+        assert conf == 25
 
     def test_dispute_penalty_applied(self):
         """Swimmer with continuity dispute gets -10."""
         match = {'match_type': 'compatibility', 'type': 'individual',
-                 'swimmer_id': 1, 'compatibility_score': 80.0,
-                 'top_score': 80.0, 'second_best_score': 60.0}
+                 'swimmer_id': 1, 'compatibility_score': 80.0}
         conf_no_dispute = _calculate_confidence(match, disputed_ids=set(), all_instructors=[])
         conf_dispute = _calculate_confidence(match, disputed_ids={1}, all_instructors=[])
         assert conf_dispute == conf_no_dispute - 10
 
     def test_confidence_clamped_0_to_100(self):
         match = {'match_type': 'compatibility', 'type': 'individual',
-                 'swimmer_id': 1, 'compatibility_score': 5.0,
-                 'top_score': 5.0, 'second_best_score': 0.0}
+                 'swimmer_id': 1, 'compatibility_score': 5.0}
         conf = _calculate_confidence(match, disputed_ids={1}, all_instructors=[])
         assert 0 <= conf <= 100
+
+
+class TestFixedRosterConfidence:
+
+    def test_individual_with_dispute(self, scorer):
+        swimmer = _make_swimmer("00101")
+        booking = Class("00201", "Monday", "16:00", "16:30", None, swimmer.swimmer_id)
+        instructors = [_make_instructor("00301"), _make_instructor("00302")]
+        loader = MockDataLoader()
+
+        matches = compatibility_pass_fixed_rosters([(booking, swimmer)], [], instructors, scorer, loader)
+        [match] = generate_explanations(
+            matches, instructors, [swimmer], scorer, loader, disputed_ids={swimmer.swimmer_id}
+        )
+
+        assert match['type'] == 'individual'
+        assert match['swimmer_id'] == "00101"
+        assert match['compatibility_score'] >= 75
+        assert 0 <= match['confidence'] <= 100
+        assert match['confidence'] == 80 - 10
+        assert match['flag_codes'] == []
+
+    def test_fixed_pair_with_weaker_member(self, scorer):
+        first = _make_swimmer("00101")
+        second = _make_swimmer("00102", type_id=8)
+        booking = Class("00201", "Monday", "16:00", "16:30", None, first.swimmer_id, second.swimmer_id)
+        instructors = [_make_instructor("00301"), _make_instructor("00302")]
+        loader = MockDataLoader()
+
+        matches = compatibility_pass_fixed_rosters([], [(booking, first, second)], instructors, scorer, loader)
+        [match] = generate_explanations(matches, instructors, [first, second], scorer, loader)
+
+        assert match['type'] == 'pair'
+        assert (match['swimmer_1_id'], match['swimmer_2_id']) == ("00101", "00102")
+        first_score, second_score = match['swimmer_1_score'], match['swimmer_2_score']
+        pair_score = match['compatibility_score']
+        assert 50 <= pair_score < 75
+        assert first_score > pair_score > second_score
+        pair_penalty = (harmonic_mean((first_score, second_score)) - second_score) / 2
+        assert 0 <= match['confidence'] <= 100
+        assert match['confidence'] == pytest.approx(65 - pair_penalty)
+        assert match['flag_codes'] == ['non_response_swimmer_type']
+
+    def test_individual_with_limited_choice(self, scorer):
+        swimmer = replace(_make_swimmer("00101"), age=2.0)
+        booking = Class("00201", "Monday", "16:00", "16:30", None, swimmer.swimmer_id)
+        qualified = _make_instructor("00301")
+        unqualified = replace(_make_instructor("00302"), can_teach_babies=False)
+        instructors = [qualified, unqualified]
+        loader = MockDataLoader()
+
+        matches = compatibility_pass_fixed_rosters([(booking, swimmer)], [], instructors, scorer, loader)
+        [match] = generate_explanations(matches, instructors, [swimmer], scorer, loader)
+
+        assert match['instructor_id'] == "00301"
+        assert match['compatibility_score'] >= 75
+        assert 0 <= match['confidence'] <= 100
+        assert match['confidence'] == 80 - 5
+        assert match['flag_codes'] == ['forced_assignment']
+
+    def test_pair_disputed_by_individual_continuity(self, scorer):
+        individual = _make_swimmer("00100")
+        first, second = _make_swimmer("00101"), _make_swimmer("00102")
+        individual_booking = Class("00200", "Monday", "16:00", "16:30", None, individual.swimmer_id)
+        pair_booking = Class("00201", "Monday", "16:00", "16:30", None, first.swimmer_id, second.swimmer_id)
+        instructors = [_make_instructor("00301"), _make_instructor("00302")]
+        history = [
+            HistoricalPairing(swimmer.swimmer_id, "00301", "Prior", 2)
+            for swimmer in (individual, first, second)
+        ]
+        loader = MockDataLoader()
+
+        continuity, individuals, pairs, available, disputed, _ = continuity_pass_fixed_rosters(
+            [(individual_booking, individual)], [(pair_booking, first, second)], instructors, history
+        )
+        compatibility = compatibility_pass_fixed_rosters(individuals, pairs, available, scorer, loader)
+        matches = generate_explanations(
+            continuity + compatibility, instructors, [individual, first, second], scorer, loader,
+            disputed_ids=disputed,
+        )
+
+        assert disputed == {"00101", "00102"}
+        by_class = {match['class_id']: match for match in matches}
+        assert by_class["00200"]['match_type'] == 'continuity'
+        assert by_class["00200"]['confidence'] == 90
+        pair = by_class["00201"]
+        assert pair['match_type'] == 'compatibility'
+        assert pair['instructor_id'] == "00302"
+        assert pair['swimmer_1_score'] == pair['swimmer_2_score']
+        score = pair['compatibility_score']
+        base = 80 if score >= 75 else 65 if score >= 50 else 45 if score >= 25 else 25
+        assert pair['confidence'] == base - 10
 
 
 class TestWeakSignals:
@@ -639,8 +733,6 @@ class TestForcedAssignmentFlag:
             'swimmer': swimmer,
             'instructor_id': instructor.instructor_id,
             'compatibility_score': 80.0,
-            'top_score': 80.0,
-            'second_best_score': 60.0,
         }
 
     def test_compatibility_match_with_one_eligible_instructor_gets_forced_flag(self, scorer):
@@ -755,8 +847,6 @@ class TestAdaptedSingleInstructorFlag:
             'swimmer': swimmer,
             'instructor_id': instructor.instructor_id,
             'compatibility_score': 80.0,
-            'top_score': 80.0,
-            'second_best_score': 60.0,
         }
 
     def test_adapted_swimmer_with_one_adapted_instructor_gets_flag(self, scorer):

@@ -506,8 +506,6 @@ class TestGenerateExplanationsSwimmerFlags:
             'swimmer': _make_swimmer(swimmer_id),
             'instructor_id': 10,
             'compatibility_score': 75.0,
-            'top_score': 75.0,
-            'second_best_score': 60.0,
             # No flag_codes key — as Phase 2 currently produces
         }
 

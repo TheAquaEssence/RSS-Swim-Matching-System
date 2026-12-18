@@ -80,7 +80,7 @@ def generate_explanations(
             if 'compatibility_below_50' not in merged:
                 merged.append('compatibility_below_50')
 
-        # Signal 5: Forced assignment — add flag when only 1 eligible instructor
+        # Limited choice — flag compatibility matches with only one eligible instructor
         if match['match_type'] == 'compatibility' and instructors:
             swimmer = match.get('swimmer') or match.get('swimmer_1')
             if swimmer and _count_eligible_instructors(swimmer, instructors) <= 1:
@@ -125,7 +125,7 @@ def generate_explanations(
 
 
 # =============================================================================
-# CONFIDENCE SCORING (README 5-signal formula)
+# CONFIDENCE SCORING
 # =============================================================================
 
 def _calculate_confidence(
@@ -134,20 +134,18 @@ def _calculate_confidence(
     all_instructors: List[Instructor],
 ) -> float:
     """
-    README 5-signal confidence formula.
+    Calculate confidence from four signals.
 
     Signal 1: Base by assignment method
-    Signal 2: Margin bonus (top - second_best)
-    Signal 3: Pair weakness penalty
-    Signal 4: Dispute penalty
-    Signal 5: Forced assignment penalty
+    Signal 2: Pair weakness penalty
+    Signal 3: Dispute penalty
+    Signal 4: Limited-choice penalty
     """
     # --- Signal 1: Base score ---
     if match['match_type'] == 'pre-assigned':
         return 65.0
     if match['match_type'] == 'continuity':
         base = CONFIDENCE['continuity_base']
-        margin_bonus = 0.0
         pair_penalty = 0.0
     else:
         score = match.get('compatibility_score', 0.0)
@@ -160,16 +158,7 @@ def _calculate_confidence(
         else:
             base = CONFIDENCE['compat_base_low']
 
-        # --- Signal 2: Margin bonus ---
-        top = match.get('top_score', score)
-        second = match.get('second_best_score', score)
-        margin = top - second
-        margin_bonus = min(
-            CONFIDENCE['margin_bonus_max'],
-            margin / CONFIDENCE['margin_bonus_divisor']
-        )
-
-        # --- Signal 3: Pair penalty ---
+        # --- Signal 2: Pair penalty ---
         if match['type'] == 'pair':
             s1 = match.get('swimmer_1_score', score)
             s2 = match.get('swimmer_2_score', score)
@@ -179,12 +168,12 @@ def _calculate_confidence(
         else:
             pair_penalty = 0.0
 
-    # --- Signal 4: Dispute penalty ---
+    # --- Signal 3: Dispute penalty ---
     swimmer_id = match.get('swimmer_id') or match.get('swimmer_1_id')
     is_disputed = swimmer_id in disputed_ids if swimmer_id else False
     dispute_penalty = CONFIDENCE['dispute_penalty'] if is_disputed else 0
 
-    # --- Signal 5: Forced penalty ---
+    # --- Signal 4: Limited-choice penalty ---
     forced_penalty = 0
     if match['match_type'] == 'compatibility' and all_instructors:
         swimmer = match.get('swimmer') or match.get('swimmer_1')
@@ -193,7 +182,7 @@ def _calculate_confidence(
             if eligible_count <= 1:
                 forced_penalty = CONFIDENCE['forced_penalty']
 
-    confidence = base + margin_bonus - pair_penalty - dispute_penalty - forced_penalty
+    confidence = base - pair_penalty - dispute_penalty - forced_penalty
     return max(0.0, min(100.0, confidence))
 
 
