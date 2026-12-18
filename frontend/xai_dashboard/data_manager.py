@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from core.entity_ids import EntityId
 from core.flags import expand_flag_codes, get_highest_severity
 from core.scoring.config import SCORING_RULES_VERSION
 
 
-def match_swimmer_ids(match: Dict) -> list[str | int]:
+def match_swimmer_ids(match: Dict) -> list[EntityId]:
     """Preserve the order and IDs of the booking as recorded in the job."""
     if match.get("type") == "pair":
         return [match["swimmer_1_id"], match["swimmer_2_id"]]
@@ -72,10 +73,10 @@ class DataManager:
             return self.matches[index]
         return None
 
-    def get_swimmer(self, swimmer_id: int) -> Optional[Dict]:
+    def get_swimmer(self, swimmer_id: EntityId) -> Optional[Dict]:
         return self._profiles.get("swimmers", {}).get(str(swimmer_id))
 
-    def get_instructor(self, instructor_id: int) -> Optional[Dict]:
+    def get_instructor(self, instructor_id: EntityId) -> Optional[Dict]:
         return self._profiles.get("instructors", {}).get(str(instructor_id))
 
     def all_instructors(self) -> List[Dict]:

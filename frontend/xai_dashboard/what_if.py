@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from core.entity_ids import EntityId
 from core.roster_scope import InputValidationError
 from core.scoring.compatibility_scorer import CompatibilityScorer, aggregate_pair_score
 from core.scoring.ranking_loader import RankingLoader
@@ -75,7 +76,7 @@ class WhatIfEngine:
         self._style_labels = dict(zip(style_ids, styles["style_name"]))
         self._style_codes = dict(zip(style_ids, styles["style_code"].str.strip()))
 
-    def group_profiles(self, swimmer_id):
+    def group_profiles(self, swimmer_id: EntityId) -> List[Optional[Dict]]:
         for match in self.dm.matches:
             ids = match_swimmer_ids(match)
             if str(swimmer_id) in map(str, ids):
@@ -112,7 +113,7 @@ class WhatIfEngine:
             blocked.append('instructor already assigned to another group')
         return list(dict.fromkeys(blocked))
 
-    def ranked_replacements(self, profiles, current_instructor_id):
+    def ranked_replacements(self, profiles, current_instructor_id: EntityId) -> List[Dict]:
         """Score and explain other instructors in stable descending score order."""
         alternatives = []
         for instructor in self.dm.all_instructors():
@@ -204,7 +205,7 @@ class WhatIfEngine:
             },
         }
 
-    def swap_explore(self, swimmer_id: int, current_instructor_id: int) -> Dict:
+    def swap_explore(self, swimmer_id: EntityId, current_instructor_id: EntityId) -> Dict:
         """Compare current instructor with all alternatives for a swimmer."""
         swimmer = self.dm.get_swimmer(swimmer_id)
         if not swimmer:
@@ -247,7 +248,7 @@ class WhatIfEngine:
             })
         return results
 
-    def relax_constraint(self, swimmer_id: str | int, constraint: str) -> Dict:
+    def relax_constraint(self, swimmer_id: EntityId, constraint: str) -> Dict:
         """Explain a hypothetical change without granting replacement eligibility."""
         if not self.dm.get_swimmer(swimmer_id):
             return {"error": "Swimmer not found"}

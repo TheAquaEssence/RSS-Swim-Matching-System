@@ -14,6 +14,8 @@ from backend.services.repository import SqliteRepository
 from core.reference_snapshot import REFERENCE_KEYS
 from data_generation.acceptance_fixtures import UNASSIGNED_CASES, generate
 from data_generation.reconcile_fixed_roster import reconcile
+from frontend.xai_dashboard.data_manager import DataManager
+from solvers.python_cpsat.engine.data_loader import DataLoader
 
 
 @pytest.fixture
@@ -28,6 +30,13 @@ def inputs(tmp_path, monkeypatch, request):
 def _rows(path):
     with path.open(encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
+
+
+def _write_rows(path, rows):
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def _snapshot(root):
@@ -70,6 +79,85 @@ def _run(inputs, *, saved=False, classes="classes.csv", choice=None):
     reconcile(inputs, job, classes=classes, payload=result)
     assert _snapshot(inputs) == before
     return job, {m["class_id"]: m for m in result["matches"]}, result["unassigned"]
+
+
+def test_padded_and_unpadded_ids_stay_distinct_in_one_run(inputs):
+    classes = "keep.csv"
+    bookings = {row["class_id"]: row for row in _rows(inputs / classes)}
+    swimmers = {row["swimmer_id"]: row for row in _rows(inputs / "swimmers.csv")}
+    instructors = {row["instructor_id"]: row for row in _rows(inputs / "instructors.csv")}
+    _write_rows(inputs / classes, [
+        dict(bookings["001"], swimmer_1_id="1", instructor_id="001"),
+        dict(bookings["004"], class_id="1", swimmer_1_id="001"),
+    ])
+    _write_rows(inputs / "swimmers.csv", [
+        dict(swimmers["0101"], swimmer_id="1", first_name="S1"),
+        dict(swimmers["0102"], notes="prefer Coach I001"),
+        dict(swimmers["0106"], swimmer_id="001", first_name="S001", last_name="C1", has_special_needs="1", notes=""),
+    ])
+    _write_rows(inputs / "instructors.csv", [
+        dict(instructors["0201"], instructor_id="001", last_name="I001"),
+        dict(instructors["0204"], instructor_id="1", last_name="I1", can_teach_adapted="1"),
+        instructors["0203"],
+    ])
+    _write_rows(inputs / "available.csv", [{"instructor_id": iid} for iid in ("001", "1", "0203")])
+    _write_rows(inputs / "historical_pairings.csv", [
+        dict(swimmer_id="001", instructor_id="0203", session="Synthetic 1", num_sessions=2),
+    ])
+
+    loader = DataLoader.from_files(
+        inputs / classes, inputs / "swimmers.csv", inputs / "instructors.csv",
+        inputs / "historical_pairings.csv", server.APP_ROOT / "data/source",
+    )
+    for lookup, id_field in (
+        (loader.classes.get, "class_id"),
+        (loader.get_swimmer, "swimmer_id"),
+        (loader.get_instructor, "instructor_id"),
+    ):
+        assert getattr(lookup("001"), id_field) == "001"
+        assert getattr(lookup("1"), id_field) == "1"
+        assert lookup(1) is lookup("1")
+    for lookup, padded in ((loader.get_swimmer, "0102"), (loader.get_instructor, "0203")):
+        assert lookup(padded) is not None
+        assert lookup(int(padded)) is None
+
+    job, matches, unassigned = _run(inputs, classes=classes, choice="keep")
+    assert not unassigned
+    assert {cid: (m["instructor_id"], m["match_type"]) for cid, m in matches.items()} == {
+        "001": ("001", "pre-assigned"),
+        "1": ("1", "compatibility"),
+    }
+    blocked = "continuity_blocked_by_adapted_capability"
+    assert blocked in matches["1"]["flag_codes"]
+    assert blocked not in matches["001"]["flag_codes"]
+    assert {
+        (row["class_id"], row["swimmer_1_id"], row["swimmer_2_id"], row["instructor_id"])
+        for row in _rows(job / "classes_filled.csv")
+    } == {("001", "1", "0102", "001"), ("1", "001", "", "1")}
+
+    dashboard = DataManager(str(job))
+    for lookup, id_field in (
+        (dashboard.get_swimmer, "swimmer_id"),
+        (dashboard.get_instructor, "instructor_id"),
+    ):
+        assert lookup("001")[id_field] == "001"
+        assert lookup("1")[id_field] == "1"
+        assert lookup(1) is lookup("1")
+    for lookup, padded in ((dashboard.get_swimmer, "0102"), (dashboard.get_instructor, "0203")):
+        assert lookup(padded) is not None
+        assert lookup(int(padded)) is None
+
+    client, _ = _app(inputs, classes=classes)
+    for idx, match in enumerate(dashboard.matches):
+        current = match["instructor_id"]
+        response = client.get(f"/xai/api/match/{idx}/alternatives")
+        assert response.status_code == 200, response.text
+        comparisons = response.json()
+        assert comparisons["current"]["instructor_id"] == current
+        alternatives = {row["instructor_id"]: row for row in comparisons["alternatives"]}
+        assert set(alternatives) == {"001", "1", "0203"} - {current}
+        other = "1" if current == "001" else "001"
+        assert "instructor already assigned to another group" in alternatives[other]["blocked_by"]
 
 
 def test_fixed_bookings_survive_partial_generation(inputs):
