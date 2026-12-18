@@ -240,10 +240,12 @@ def save_settings(settings: dict, settings_path: Path | None = None) -> None:
 
 
 # CSV helpers (read_csv_file / write_csv_file) live in backend.services.storage
-# and are imported above for the rankings / reference table endpoints.
+# and are imported above for the reference table endpoints.
 
 
-def get_setting_path(key: str, state: ApplicationState | None = None) -> Path | None:
+def get_setting_path(
+    key: str, state: ApplicationState | None = None, *, storage: StorageService | None = None,
+) -> Path | None:
     """Resolve a settings key to an absolute path, or None if not configured."""
     state = state or application_services.state
     with state.settings_lock:
@@ -251,7 +253,7 @@ def get_setting_path(key: str, state: ApplicationState | None = None) -> Path | 
         p = selected_path(current_settings, key)
     if not p:
         return None
-    resolved = resolve_from_root(p)
+    resolved = storage.resolve_from_root(p) if storage else resolve_from_root(p)
     return resolved if resolved.exists() else None
 
 
@@ -260,7 +262,9 @@ def _migrate_bundled_default_path(key: str, raw_path: str) -> str:
     return _storage().migrate_bundled_default_path(key, raw_path)
 
 
-def get_writable_setting_path(key: str, state: ApplicationState | None = None) -> Path | None:
+def get_writable_setting_path(
+    key: str, state: ApplicationState | None = None, *, storage: StorageService | None = None,
+) -> Path | None:
     """Resolve a selected file and copy bundled resources before editing."""
 
     state = state or application_services.state
@@ -269,13 +273,16 @@ def get_writable_setting_path(key: str, state: ApplicationState | None = None) -
         raw_path = selected_path(current_settings, key)
         if not raw_path:
             return None
-        source = resolve_from_root(raw_path)
+        source = storage.resolve_from_root(raw_path) if storage else resolve_from_root(raw_path)
         if not source.exists():
             return None
-        destination = _storage().provision_for_edit(source)
+        destination = (storage or _storage()).provision_for_edit(source)
         if destination != source:
             current_settings["last_selected_files"][key] = destination.as_posix()
-            save_settings(current_settings)
+            if storage:
+                storage.save_settings(current_settings)
+            else:
+                save_settings(current_settings)
         return destination
 
 
@@ -706,10 +713,6 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             generate_job_id=generate_job_id,
             resolve_from_root=resolve_from_root,
             input_file_problem=_input_file_problem,
-            read_csv_id_set=_read_csv_id_set,
-            filter_historical_pairings=filter_historical_pairings_csv,
-            should_default_to_empty_historical=_should_default_to_empty_historical,
-            write_empty_historical_pairings=_write_empty_historical_pairings_csv,
             normalize_swimmers=normalize_swimmers_csv,
             build_request_json=build_request_json,
             run_solver=run_solver,
@@ -718,10 +721,8 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             annotate_non_response_flags=annotate_non_response_flags,
             db_count_instructors=services.repository.count_instructors,
             db_export_instructors_csv=services.repository.export_instructors_solver_csv,
-            db_load_historical_csv=services.repository.load_historical_pairings_csv,
             db_history_snapshot=services.repository.history_snapshot,
             db_generation_read=services.repository.generation_read,
-            db_save_session=services.repository.save_session_pairings,
             set_last_job_dir=lambda path: setattr(services.state, "last_job_dir", path),
         )
     )
@@ -819,256 +820,6 @@ def shutdown():
 
 
 # -- Settings, file picker, and generation routes live in backend/routers/ ---
-
-
-# -- Rankings editor ---------------------------------------------------------
-
-RANKING_EDITOR_CONFIGS = {
-    "swimmer_type_color_rankings": {
-        "rankings_key": "swimmer_type_color_rankings",
-        "lookup_key": "personality_colors",
-        "item_id_col": "color_id",
-        "item_name_col": "color_name",
-        "item_singular": "color",
-        "item_plural": "colors",
-        "kind": "color",
-    },
-    "swimmer_type_style_rankings": {
-        "rankings_key": "swimmer_type_style_rankings",
-        "lookup_key": "instructor_styles",
-        "item_id_col": "style_id",
-        "item_name_col": "style_name",
-        "item_singular": "style",
-        "item_plural": "styles",
-        "kind": "style",
-    },
-}
-
-
-class RankingItem(TypedDict):
-    client_key: NonBlank
-    name: NonBlank
-    id: NotRequired[str | RecordId | None]
-    is_new: NotRequired[bool]
-    rank: NotRequired[RecordId]
-
-
-class SwimmerRanking(TypedDict):
-    id: NonBlank | RecordId
-    item_keys: list[NonBlank]
-
-
-class RankingsSave(Purpose):
-    items: list[RankingItem]
-    swimmer_types: list[SwimmerRanking]
-
-
-@api_router.post("/api/rankings_editor/load")
-async def rankings_editor_load(request: Request):
-    state = _services_from_request(request).state
-    body = await read_body(request, Purpose)
-    purpose = body["purpose"]
-
-    config = RANKING_EDITOR_CONFIGS.get(purpose)
-    if not config:
-        return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=NO_CACHE)
-
-    rankings_path = get_setting_path(config["rankings_key"], state)
-    lookup_path = get_setting_path(config["lookup_key"], state)
-    types_path = get_setting_path("swimmer_types", state)
-
-    for label, p in [("rankings", rankings_path), ("lookup", lookup_path), ("swimmer_types", types_path)]:
-        if not p:
-            return JSONResponse({"ok": False, "error": f"{label} file not configured"}, status_code=400, headers=NO_CACHE)
-
-    try:
-        _, rankings_rows  = read_csv_file(rankings_path)
-        _, lookup_rows    = read_csv_file(lookup_path)
-        _, types_rows     = read_csv_file(types_path)
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=500, headers=NO_CACHE)
-
-    item_id_col   = config["item_id_col"]
-    item_name_col = config["item_name_col"]
-
-    # Build item name lookup
-    item_names = {row[item_id_col]: row.get(item_name_col, row[item_id_col]) for row in lookup_rows}
-
-    # Build rankings by swimmer type
-    rankings_by_type: dict[str, list] = {}
-    for row in rankings_rows:
-        tid = row.get("swimmer_type_id", "")
-        if tid not in rankings_by_type:
-            rankings_by_type[tid] = []
-        rankings_by_type[tid].append({"id": row[item_id_col], "rank": int(row.get("rank", 999))})
-
-    for tid in rankings_by_type:
-        rankings_by_type[tid].sort(key=lambda x: x["rank"])
-
-    swimmer_types_out = []
-    for t in types_rows:
-        tid = t.get("swimmer_type_id", "")
-        ranked = rankings_by_type.get(tid, [])
-        # Fallback: append any items not yet ranked
-        ranked_ids = {r["id"] for r in ranked}
-        for row in lookup_rows:
-            if row[item_id_col] not in ranked_ids:
-                ranked.append({"id": row[item_id_col], "rank": len(ranked) + 1})
-
-        items = [
-            {
-                "client_key": f"existing-{r['id']}",
-                "id": r["id"],
-                "name": item_names.get(r["id"], r["id"]),
-                "rank": i + 1,
-            }
-            for i, r in enumerate(ranked)
-        ]
-        swimmer_types_out.append({
-            "id": tid,
-            "name": t.get("swimmer_type_name", tid),
-            "items": items,
-        })
-
-    return JSONResponse({
-        "ok": True,
-        "purpose": purpose,
-        "kind": config["kind"],
-        "item_singular": config["item_singular"],
-        "item_plural": config["item_plural"],
-        "rankings_path": str(rankings_path),
-        "lookup_path": str(lookup_path),
-        "swimmer_types": swimmer_types_out,
-    }, headers=NO_CACHE)
-
-
-@api_router.post("/api/rankings_editor/save")
-async def rankings_editor_save(request: Request):
-    state = _services_from_request(request).state
-    body = await read_body(request, RankingsSave)
-    purpose = body["purpose"]
-    swimmer_types = body["swimmer_types"]
-    items = body["items"]
-
-    config = RANKING_EDITOR_CONFIGS.get(purpose)
-    if not config:
-        return JSONResponse({"ok": False, "error": "Invalid purpose"}, status_code=400, headers=NO_CACHE)
-    if not swimmer_types or not items:
-        raise InvalidRequest("Rankings payload must include items and swimmer types")
-    expected_keys = {item["client_key"].strip() for item in items}
-    if len(expected_keys) != len(items):
-        raise InvalidRequest("Each rankings item needs a unique key")
-    for swimmer_type in swimmer_types:
-        keys = swimmer_type["item_keys"]
-        if len(keys) != len(expected_keys) or set(keys) != expected_keys:
-            raise InvalidRequest("Each swimmer type must rank every item exactly once")
-
-    rankings_path = get_writable_setting_path(config["rankings_key"], state)
-    lookup_path = get_writable_setting_path(config["lookup_key"], state)
-    if not rankings_path or not lookup_path:
-        return JSONResponse(
-            {"ok": False, "error": "Rankings or lookup file not configured"},
-            status_code=400,
-            headers=NO_CACHE,
-        )
-
-    item_id_col = config["item_id_col"]
-    item_name_col = config["item_name_col"]
-    try:
-        lookup_headers, lookup_rows = read_csv_file(lookup_path)
-    except Exception:
-        return JSONResponse(
-            {"ok": False, "error": "Failed to read lookup file"},
-            status_code=500,
-            headers=NO_CACHE,
-        )
-    if item_id_col not in lookup_headers or item_name_col not in lookup_headers:
-        return JSONResponse(
-            {"ok": False, "error": "Lookup file has an invalid schema"},
-            status_code=400,
-            headers=NO_CACHE,
-        )
-
-    existing_by_id = {
-        str(row.get(item_id_col, "")).strip(): row
-        for row in lookup_rows
-        if str(row.get(item_id_col, "")).strip()
-    }
-    used_ids = set(existing_by_id)
-    numeric_ids = [int(value) for value in used_ids if value.isdigit()]
-    next_id = max(numeric_ids, default=0) + 1
-    used_names = {
-        str(row.get(item_name_col, "")).strip().casefold()
-        for row in lookup_rows
-        if str(row.get(item_name_col, "")).strip()
-    }
-    item_ids_by_key: dict[str, str] = {}
-    kept_existing_ids: set[str] = set()
-    new_lookup_rows: list[dict] = []
-    for item in items:
-        client_key = item["client_key"].strip()
-        name = item["name"].strip()
-        raw_id = str(item.get("id") or "").strip()
-        if raw_id:
-            if raw_id not in existing_by_id:
-                return JSONResponse(
-                    {"ok": False, "error": "Rankings item references an unknown lookup ID"},
-                    status_code=400,
-                    headers=NO_CACHE,
-                )
-            assigned_id = raw_id
-            kept_existing_ids.add(raw_id)
-        else:
-            normalized_name = name.casefold()
-            if normalized_name in used_names:
-                return JSONResponse(
-                    {"ok": False, "error": "Rankings item name already exists"},
-                    status_code=400,
-                    headers=NO_CACHE,
-                )
-            while str(next_id) in used_ids:
-                next_id += 1
-            assigned_id = str(next_id)
-            next_id += 1
-            used_ids.add(assigned_id)
-            used_names.add(normalized_name)
-            new_row = {header: "" for header in lookup_headers}
-            new_row[item_id_col] = assigned_id
-            new_row[item_name_col] = name
-            new_lookup_rows.append(new_row)
-        item_ids_by_key[client_key] = assigned_id
-
-    rows = []
-    for st in swimmer_types:
-        tid = st["id"]
-        for idx, key in enumerate(st["item_keys"]):
-            rows.append({
-                "swimmer_type_id": str(tid),
-                item_id_col: item_ids_by_key[key],
-                "rank": str(idx + 1),
-            })
-
-    updated_lookup_rows = [
-        row
-        for row in lookup_rows
-        if str(row.get(item_id_col, "")).strip() in kept_existing_ids
-    ] + new_lookup_rows
-    try:
-        write_csv_file(lookup_path, lookup_headers, updated_lookup_rows)
-        write_csv_file(rankings_path, ["swimmer_type_id", item_id_col, "rank"], rows)
-    except Exception:
-        return JSONResponse(
-            {"ok": False, "error": "Failed to save rankings files"},
-            status_code=500,
-            headers=NO_CACHE,
-        )
-
-    return JSONResponse({
-        "ok": True,
-        "lookup_updated": bool(new_lookup_rows) or len(updated_lookup_rows) != len(lookup_rows),
-        "workbook_synced": False,
-        "workbook_warning": "",
-    }, headers=NO_CACHE)
 
 
 # -- Reference table editor --------------------------------------------------
@@ -1381,6 +1132,7 @@ from backend.routers.generation import (  # noqa: E402
     GenerationRouterDependencies,
     create_generation_router,
 )
+from backend.routers.rankings import create_rankings_router  # noqa: E402
 from backend.routers.sessions import SessionsDependencies, create_sessions_router  # noqa: E402
 from backend.routers.settings_files import (  # noqa: E402
     SettingsFilesDependencies,
@@ -1395,6 +1147,14 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
     from backend.routers.swimmers import create_swimmers_router
 
     state = services.state
+    paths = services.paths
+    storage = StorageService(
+        app_root=paths.app_root,
+        app_data_root=paths.app_data_root,
+        writable_resources_dir=paths.writable_resources_dir,
+        settings_path=paths.settings_path,
+        default_file_paths=DEFAULT_FILE_PATHS,
+    )
 
     def save_swimmer_edit(settings):
         # The editor saves a new copy under run_edits. Keep demo copies
@@ -1414,6 +1174,13 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
             raise
 
     application.include_router(create_swimmers_router(services, save_swimmer_edit))
+    application.include_router(
+        create_rankings_router(
+            get_setting_path=lambda key: get_setting_path(key, state, storage=storage),
+            get_writable_setting_path=lambda key: get_writable_setting_path(key, state, storage=storage),
+            no_cache_headers=NO_CACHE,
+        )
+    )
     application.include_router(
         create_jackrabbit_import_router(
             JackrabbitImportDependencies(

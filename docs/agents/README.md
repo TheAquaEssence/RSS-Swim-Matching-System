@@ -11,6 +11,9 @@ The app's history path runs in this order:
 1. Input reduction: [`_prepare_historical_pairings`](../../backend/services/generation_service.py)
    calls [`read_history`](../../backend/services/source_readiness.py), which calls
    [`reduce_database_history`](../../backend/history_reduction.py).
+   [Input capture](../../backend/services/input_snapshot.py) uses the selected
+   CSV or reads the explicitly selected sessions through the repository snapshot.
+   No-history runs read neither source.
 2. Dispatch: [`solver_wrapper.py`](../../solvers/python_cpsat/solver_wrapper.py)
    takes the `use_fixed_class_rosters` branch.
 3. Matching: `continuity_pass_fixed_rosters` in
