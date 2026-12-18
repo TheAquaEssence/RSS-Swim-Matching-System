@@ -196,6 +196,77 @@ def test_schema_6_clears_unconfirmed_qualifications(tmp_path, monkeypatch):
     assert restored == expected[:3]
 
 
+def test_populated_schema_6_upgrades_trait_ids_and_preserves_undo(tmp_path, monkeypatch):
+    path = tmp_path / "schema-6.db"
+    monkeypatch.setattr(db, "_db_path", None)
+    migrations = db._MIGRATIONS[:7]
+    monkeypatch.setattr(db, "_MIGRATIONS", migrations)
+    monkeypatch.setattr(db, "CURRENT_SCHEMA_VERSION", 7)
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "_MIGRATIONS", migrations[:6])
+        patch.setattr(db, "CURRENT_SCHEMA_VERSION", 6)
+        db.init_db(path)
+
+    trait_columns = ("primary_color_id", "secondary_color_id", "primary_style_id", "secondary_style_id")
+    fields = (
+        "instructor_id", "first_name", *trait_columns,
+        "can_teach_babies", "can_teach_adults", "can_teach_adapted",
+    )
+    columns = ", ".join(fields)
+    previous_row = ("001", "Before import", 1, 2, 3, 4, 0, 1, None)
+    current_rows = [
+        ("001", "Updated", 2, 1, 4, 3, None, 0, 1),
+        ("002", "Added", 3, 4, None, 5, 1, None, 0),
+    ]
+    snapshot = {"created_ids": ["002"], "previous_rows": [dict(zip(fields, previous_row))]}
+    with sqlite3.connect(path) as con:
+        con.executemany(f"INSERT INTO instructors ({columns}) VALUES (?,?,?,?,?,?,?,?,?)", current_rows)
+        con.execute(
+            "INSERT INTO instructor_import_history (imported_at, summary, snapshot) VALUES ('2026', 'x', ?)",
+            (json.dumps(snapshot),),
+        )
+        original_database = list(con.iterdump())
+
+    statements = []
+
+    def deny_rename(action, *_):
+        return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_ALTER_TABLE else sqlite3.SQLITE_OK
+
+    def fail_after_drop(con):
+        con.set_trace_callback(statements.append)
+        con.set_authorizer(deny_rename)
+        try:
+            migrations[6](con)
+        finally:
+            con.set_authorizer(None)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "_MIGRATIONS", (*migrations[:6], fail_after_drop))
+        with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
+            db.init_db(path)
+
+    assert "DROP TABLE instructors" in statements
+    assert _schema_version(path) == 6
+    with sqlite3.connect(path) as con:
+        assert list(con.iterdump()) == original_database
+
+    db.init_db(path)
+    assert _schema_version(path) == 7
+    with sqlite3.connect(path) as con:
+        column_types = {row[1]: row[2] for row in con.execute("PRAGMA table_info(instructors)")}
+        assert {column_types[col] for col in trait_columns} == {"TEXT"}
+        assert con.execute(f"SELECT {columns} FROM instructors ORDER BY instructor_id").fetchall() == [
+            ("001", "Updated", "2", "1", "4", "3", None, 0, 1),
+            ("002", "Added", "3", "4", None, "5", 1, None, 0),
+        ]
+    undone = db.undo_instructors_import()
+    assert (undone["restored"], undone["removed"]) == (1, 1)
+    with sqlite3.connect(path) as con:
+        assert con.execute(f"SELECT {columns} FROM instructors").fetchall() == [
+            ("001", "Before import", "1", "2", "3", "4", 0, 1, None),
+        ]
+
+
 def test_future_schema_version_is_rejected_without_modification(tmp_path):
     path = tmp_path / "future.db"
     future_version = db.CURRENT_SCHEMA_VERSION + 7

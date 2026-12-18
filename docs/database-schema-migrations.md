@@ -48,6 +48,17 @@ from an answer. Complete profiles and all other columns keep their values.
 
 Earlier app versions cannot open the upgraded database.
 
+## Instructor colour and style IDs
+
+Version 7 stores `primary_color_id`, `secondary_color_id`, `primary_style_id`
+and `secondary_style_id` as SQLite `TEXT`. This preserves text IDs and leading
+zeroes in newly saved profiles. Version 6 stored numeric IDs, so the upgrade
+cannot recover leading zeroes it no longer has. Staff may need to correct those
+IDs in saved instructor profiles.
+
+Older app versions cannot open a version-7 database. Before upgrading, close
+Aqua Essence and [back up the database](#backups-and-recovery).
+
 ## Upgrade and failure behavior
 
 The desktop host should treat database initialization failure as a startup
