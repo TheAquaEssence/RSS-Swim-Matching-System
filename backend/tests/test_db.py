@@ -452,13 +452,18 @@ def test_undo_removes_created_rows(db):
 
 
 def test_undo_restores_changed_rows(db):
-    _seed_instructor("101,Ada,Lovelace,1,2,3,4,0,1,1,0,0")
-    apply_instructors_import(_instructor_csv("101,Ada,Byron,1,2,3,4,0,1,1,1,0"), ["101"])
-    assert get_instructor("101")["last_name"] == "Byron"
+    _seed_instructor("101,Ada,Lovelace,001,1,spare,01,0,1,1,0,0")
+    apply_instructors_import(_instructor_csv("101,Ada,Byron,1,001,01,spare,0,1,1,1,0"), ["101"])
+    updated = get_instructor("101")
+    assert updated["last_name"] == "Byron"
+    assert (updated["primary_color_id"], updated["secondary_color_id"]) == ("1", "001")
+    assert (updated["primary_style_id"], updated["secondary_style_id"]) == ("01", "spare")
     result = undo_instructors_import()
     assert result["restored"] == 1 and result["removed"] == 0
     inst = get_instructor("101")
     assert inst["last_name"] == "Lovelace"
+    assert (inst["primary_color_id"], inst["secondary_color_id"]) == ("001", "1")
+    assert (inst["primary_style_id"], inst["secondary_style_id"]) == ("spare", "01")
     assert inst["can_teach_adapted"] == 0
     assert inst["profile_source"] == 0  # derived fields restored too
 

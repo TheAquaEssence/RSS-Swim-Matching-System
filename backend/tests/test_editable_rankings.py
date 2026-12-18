@@ -1,6 +1,7 @@
 """Exercise editable reference rankings through the source app and isolated worker."""
 
 import csv
+import json
 from pathlib import Path
 
 import pytest
@@ -172,6 +173,69 @@ def test_repeated_extreme_traits_still_assign_the_only_instructor(app, choice, e
     assert explained.is_success, explained.text
     breakdown = explained.json()["breakdown"]
     assert breakdown["color_score"] == breakdown["style_score"] == breakdown["score"] == expected
+
+
+def _select_demo_traits(services, *, colors, styles):
+    files = services.state.settings["last_selected_files"]
+    source = services.paths.app_root / "data" / "source"
+    for purpose in ("personality_colors", "instructor_styles", "swimmer_types",
+                    "swimmer_type_color_rankings", "swimmer_type_style_rankings"):
+        Path(files[purpose]).write_bytes((source / f"{purpose}.csv").read_bytes())
+    _edit_csv(Path(files["swimmers"]), lambda rows: rows[0].update(swimmer_type_id="1"))
+    _edit_csv(Path(files["instructors"]), lambda rows: rows[0].update(
+        primary_color_id=colors[0], secondary_color_id=colors[1],
+        primary_style_id=styles[0], secondary_style_id=styles[1],
+    ))
+
+
+def test_repeated_colour_correction_staffs_previously_unassigned_booking(app):
+    client, services = app
+    _select_demo_traits(services, colors=("4", "4"), styles=("3", "6"))
+
+    # The old colour component was -14.29 and the style component was 7.69.
+    # Their mean (-3.30) fell below the zero assignment floor.
+    generated = _generate(client)
+    assert generated.is_success, generated.text
+    assert generated.json()["unassigned"] == []
+    match, = generated.json()["matches"]
+    assert (match["instructor_id"], match["compatibility_score"]) == ("01", 3.85)
+
+
+def test_reopened_result_keeps_recorded_score_when_current_rules_differ(app):
+    client, services = app
+    _select_demo_traits(services, colors=("4", "3"), styles=("1", "2"))
+    payload = _editor_payload(client, "color")
+    payload["items"].append({"client_key": "new-colour", "name": "Fifth colour"})
+    for swimmer_type in payload["swimmer_types"]:
+        swimmer_type["item_keys"].append("new-colour")
+    saved = client.post(SAVE, json=payload)
+    assert saved.is_success, saved.text
+
+    generated = _generate(client)
+    assert generated.is_success, generated.text
+    fresh_detail = client.get("/xai/api/match/0").json()
+    assert fresh_detail["match"]["compatibility_score"] == fresh_detail["breakdown"]["score"] == 65
+
+    job = Path(services.state.last_job_dir)
+    result_path = job / "result.json"
+    stored_result = json.loads(result_path.read_text(encoding="utf-8"))
+    # The older rules used the four-colour scale even with a fifth reference.
+    stored_result["matches"][0]["compatibility_score"] = 50.0
+    result_path.write_text(json.dumps(stored_result), encoding="utf-8")
+    profile_path = job / "profiles.json"
+    stored_profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+    stored_profiles["swimmers"]["01"]["swimmer_type_id"] = 1
+    stored_profiles["instructors"]["01"].update(
+        primary_color_id=4, secondary_color_id=3, primary_style_id=1, secondary_style_id=2,
+    )
+    profile_path.write_text(json.dumps(stored_profiles), encoding="utf-8")
+
+    restarted = _test_services(services.paths.app_data_root)
+    assert Path(restarted.state.last_job_dir) == job
+    with TestClient(server.create_app(restarted)) as reopened:
+        detail = reopened.get("/xai/api/match/0").json()
+        assert detail["match"]["compatibility_score"] == 50
+        assert detail["breakdown"]["score"] == 65
 
 
 def test_pair_with_repeated_worst_color_has_finite_compatibility(app):

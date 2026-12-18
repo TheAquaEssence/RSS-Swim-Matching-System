@@ -257,6 +257,14 @@ is zero; qualification and fixed-pair constraints remain mandatory. This review
 flag is separate from confidence. Existing explicit solver threshold overrides
 remain available to internal callers, but are not the default release policy.
 
+**Repeated picks, approved 18 December 2026.** Each colour and style
+compatibility component stays within 0–100. Scores for two different picks are
+unchanged. With two picks of the same colour or style, the component is bounded
+to that range. For example, swimmer type `1` with colour picks `4` and `4` and
+style picks `3` and `6` now scores `3.85` instead of `−3.30`, so the booking can
+be staffed at the default zero floor. Hard constraints and instructor
+qualifications are unchanged.
+
 The archive supplies at most one historical instructor per swimmer and defines
 `num_sessions` as consecutive sessions. The release's multi-session database
 must be reduced to a consistent continuity input. A raw count grouped by session
@@ -279,6 +287,10 @@ Selected reference files are now copied into each job's `reference_inputs`
 directory under canonical names, with original paths and SHA-256 hashes recorded
 in its manifest. Matching and XAI use those copies. Invalid explicit selections
 fail rather than falling back to similarly named files in another directory.
+The dashboard displays the compatibility score recorded at matching time. If
+the current rules produce a different score, the dashboard labels the
+recalculated breakdown. Instructor comparisons use the current rules for all
+instructors and identify those scores as comparisons.
 
 XAI alternatives check both pair members, explicit qualifications, note exclusions
 and instructor capacity. Pair comparison scores use the harmonic mean. Blocked

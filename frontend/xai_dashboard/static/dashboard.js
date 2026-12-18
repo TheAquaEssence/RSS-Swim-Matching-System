@@ -857,9 +857,21 @@ async function loadMatchDetail(idx) {
     }
     renderDetailFlags(match);
 
+    const recordedScore = matchType === 'compatibility' && Number.isFinite(match.compatibility_score)
+      ? match.compatibility_score.toFixed(2)
+      : null;
+    const matchScore = document.getElementById('detail-match-score');
+    matchScore.hidden = recordedScore === null;
+    matchScore.textContent = recordedScore === null ? '' : `Recorded match score ${recordedScore} / 100`;
+
     // Layer 2: Scoring breakdown
     const breakdownCanvas = document.getElementById('chart-breakdown');
+    const recalculation = document.getElementById('detail-recalculation');
+    recalculation.hidden = true;
     if (breakdown && !breakdown.profile_missing) {
+      const calculatedScore = breakdown.score.toFixed(2);
+      recalculation.hidden = calculatedScore === recordedScore;
+      recalculation.textContent = `Recalculated with current scoring rules (${calculatedScore} / 100)`;
       breakdownCanvas.style.display = '';
       buildBreakdownChart(breakdown);
       buildBreakdownTable(breakdown, labels);
@@ -926,7 +938,7 @@ function buildBreakdownChart(breakdown) {
       indexAxis: 'y',
       responsive: true,
       scales: {
-        x: { beginAtZero: true, max: 100, title: { display: true, text: 'Score (0-100)' } }
+        x: { beginAtZero: true, max: 100, title: { display: true, text: 'Calculated component score (0–100)' } }
       }
     }
   });
@@ -942,7 +954,7 @@ function buildBreakdownTable(breakdown, labels) {
   const tbody = document.querySelector('#breakdown-table tbody');
   tbody.innerHTML = '';
 
-  const rows = [['Combined Score', breakdown.score.toFixed(1)]];
+  const rows = [];
   if (breakdown.member_scores) {
     breakdown.member_scores.forEach((member, i) => {
       rows.push([escapeHtml(labels[i]), member.score.toFixed(1)]);
@@ -1009,7 +1021,7 @@ function buildAuditTables(current, alternatives, labels) {
     ...top3.map(a => (a.instructor_name || '?') + (a.eligible ? '' : ' (blocked)'))
   ];
 
-  let html = '';
+  let html = '<p>Scores in this comparison use the current scoring rules.</p>';
 
   if (current.member_scores) {
     html += '<p>Pair compatibility uses the harmonic mean of both swimmers’ scores before any request bonus.</p>';
@@ -1031,7 +1043,7 @@ function buildAuditTables(current, alternatives, labels) {
   html += '<hr style="border-color:#2d2d4e; margin: 12px 0;">';
 
   // Combined score pills
-  html += '<div class="audit-section-title">Combined Score</div>';
+  html += '<div class="audit-section-title">Combined comparison scores</div>';
   html += buildCombinedPills(allScores);
 
   // Legend cards (collapsible, at bottom)
