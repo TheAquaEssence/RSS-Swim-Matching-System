@@ -417,6 +417,11 @@ def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):
 
 
 @pytest.mark.parametrize(("color_count", "style_count", "color_rank", "style_rank", "considerations"), [
+    (1, 1, 1, 1, []),
+    (2, 2, 1, 1, []),
+    (2, 2, 2, 2, []),
+    (3, 3, 2, 2, []),
+    (3, 3, 3, 3, ["Primary color (Color 3) is #3/3", "Teaching style (Style 3) is #3/3"]),
     (5, 7, 5, 7, ["Primary color (Color 5) is #5/5", "Teaching style (Style 7) is #7/7"]),
     (5, 7, 4, 5, []),
     (3, 4, 3, 3, ["Primary color (Color 3) is #3/3", "Teaching style (Style 3) is #3/4"]),
@@ -444,6 +449,10 @@ def test_written_explanation_uses_each_ranking_length(
     assert generated.is_success, generated.text
     match, = generated.json()["matches"]
     explanation = match["explanation"]
+    if color_rank == style_rank == 1:
+        assert match["compatibility_score"] == 100
+    assert (f"  + Primary color (Color {color_rank}) is #{color_rank} choice" in explanation) == (color_rank <= 2)
+    assert (f"  + Teaching style (Style {style_rank}) is #{style_rank} choice" in explanation) == (style_rank <= 2)
     assert ("Considerations:" in explanation) == bool(considerations)
     assert [line for line in explanation.splitlines() if line.startswith("  - ")] == [
         f"  - {signal} for Padded type" for signal in considerations
