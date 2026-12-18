@@ -36,7 +36,6 @@ CONFIDENCE = {
 # =============================================================================
 
 CPSAT = {
-    'max_time_seconds': 20.0,        # Maximum solve time (spec says <100ms typical)
     'num_workers': 0,                # 0 = use all available cores
     'log_search_progress': False,    # Set True for debugging
     'score_scale_factor': 100,       # Multiply float scores by this for integer conversion

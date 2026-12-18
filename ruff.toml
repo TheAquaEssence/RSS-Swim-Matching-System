@@ -1,7 +1,7 @@
 # Check syntax (E9), all Pyflakes rules (F, including F63), and bare excepts
 # (E722). Before removing an unused import, check dynamic consumers, re-exports,
 # and test patches. If used, keep it with a targeted noqa and the reason.
-target-version = "py312"
+target-version = "py314"
 
 [lint]
 select = ["E9", "F63", "F", "E722"]

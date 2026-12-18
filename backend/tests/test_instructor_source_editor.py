@@ -2,13 +2,12 @@
 
 import csv
 import io
-from pathlib import Path
-from zipfile import ZipFile
 
 import pytest
 
 from backend.instructor_source_editor import PROFILE_COLUMNS, load_profiles, save_profiles
 from backend.spreadsheet_import import read_tabular_file_text
+from backend.tests.xlsx_support import write_minimal_xlsx
 from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
 
 TRAITS = {"color": {"1", "2", "3", "4"}, "style": {"1", "2", "3", "4", "5", "6"}}
@@ -18,79 +17,6 @@ COMPLETE = {
     "can_teach_babies": False, "can_teach_adults": True, "can_teach_adapted": False,
 }
 HEADER = "instructor_id,first_name,last_name," + ",".join(PROFILE_COLUMNS)
-
-
-def _write_minimal_xlsx(path: Path, rows: list[list[str]]) -> None:
-    def col_name(index: int) -> str:
-        value = ""
-        current = index + 1
-        while current:
-            current, rem = divmod(current - 1, 26)
-            value = chr(ord("A") + rem) + value
-        return value
-
-    row_xml_parts = []
-    for row_index, row in enumerate(rows, start=1):
-        cell_parts = []
-        for col_index, value in enumerate(row, start=1):
-            escaped = (
-                str(value)
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-            )
-            cell_parts.append(
-                f'<c r="{col_name(col_index - 1)}{row_index}" t="inlineStr"><is><t>{escaped}</t></is></c>'
-            )
-        row_xml_parts.append(f'<row r="{row_index}">{"".join(cell_parts)}</row>')
-
-    worksheet_xml = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        f'<sheetData>{"".join(row_xml_parts)}</sheetData>'
-        '</worksheet>'
-    )
-
-    with ZipFile(path, "w") as archive:
-        archive.writestr(
-            "[Content_Types].xml",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-            '<Default Extension="xml" ContentType="application/xml"/>'
-            '<Override PartName="/xl/workbook.xml" '
-            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-            '<Override PartName="/xl/worksheets/sheet1.xml" '
-            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-            '</Types>',
-        )
-        archive.writestr(
-            "_rels/.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" '
-            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
-            'Target="xl/workbook.xml"/>'
-            '</Relationships>',
-        )
-        archive.writestr(
-            "xl/workbook.xml",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
-            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>'
-            '</workbook>',
-        )
-        archive.writestr(
-            "xl/_rels/workbook.xml.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" '
-            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
-            'Target="worksheets/sheet1.xml"/>'
-            '</Relationships>',
-        )
-        archive.writestr("xl/worksheets/sheet1.xml", worksheet_xml)
 
 
 def rows_of(path):
@@ -222,7 +148,7 @@ def test_partner_staff_export(tmp_path, suffix):
         with path.open("w", newline="", encoding="utf-8") as handle:
             csv.writer(handle).writerows(source)
     else:
-        _write_minimal_xlsx(path, source)
+        write_minimal_xlsx(path, source)
     before = path.read_bytes()
     payload = load_profiles(path, TRAITS)
     assert path.read_bytes() == before

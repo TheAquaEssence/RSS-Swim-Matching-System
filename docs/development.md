@@ -100,6 +100,8 @@ python -m ruff check .
 python -m mypy
 ```
 
+Ruff targets the Python 3.14 syntax version pinned in [`.python-version`](../.python-version).
+
 Mypy checks `backend/`, `core/` and `solvers/` outside test directories, using
 the Windows platform on every host. The existing module exemptions in
 [`mypy.ini`](../mypy.ini) may only shrink.

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.server as server
+from backend.tests.generate_support import make_generate_env
 
 
 @pytest.fixture
@@ -21,22 +22,10 @@ def reset_generate_rate_limit(monkeypatch):
 
 
 def _make_generate_env(tmp_path):
-    jobs_dir = tmp_path / "jobs"
-    solvers_dir = tmp_path / "solvers"
-    solver_dir = solvers_dir / "python_cpsat"
-    solver_dir.mkdir(parents=True)
-    jobs_dir.mkdir()
-
-    (solver_dir / "solver_wrapper.py").write_text("# fake solver\n", encoding="utf-8")
-
-    classes_path = tmp_path / "classes.csv"
-    classes_path.write_text("class_id,day_of_week,start_time,end_time\n1,Monday,09:00,09:30\n", encoding="utf-8")
-
-    test_settings = server.make_default_settings()
+    jobs_dir, solvers_dir, test_settings = make_generate_env(tmp_path)
     # Select independent synthetic inputs so demo isolation cannot mask the
     # validation, timeout or worker failure being tested.
     files = test_settings["last_selected_files"]
-    files["classes"] = str(classes_path)
     files["historical_pairings"] = ""
     for key in ("instructors", "swimmers"):
         source = server.APP_ROOT / "examples" / "demo" / "matching" / f"{key}.csv"
@@ -130,6 +119,20 @@ def test_generate_empty_input_file_returns_400(client, tmp_path):
     assert body["ok"] is False
     assert body["error_kind"] == "empty_input_file"
     assert "empty_classes.csv" in body["error"]
+
+    # A new test's setup must have independent selections and working files.
+    fresh_root = tmp_path / "fresh"
+    fresh_jobs, fresh_solvers, fresh_settings = make_generate_env(fresh_root)
+    fresh_files = fresh_settings["last_selected_files"]
+    assert fresh_settings is not test_settings
+    assert fresh_files is not test_settings["last_selected_files"]
+    assert fresh_jobs == fresh_root / "jobs"
+    assert not list(fresh_jobs.iterdir())
+    assert fresh_solvers == fresh_root / "solvers"
+    assert (fresh_solvers / "python_cpsat" / "solver_wrapper.py").is_file()
+    fresh_classes = Path(fresh_files["classes"])
+    assert fresh_classes == fresh_root / "classes.csv"
+    assert fresh_classes.read_bytes() == (tmp_path / "classes.csv").read_bytes()
 
 
 @pytest.mark.parametrize("extra_header,extra_value", [
