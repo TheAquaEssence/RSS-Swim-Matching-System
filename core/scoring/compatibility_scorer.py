@@ -74,7 +74,9 @@ def _normalize(raw_total: float, bounds: tuple[float, float]) -> float:
     floor, ceiling = bounds
     if ceiling == floor:
         return 100.0  # A single choice always earns the best available rank.
-    return ((raw_total - floor) / (ceiling - floor)) * 100
+    normalized = ((raw_total - floor) / (ceiling - floor)) * 100
+    # Repeated traits can exceed the bounds derived from distinct choices.
+    return max(0.0, min(100.0, normalized))
 
 
 def aggregate_pair_score(score1: float, score2: float) -> float:

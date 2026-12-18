@@ -97,6 +97,72 @@ def _edit_csv(path, operation):
     _write(path, headers, ([row[field] for field in headers] for row in rows))
 
 
+@pytest.mark.parametrize(("choice", "expected"), [("1", 0), ("001", 100)])
+def test_repeated_extreme_traits_still_assign_the_only_instructor(app, choice, expected):
+    client, services = app
+    for kind in ("color", "style"):
+        payload = _editor_payload(client, kind)
+        payload["items"].pop()
+        for typ in payload["swimmer_types"]:
+            typ["item_keys"].remove("existing-spare")
+        saved = client.post(SAVE, json=payload)
+        assert saved.is_success, saved.text
+
+    files = services.state.settings["last_selected_files"]
+    _edit_csv(Path(files["instructors"]), lambda rows: rows[0].update(
+        primary_color_id=choice, secondary_color_id=choice,
+        primary_style_id=choice, secondary_style_id=choice,
+    ))
+    generated = _generate(client)
+    assert generated.is_success, generated.text
+    match, = generated.json()["matches"]
+    assert (match["instructor_id"], match["compatibility_score"]) == ("01", expected)
+    explained = client.get("/xai/api/match/0")
+    assert explained.is_success, explained.text
+    breakdown = explained.json()["breakdown"]
+    assert breakdown["color_score"] == breakdown["style_score"] == breakdown["score"] == expected
+
+
+def test_pair_with_repeated_worst_color_has_finite_compatibility(app):
+    client, services = app
+    payload = _editor_payload(client, "style")
+    payload["items"].extend([
+        {"client_key": "new-first", "name": "First added"},
+        {"client_key": "new-second", "name": "Second added"},
+    ])
+    payload["swimmer_types"][0]["item_keys"] = [
+        "new-first", "new-second", "existing-1", "existing-spare", "existing-001",
+    ]
+    payload["swimmer_types"][1]["item_keys"] = [
+        "new-first", "existing-1", "new-second", "existing-001", "existing-spare",
+    ]
+    saved = client.post(SAVE, json=payload)
+    assert saved.is_success, saved.text
+
+    files = services.state.settings["last_selected_files"]
+    _edit_csv(Path(files["instructors"]), lambda rows: rows[0].update(
+        primary_color_id="spare", secondary_color_id="spare",
+    ))
+    _edit_csv(Path(files["swimmers"]), lambda rows: rows.append(
+        dict(rows[0], swimmer_id="02", swimmer_type_id="1"),
+    ))
+    _write(Path(files["classes"]), [
+        "class_id", "day_of_week", "start_time", "end_time", "swimmer_1_id", "swimmer_2_id",
+    ], [("01", "Monday", "09:00", "09:30", "01", "02")])
+
+    # The unbounded color score (-25) previously made the two member scores
+    # -7.5 and 7.5, so the harmonic mean divided by zero.
+    generated = _generate(client)
+    assert generated.is_success, generated.text
+    match, = generated.json()["matches"]
+    assert (match["type"], match["instructor_id"], match["compatibility_score"]) == ("pair", "01", 8)
+    explained = client.get("/xai/api/match/0")
+    assert explained.is_success, explained.text
+    breakdown = explained.json()["breakdown"]
+    assert breakdown["score"] == 8
+    assert [(member["color_score"], member["score"]) for member in breakdown["member_scores"]] == [(0, 5), (0, 20)]
+
+
 @pytest.mark.parametrize("kind", ["color", "style"])
 @pytest.mark.parametrize("change", ["start", "middle", "end", "rename", "reorder", "delete"])
 def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):

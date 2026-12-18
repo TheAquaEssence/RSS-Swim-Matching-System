@@ -1,10 +1,48 @@
 """Tests for CompatibilityScorer."""
 
+import csv
+from itertools import permutations, product
+from pathlib import Path
+
 import pytest
 from core.scoring.compatibility_scorer import (
     CompatibilityScorer,
     _rank_to_points,
 )
+from core.scoring.ranking_loader import RankingLoader
+
+
+def test_distinct_traits_keep_original_demo_scores():
+    source = Path(__file__).resolve().parents[3] / "data" / "source"
+    colors, styles = RankingLoader(source).load_all()
+    scorer = CompatibilityScorer(colors, styles)
+    with (source / "instructor_styles.csv").open(newline="", encoding="utf-8") as handle:
+        style_codes = {row["style_id"]: row["style_code"] for row in csv.DictReader(handle)}
+
+    profiles = product(
+        sorted({type_id for type_id, _ in colors}),
+        permutations(sorted({color_id for _, color_id in colors}), 2),
+        permutations(style_codes, 2),
+    )
+    count = 0
+    for type_id, (pc, sc), (ps, ss) in profiles:
+        # Fixed point scales and bounds from the scorer before editable rankings.
+        color_raw = 2 * (5 - colors[type_id, pc]) + (5 - colors[type_id, sc])
+        expected_color = (color_raw - 4) / (11 - 4) * 100
+        secondary_points = 7 - styles[type_id, ss]
+        if style_codes[ps] == "DIA":
+            style_raw = 3 + 2 * secondary_points
+            expected_style = (style_raw - 5) / (15 - 5) * 100
+        else:
+            style_raw = 2 * (7 - styles[type_id, ps]) + secondary_points
+            expected_style = (style_raw - 4) / (17 - 4) * 100
+
+        result = scorer.score(type_id, pc, sc, ps, ss, style_codes[ps])
+        assert result.color_score.normalized == round(expected_color, 2)
+        assert result.style_score.normalized == round(expected_style, 2)
+        assert result.combined_score == round(round(expected_color, 2) * 0.5 + round(expected_style, 2) * 0.5, 2)
+        count += 1
+    assert count == 2880
 
 
 # ============================================================================
