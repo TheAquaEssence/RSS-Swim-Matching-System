@@ -183,6 +183,12 @@ while a request is active, and **Review** after a result is ready or restored.
 If you cancel the assignment choice or the attempt fails, the indicator returns
 to **Sources**. You can still open an earlier successful result in **Results**.
 
+Generation status shows the time spent waiting for matching requests. The timer
+pauses while you make a Keep/Reassign choice, stops when the attempt ends and
+starts from zero on the next attempt. A restored result has no elapsed time.
+If the app loses its connection before receiving the outcome, it reports an
+unconfirmed result. The matching worker may still be running.
+
 ### Step 5: Review the outputs
 
 After a successful run, the UI shows:

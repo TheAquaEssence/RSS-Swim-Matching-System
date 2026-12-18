@@ -106,6 +106,27 @@
   background: var(--primary-strong);
 }
 
+.generation-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-block: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--card);
+}
+
+.generation-feedback[hidden] {
+  display: none;
+}
+
+#generationElapsed {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .matching-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(300px, 0.72fr);
