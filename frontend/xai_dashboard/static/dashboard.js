@@ -13,17 +13,15 @@ const state = {
 };
 
 const charts = {};  // Chart.js instances keyed by name
+let _overviewRequest = null;
 let _detailRequest = null;
 let _currentMatchData = null;  // stored for audit modal
 let _lastFocusedElement = null;
 let _lastAuditFocusedElement = null;
 
 const cache = {
-  overview: null,        // cached overview API response
-  overviewAt: 0,         // timestamp (ms) when overview was cached
   alternatives: {},      // keyed by match idx → cached alternatives response
 };
-const OVERVIEW_TTL_MS = 30_000;  // 30 seconds
 const THEME_KEY = 'aqua_theme';
 
 function applyDashboardTheme(theme) {
@@ -93,12 +91,6 @@ function showLoading(container) {
 function hideLoading(container) {
   if (!container) return;
   container.querySelectorAll('.loading-overlay').forEach(el => el.remove());
-}
-
-function invalidateOverviewState() {
-  cache.overview = null;
-  cache.overviewAt = 0;
-  cache.alternatives = {};
 }
 
 // ==================== API HELPERS ====================
@@ -358,7 +350,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Reload button
   document.getElementById('btn-reload').onclick = async () => {
     await apiPost('/xai/api/reload', {});
-    invalidateOverviewState();
     await loadOverview();
   };
 
@@ -371,23 +362,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return; // Initial load is handled by DOMContentLoaded.
-  invalidateOverviewState();
   void loadOverview();
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  invalidateOverviewState();
   void loadOverview();
 });
 
 // ==================== OVERVIEW ====================
 async function loadOverview() {
   const container = document.getElementById('view-overview');
-  showLoading(container);
+  const request = Symbol();
+  if (_overviewRequest === null) showLoading(container);
+  _overviewRequest = request;
   try {
     const data = await api('/xai/api/overview');
-    if (!data.ok) return;
+    if (_overviewRequest !== request || !data.ok) return;
+    const matchData = data.has_result ? await api('/xai/api/matches') : null;
+    if (_overviewRequest !== request || (matchData && !matchData.ok)) return;
+
+    // Match indices and their comparisons belong to the currently displayed list.
+    closeDetailPanel();
+    cache.alternatives = {};
+    state.matches = matchData?.matches || [];
+    state.unassigned = matchData?.unassigned || [];
+
     // A directly opened URL may have no completed run, even after restart.
     document.getElementById('analysis-status').textContent = data.has_result ? 'Analysis ready' : 'No matching result';
     document.getElementById('no-result').classList.toggle('hidden', data.has_result);
@@ -396,28 +396,19 @@ async function loadOverview() {
     for (const view of ['overview', 'explorer']) {
       document.getElementById('view-' + view).classList.toggle('hidden', !data.has_result || view !== state.view);
     }
-    if (!data.has_result) {
-      state.matches = [];
-      state.unassigned = [];
-      closeDetailPanel();
-      return;
-    }
-    cache.overview = data;
-    cache.overviewAt = Date.now();
-    // Also load matches (not cached — fresh on every overview load)
-    const matchData = await api('/xai/api/matches');
-    if (matchData.ok) {
-      state.matches = matchData.matches || [];
-      state.unassigned = matchData.unassigned || [];
-    }
+    if (!data.has_result) return;
     _renderOverview(data);
     buildFlaggedTable(collectFlaggedMatches(state.matches, data.flagged || []));
     if (state.view === 'explorer') renderExplorer();
   } catch (err) {
+    if (_overviewRequest !== request) return;
     console.error('Failed to load overview:', err);
     showError('Failed to load overview data — is the server running?');
   } finally {
-    hideLoading(container);
+    if (_overviewRequest === request) {
+      _overviewRequest = null;
+      hideLoading(container);
+    }
   }
 }
 
