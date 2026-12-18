@@ -155,6 +155,14 @@ for this release. No additional manager approval stage was requested.
   [#77](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/77) closes.
 - Automatic updates and code signing do not block internal validation. Public
   release notes must state the status of both.
+- Publication waits for approval in a protected `release` environment (owner
+  decision, 17 December 2026). Any repository collaborator may approve, including
+  the person who started the release, after checking the exact installer built
+  by that run against the
+  [#14](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/14)
+  acceptance checks. A rebuilt installer needs a new approval. Only approvers may
+  create release tags. See
+  [#35](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/35).
 ## Current-run swimmer completion
 
 The manager can edit swimmer names, age, current RSS level, survey type,
