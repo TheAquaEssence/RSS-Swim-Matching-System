@@ -796,6 +796,11 @@ def _resolve_reference_value(
     v = str(raw or "").strip()
     if not v:
         return None
+    lookup = lookup or {}
+    key = " ".join(v.split()).lower()
+    name_match = lookup.get(v.lower()) or lookup.get(key)
+    if name_match and not from_id_column:
+        return str(name_match[0])
     if v.isascii() and v.lstrip("+-").isdigit():
         return v
     if lookup and any(str(ref_id) == v for ref_id, _ in lookup.values()):
@@ -806,9 +811,8 @@ def _resolve_reference_value(
     if not lookup:
         warnings.append(f"Row {row_num}: {label} {v!r} could not be resolved (no reference data loaded) — left empty")
         return None
-    key = " ".join(v.split()).lower()
-    if key in lookup:
-        return str(lookup[key][0])
+    if name_match:
+        return str(name_match[0])
     close = difflib.get_close_matches(key, lookup.keys(), n=1, cutoff=0.7)
     if close:
         ref_id, canonical = lookup[close[0]]

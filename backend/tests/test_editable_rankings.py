@@ -163,6 +163,40 @@ def test_pair_with_repeated_worst_color_has_finite_compatibility(app):
     assert [(member["color_score"], member["score"]) for member in breakdown["member_scores"]] == [(0, 5), (0, 20)]
 
 
+def test_instructor_csv_columns_disambiguate_ids_from_names(app):
+    client, services = app
+    files = services.state.settings["last_selected_files"]
+    _write(Path(files["personality_colors"]), ["color_id", "color_name"], [
+        ("blue", "Ocean"), ("yellow", "blue"),
+    ])
+    _write(Path(files["instructor_styles"]), ["style_id", "style_name"], [
+        ("001", "Steady"), ("other", "001"),
+    ])
+    machine_csv = (
+        "instructor_id,first_name,last_name,primary_color_id,secondary_color_id,"
+        "primary_style_id,secondary_style_id,can_teach_babies,can_teach_adults,can_teach_adapted\n"
+        "01,First,Coach,blue,yellow,001,other,1,0,0\n"
+    )
+    url = "/api/instructors/import/"
+    preview = client.post(url + "preview", json={"csv": machine_csv})
+    assert preview.is_success, preview.text
+    instructor, = preview.json()["new"]
+    assert (instructor["primary_color_id"], instructor["secondary_color_id"]) == ("blue", "yellow")
+    assert (instructor["primary_style_id"], instructor["secondary_style_id"]) == ("001", "other")
+
+    applied = client.post(url + "apply", json={"csv": machine_csv, "accepted_ids": ["01"]})
+    assert applied.is_success, applied.text
+    exported = client.get("/api/instructors/export")
+    assert exported.is_success, exported.text
+    exported_row, = list(csv.DictReader(exported.text.lstrip("\ufeff").splitlines()))
+    assert (exported_row["primary_color"], exported_row["secondary_color"]) == ("Ocean", "blue")
+    assert (exported_row["primary_style"], exported_row["secondary_style"]) == ("Steady", "001")
+    preview = client.post(url + "preview", json={"csv": exported.text})
+    assert preview.is_success, preview.text
+    assert preview.json()["changed"] == preview.json()["new"] == preview.json()["warnings"] == []
+    assert preview.json()["unchanged"] == 1
+
+
 @pytest.mark.parametrize("kind", ["color", "style"])
 @pytest.mark.parametrize("change", ["start", "middle", "end", "rename", "reorder", "delete"])
 def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):
