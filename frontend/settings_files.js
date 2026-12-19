@@ -58,19 +58,32 @@
     }
   }
 
+  function showSourceSelection(key, selected, clearId) {
+    document.getElementById(key + "Row")?.classList.toggle("has-file", selected);
+    const clear = document.getElementById(clearId);
+    if (clear) {
+      if (!selected && document.activeElement === clear) getRequiredElement(key + "BrowseButton").focus();
+      clear.hidden = !selected;
+    }
+  }
+
   function renderOneFile(settings, key, metaElementId, browseButtonId) {
     const selectedPath = settings?.last_selected_files?.[key] ?? "";
     const fileName = getFileNameFromPath(selectedPath);
     const meta = getRequiredElement(metaElementId);
     const browseButton = getRequiredElement(browseButtonId);
-    const isClasses = key === "classes";
+    if (key === "classes") showSourceSelection(key, Boolean(selectedPath), "classesClearButton");
+    if (key === "swimmers") {
+      showSourceSelection(key, Boolean(selectedPath), "swimmersResetButton");
+      const edit = document.getElementById("swimmersEditButton");
+      if (edit) edit.hidden = !selectedPath;
+    }
     const isHistoricalPairings = key === "historical_pairings";
 
     meta.classList.remove("missing", "valid");
     if (!selectedPath) {
-      if (isClasses) {
-        meta.classList.add("missing");
-        meta.textContent = "Required (not selected)";
+      if (key === "classes" || key === "swimmers") {
+        meta.textContent = key === "classes" ? "Select the class roster first" : "Select the swimmer profiles";
       } else {
         meta.classList.add(isHistoricalPairings ? "valid" : "missing");
         meta.textContent = "No file selected";
@@ -182,6 +195,7 @@
   async function refreshPoolReadiness(settings) {
     const request = ++poolRequest;
     const selected = settings.last_selected_files?.instructors;
+    showSourceSelection("instructors", Boolean(selected), "instructorsResetButton");
     const usingDb = Boolean(settings.use_db_instructors);
     const meta = getRequiredElement("instructorsFileMeta");
     const toggle = getRequiredElement("useDbInstructorsToggle");
@@ -201,8 +215,13 @@
       if (!response.ok || !data.ok || data.mode !== (usingDb ? "database" : "csv")) {
         throw new Error("Could not verify pool");
       }
-      meta.textContent = prefix + poolMessage(data);
-      meta.classList.add(data.status === "complete" ? "valid" : "missing");
+      const demoPool = data.status === "demo_pool" && settings.source_readiness?.sources?.instructors?.synthetic;
+      meta.textContent = demoPool
+        ? prefix + "Use this file only with demo bookings."
+        : prefix + poolMessage(data);
+      if (!demoPool && data.status !== "no_pool") {
+        meta.classList.add(data.status === "complete" ? "valid" : "missing");
+      }
       renderIncompleteInstructors(data);
     } catch {
       if (request !== poolRequest) return;

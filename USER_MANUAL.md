@@ -72,9 +72,11 @@ Launch Aqua Essence and wait until the status in the lower-left corner reads
 
 ### Step 2: Select the three core files
 
-In the **Matching** workspace:
+In **Matching**, choose **Import bundle** to load a Jackrabbit export or
+select the three files individually. The counter tracks selections. **Next
+step** shows what still needs attention before you can generate assignments.
 
-1. Select `classes.csv`
+1. Select `classes.csv` first. Changing it clears the history selection.
 2. Select `swimmers.csv`
 3. Under **Available instructors for this slot**, select the list for this slot.
    **Change file** and **Clear** also work with saved profiles enabled. If a
@@ -215,7 +217,7 @@ and PDF.
 
 ## 5. Jackrabbit Export Requirements
 
-Use **Import export** for the supported Jackrabbit Exporter workflow. Select the
+Use **Import bundle** for the supported Jackrabbit Exporter workflow. Select the
 file named `aqua_essence_jackrabbit_export.json` produced by Jackrabbit Exporter
 1.1.0. Aqua Essence 0.2.0 accepts bundle format
 `aqua-essence-jackrabbit-export`, bundle contract version 1 only
@@ -289,7 +291,7 @@ For the normal desktop workflow:
    browser extension. Capture the available staff, active enrollment links and
    pairing history when available.
 2. Choose **Download Aqua Essence bundle**.
-3. In Aqua Essence, choose **Import export** and select
+3. In Aqua Essence, choose **Import bundle** and select
    `aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
    the run sources, adds missing instructors without replacing edited profiles,
    and imports archived teaching history separately.

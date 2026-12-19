@@ -86,9 +86,8 @@
     <section class="workspace-view" id="matchingView" data-workspace-view="matching">
       <div class="page-heading">
         <div>
-          <span class="section-eyebrow">New matching run</span>
           <h1>Build swimmer assignments</h1>
-          <p>Check the files and safeguards, then select Generate matching.</p>
+          <p>Choose the bookings, swimmers and available instructors for one 30-minute slot.</p>
         </div>
       </div>
 
@@ -102,29 +101,29 @@
         <section class="card setup-card">
           <div class="section-heading">
             <div>
-              <span class="section-eyebrow">Source data</span>
               <h2 class="card-title">Files for this run</h2>
-              <p class="card-hint">Check bookings, swimmer profiles and available instructors before matching.</p>
             </div>
             <span class="status-badge" id="sourceValidationStatus">Checking sources</span>
           </div>
 
-      <div class="file-row">
+      <div class="file-row bundle-row">
         <div class="file-row-left">
           <span class="file-label" id="jackrabbitLabel">Jackrabbit export</span>
-          <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Import one bundle from the Jackrabbit Exporter to select all run sources.</div>
+          <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Load all three files from one JSON bundle.</div>
         </div>
         <div class="file-row-right">
           <button class="button button-primary" id="jackrabbitImportButton" type="button"
-            aria-labelledby="jackrabbitImportButton jackrabbitLabel">Import export</button>
+            aria-labelledby="jackrabbitImportButton jackrabbitLabel">Import bundle</button>
           <input type="file" id="jackrabbitImportFileInput" aria-labelledby="jackrabbitLabel" accept=".json,application/json" aria-describedby="jackrabbitImportStatus" hidden />
         </div>
       </div>
 
-      <div class="file-row">
+      <h3 class="individual-files">Individual files</h3>
+      <div class="file-row source-row" id="classesRow">
         <div class="file-row-left">
           <span class="file-label" id="classesLabel">classes.csv</span>
-          <div class="file-meta" id="classesFileMeta">Selected file: no file selected</div>
+          <div class="file-meta" id="classesFileMeta">Checking bookings…</div>
+          <small class="roster-hint">Changing this file clears the history selection.</small>
         </div>
 
         <div class="file-row-right">
@@ -136,10 +135,10 @@
 
       </div>
 
-      <div class="file-row">
+      <div class="file-row source-row" id="swimmersRow">
         <div class="file-row-left">
           <span class="file-label" id="swimmersLabel">swimmers.csv</span>
-          <div class="file-meta" id="swimmersFileMeta">Selected file: (loading...)</div>
+          <div class="file-meta" id="swimmersFileMeta">Checking swimmers…</div>
         </div>
         <div class="file-row-right">
           <button class="button button-secondary" id="swimmersEditButton" type="button"
@@ -151,7 +150,7 @@
         </div>
       </div>
 
-      <div class="file-row">
+      <div class="file-row source-row" id="instructorsRow">
         <div class="file-row-left">
           <span class="file-label" id="instructorsLabel">Available instructors for this slot</span>
           <div class="file-meta" id="instructorsFileMeta" role="status" aria-live="polite">Checking instructor pool…</div>
@@ -184,19 +183,7 @@
         </section>
 
         <aside class="card run-readiness-card" aria-labelledby="run-readiness-title">
-          <div class="section-heading">
-            <div>
-              <span class="section-eyebrow">Run readiness</span>
-              <h2 class="card-title" id="run-readiness-title">Safeguards</h2>
-              <p class="card-hint">Hard constraints remain enforced for every run.</p>
-            </div>
-          </div>
-          <ul class="safeguard-list">
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Instructor capacity</strong><small>One class of 1–2 swimmers per slot</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Adapted routing</strong><small>Qualified instructors are required</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Age routing</strong><small>Baby and adult qualifications apply</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Maximum 1 level and 2 years apart</small></div></li>
-          </ul>
+          <h2 class="card-title" id="run-readiness-title">Next step</h2>
           <div class="run-status" id="runReadinessStatus" role="status">Select all required sources to continue.</div>
           <div id="matchingGenerationFeedback">
             <div class="generation-feedback" id="generationFeedback" data-state="sources" hidden>
@@ -205,11 +192,20 @@
             </div>
           </div>
           <div class="actions-row run-actions">
-            <button class="button button-primary" id="generateButton" type="button" disabled>
+            <button class="button button-primary" id="generateButton" aria-describedby="runReadinessStatus" type="button" disabled>
               Generate matching
             </button>
           </div>
           <div class="output" id="output" aria-live="polite"></div>
+          <details class="run-safeguards">
+            <summary>Matching safeguards</summary>
+          <ul class="safeguard-list">
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Instructor capacity</strong><small>One class of 1–2 swimmers per slot</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Adapted routing</strong><small>Qualified instructors are required</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Age routing</strong><small>Baby and adult qualifications apply</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Maximum 1 level and 2 years apart</small></div></li>
+          </ul>
+          </details>
         </aside>
       </div>
     </section>

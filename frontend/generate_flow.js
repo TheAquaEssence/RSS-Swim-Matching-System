@@ -200,14 +200,9 @@ function renderDataSourcesSummary() {
   const settings = dataSourcesSummarySettings;
   el.classList.toggle("hidden", !settings);
   if (!settings) return;
-  const filePart = (key) => {
-    const path = settings.last_selected_files?.[key];
-    if (!path) return key === "historical_pairings" ? "No history" : `${key} not selected`;
-    const demo = settings.source_readiness?.sources?.[key]?.synthetic ? "Demo · " : "";
-    return demo + window.AquaSettingsFiles.getFileNameFromPath(path);
-  };
-  const pool = filePart("instructors") + (settings.use_db_instructors ? " (saved profiles)" : "");
-  el.textContent = [filePart("classes"), filePart("swimmers"), pool, window.AquaHistory?.summary() ?? filePart("historical_pairings")].join(" · ");
+  const history = settings.last_selected_files?.historical_pairings;
+  el.textContent = window.AquaHistory?.summary() ??
+    (history ? "History CSV · " + window.AquaSettingsFiles.getFileNameFromPath(history) : "No history");
 }
 
 function renderSourceReview(report) {
@@ -237,23 +232,32 @@ function setGenerateEnabled(settings) {
   const report = settings?.source_readiness;
   const checked = report?.can_generate === true && Boolean(report.pool) && ["ready", "partial"].includes(report.status);
   const complete = checked && report.status === "ready";
-  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked || window.AquaHistory?.canGenerate() === false;
+  const historyPending = window.AquaHistory?.canGenerate() === false;
+  const files = settings?.last_selected_files;
+  const selected = ["classes", "swimmers", "instructors"].filter(key => files?.[key]).length;
+  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked || historyPending;
   const badge = document.getElementById("sourceValidationStatus");
   if (badge) {
-    badge.textContent = complete ? "Sources checked" : checked ? "Review gaps" : "Check sources";
+    badge.textContent = settings ? `${selected} of 3 selected` : "Checking files…";
     badge.classList.toggle("status-badge-ready", complete);
   }
   const status = document.getElementById("runReadinessStatus");
   if (status) {
     const pool = report?.pool;
-    if (checked) {
+    if (!settings) {
+      status.textContent = "Checking files…";
+    } else if (checked && historyPending) {
+      status.textContent = "Check the selected history sessions in Data & settings before generating.";
+    } else if (checked) {
       const summary = `Bookings: ${report.group_count} · Usable instructors: ${pool.usable} · Excluded: ${pool.excluded}.`;
-      status.textContent = summary + (complete ? " Ready to generate." :
-        " You can generate. Groups with missing information or no qualified instructor stay unassigned.");
+      status.textContent = (complete ? "Ready to generate. " :
+        "Review the booking and instructor details. You can generate, but some bookings may stay unassigned. ") + summary;
+    } else if (!files?.classes && report?.error_kind === "invalid_input") {
+      status.textContent = "Import a Jackrabbit bundle or select classes.csv to start.";
     } else {
       status.textContent = report?.error || "Sources have not been verified. Recheck sources before matching.";
     }
-    status.classList.toggle("run-status-ready", complete);
+    status.classList.toggle("run-status-ready", complete && !historyPending);
   }
   dataSourcesSummarySettings = settings;
   renderSourceReview(report);

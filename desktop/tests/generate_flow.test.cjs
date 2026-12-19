@@ -139,3 +139,43 @@ test("Result rows retain supplied booking and swimmer IDs and mark missing conte
   assert.match(legacy.innerHTML, /class="results-class-id">Unknown<\/td><td class="results-slot">Unknown</);
   assert.match(legacy.innerHTML, /data-id="0004&quot;&lt;">Legacy swimmer/);
 });
+
+test("File progress stays distinct from readiness, history checks and partial results", () => {
+  const elements = {
+    generateButton: fakeElement("button"),
+    sourceValidationStatus: fakeElement("span"),
+    runReadinessStatus: fakeElement("div"),
+  };
+  let historyReady = true;
+  const context = vm.createContext({
+    window: { AquaHistory: { canGenerate: () => historyReady } },
+    document: { getElementById: id => elements[id] },
+    getElementByIdOrThrow: id => elements[id],
+  });
+  vm.runInContext(fs.readFileSync(path.join(FRONTEND, "generate_flow.js"), "utf8"), context);
+  const files = { swimmers: "swimmers.csv", instructors: "pool.csv" };
+  const report = { status: "blocked", error_kind: "invalid_input", error: "Select a roster." };
+  const refresh = () => context.setGenerateEnabled({ last_selected_files: files, source_readiness: report });
+  refresh();
+  assert.equal(elements.sourceValidationStatus.textContent, "2 of 3 selected");
+  assert.match(elements.runReadinessStatus.textContent, /classes.csv/);
+  files.classes = "classes.csv";
+  report.error = "Invalid booking";
+  refresh();
+  assert.equal(elements.sourceValidationStatus.textContent, "3 of 3 selected");
+  assert.equal(elements.runReadinessStatus.textContent, "Invalid booking");
+  assert.ok(elements.generateButton.disabled);
+  Object.assign(report, { status: "ready", can_generate: true, pool: { usable: 3, excluded: 0 }, group_count: 2 });
+  historyReady = false;
+  refresh();
+  assert.ok(elements.generateButton.disabled);
+  assert.match(elements.runReadinessStatus.textContent, /history sessions/);
+  historyReady = true;
+  refresh();
+  assert.equal(elements.generateButton.disabled, false);
+  assert.match(elements.runReadinessStatus.textContent, /Ready to generate/);
+  report.status = "partial";
+  refresh();
+  assert.equal(elements.generateButton.disabled, false);
+  assert.match(elements.runReadinessStatus.textContent, /unassigned/);
+});
