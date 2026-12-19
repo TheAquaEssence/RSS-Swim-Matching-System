@@ -664,3 +664,37 @@ html[data-theme="light"] .results-stat {
     position: static;
   }
 }
+
+.history-shortcut {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.history-shortcut .data-sources-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.data-settings-nav #returnToMatching {
+  border-top: 1px solid var(--border);
+  color: var(--primary);
+}
+
+.settings-panel .file-row,
+.settings-panel .file-row-right {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1100px) {
+  .settings-panel-heading {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .settings-panel-heading p {
+    max-width: none;
+    text-align: left;
+  }
+}

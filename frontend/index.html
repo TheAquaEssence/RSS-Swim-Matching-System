@@ -177,7 +177,10 @@
         </div>
       </div>
 
-      <div class="data-sources-summary hidden" id="dataSourcesSummary"></div>
+      <div class="history-shortcut">
+        <div class="data-sources-summary hidden" id="dataSourcesSummary"></div>
+        <a class="link-button" href="#settings-history">Choose history</a>
+      </div>
       <div class="data-sources-summary" id="sourceReviewDetails" hidden></div>
       <button class="link-button" id="sourcesRecheckButton" type="button">Recheck sources</button>
         </section>
@@ -302,6 +305,7 @@
           <a href="#settings-history">History</a>
           <a href="#settings-reference">Reference tables</a>
           <a href="#settings-instructors">Instructor profiles</a>
+          <a id="returnToMatching" href="#matchingView">Back to Matching</a>
         </nav>
         <details id="advancedSection" class="data-settings-details" open>
           <summary class="visually-hidden">Data and settings controls</summary>
@@ -621,20 +625,20 @@
     <div class="rankings-editor-toolbar instructor-editor-toolbar">
       <label class="rankings-editor-picker instructor-editor-search-wrap">
         <span>Find instructor</span>
-        <input id="instructor-editor-search" class="rankings-editor-input" type="text" placeholder="Search by name&hellip;" autocomplete="off" />
+        <input id="instructor-editor-search" class="rankings-editor-input" type="search" placeholder="Search by name&hellip;" autocomplete="off" />
       </label>
       <div class="instructor-editor-toolbar-actions">
-        <button class="button button-ghost" id="instructor-editor-incomplete-toggle" type="button">Incomplete only</button>
-        <button class="button button-ghost" id="instructor-editor-stats-toggle" type="button">Staffing overview</button>
+        <button class="button button-ghost" id="instructor-editor-incomplete-toggle" aria-pressed="false" type="button">Incomplete only</button>
+        <button class="button button-ghost" id="instructor-editor-stats-toggle" aria-expanded="false" aria-controls="instructor-staffing-overview" type="button">Staffing overview</button>
         <input type="file" id="instructor-import-file-input" aria-label="Instructor import file" accept=".csv,.xlsx,.xlsm" style="display:none" />
         <button class="button button-secondary" id="instructor-editor-import-btn" type="button"
-          aria-labelledby="instructor-editor-import-btn instructor-editor-title">Import CSV</button>
+          aria-labelledby="instructor-editor-import-btn instructor-editor-title">Import CSV or Excel</button>
         <button class="button button-secondary" id="instructor-editor-export-btn" type="button"
           aria-labelledby="instructor-editor-export-btn instructor-editor-title">Export CSV</button>
       </div>
     </div>
 
-    <div class="rankings-editor-meta" id="instructor-editor-meta">Loading instructors&hellip;</div>
+    <div class="rankings-editor-meta" id="instructor-editor-meta" role="status">Loading instructors&hellip;</div>
     <div class="instructor-staffing-overview hidden" id="instructor-staffing-overview"></div>
     <div class="instructor-editor-solver-hint hidden" id="instructor-editor-solver-hint"></div>
     <div class="instructor-import-status hidden" id="instructor-import-status">
