@@ -1,40 +1,12 @@
-/* Locally vendored web fonts — replaces the Google Fonts CDN stylesheet so the
-   packaged desktop app works fully offline.
-   Sources: @fontsource/outfit 5.3.0 and @fontsource/jetbrains-mono 5.3.0
-   (both SIL Open Font License 1.1 — see LICENSE files beside the .woff2 files).
-   Latin subset only:
-   Outfit 400/500/600/700, JetBrains Mono 400/500. */
+/* Locally bundled Latin fonts for offline use, licensed under SIL OFL 1.1.
+   See LICENSE in each font directory. Sources are listed in THIRD_PARTY_NOTICES.md. */
 
 @font-face {
-  font-family: 'Outfit';
+  font-family: 'Inter';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
-  src: url('./outfit/outfit-latin-400-normal.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Outfit';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url('./outfit/outfit-latin-500-normal.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Outfit';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('./outfit/outfit-latin-600-normal.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Outfit';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url('./outfit/outfit-latin-700-normal.woff2') format('woff2');
+  src: url('./inter/inter-latin-wght-normal.woff2') format('woff2');
 }
 
 @font-face {

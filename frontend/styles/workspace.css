@@ -2,7 +2,7 @@
    Shared by Matching and Explainability before view-specific overrides. */
 
 :root {
-  --font-ui: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --workspace-sidebar-width: 228px;
   --workspace-header-height: 76px;

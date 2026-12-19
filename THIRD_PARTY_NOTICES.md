@@ -41,7 +41,7 @@ MIT-licensed under the repository's `LICENSE` file.
 | Python transitive | `tzdata` | `2026.3` | Apache-2.0 | [source](https://pypi.org/project/tzdata/2026.3/) | `licenses/python/tzdata-2026.3/` |
 | Python direct | `uvicorn` | `0.42.0` | BSD-3-Clause | [source](https://pypi.org/project/uvicorn/0.42.0/) | `licenses/python/uvicorn-0.42.0/` |
 | Vendored web asset | `chart.js` | `4.5.1` | MIT | [source](https://github.com/chartjs/Chart.js) | `frontend/xai_dashboard/static/vendor/chartjs/LICENSE.md` |
-| Vendored web asset | `@fontsource/outfit` | `5.3.0` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/outfit/LICENSE` |
+| Vendored web asset | `@fontsource-variable/inter` | `5.3.2` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/inter/LICENSE` |
 | Vendored web asset | `@fontsource/jetbrains-mono` | `5.3.0` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/jetbrains-mono/LICENSE` |
 | Desktop runtime | `electron` | `43.8.1` | MIT | [source](https://github.com/electron/electron) | Electron `LICENSE` and `LICENSES.chromium.html` |
 

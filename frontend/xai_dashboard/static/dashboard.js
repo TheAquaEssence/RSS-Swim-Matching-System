@@ -44,6 +44,7 @@ function loadDashboardTheme() {
 
 function updateChartTheme(theme) {
   const isLight = theme === 'light';
+  if (Chart.defaults.font) Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
   Chart.defaults.color = isLight ? '#556070' : '#a6b0c3';
   Chart.defaults.borderColor = isLight ? 'rgba(20, 24, 33, 0.12)' : 'rgba(255, 255, 255, 0.1)';
   Object.values(charts).forEach(chart => chart.update('none'));

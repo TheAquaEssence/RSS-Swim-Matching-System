@@ -90,12 +90,9 @@ def test_vendored_offline_assets_exist():
         FRONTEND / "xai_dashboard" / "static" / "vendor" / "chartjs" / "chart.umd.min.js",
         FRONTEND / "xai_dashboard" / "static" / "vendor" / "chartjs" / "LICENSE.md",
         FRONTEND / "vendor" / "fonts" / "fonts.css",
-        FRONTEND / "vendor" / "fonts" / "outfit" / "LICENSE",
+        FRONTEND / "vendor" / "fonts" / "inter" / "LICENSE",
         FRONTEND / "vendor" / "fonts" / "jetbrains-mono" / "LICENSE",
-    ]
-    required += [
-        FRONTEND / "vendor" / "fonts" / "outfit" / f"outfit-latin-{weight}-normal.woff2"
-        for weight in (400, 500, 600, 700)
+        FRONTEND / "vendor" / "fonts" / "inter" / "inter-latin-wght-normal.woff2",
     ]
     required += [
         FRONTEND / "vendor" / "fonts" / "jetbrains-mono"
@@ -113,7 +110,7 @@ def test_vendored_assets_are_served(client):
         "/styles/workspace.css": "text/css",
         "/styles/matching-workspace.css": "text/css",
         "/styles/interaction-workspace.css": "text/css",
-        "/vendor/fonts/outfit/outfit-latin-400-normal.woff2": "font/woff2",
+        "/vendor/fonts/inter/inter-latin-wght-normal.woff2": "font/woff2",
         "/vendor/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2": "font/woff2",
         "/xai/static/ux-refresh.css": "text/css",
         "/xai/static/review-workspace.css": "text/css",
@@ -149,7 +146,7 @@ def test_xai_template_uses_local_chartjs():
 
 def test_fonts_css_declares_expected_families():
     text = (FRONTEND / "vendor" / "fonts" / "fonts.css").read_text(encoding="utf-8")
-    assert "font-family: 'Outfit'" in text
+    assert "font-family: 'Inter'" in text
     assert "font-family: 'JetBrains Mono'" in text
 
 

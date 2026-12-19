@@ -39,6 +39,10 @@ async function checkTheme(browser, theme) {
   ] } }));
   await page.goto(process.env.AQUA_SMOKE_URL);
   await page.waitForFunction(() => !!window.AquaHistory);
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.evaluate(() => [...document.fonts].some(face =>
+    face.family === "Inter" && face.status === "loaded")));
+  assert.match(await page.locator("#matchingView h1").evaluate(el => getComputedStyle(el).fontFamily), /^Inter,/);
   assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
 
   const minima = {};

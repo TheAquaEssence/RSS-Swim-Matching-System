@@ -27,7 +27,7 @@ data it has not generated.
 The redesign preserves the existing dark and light theme colors. Both themes
 share the same spacing, typography, shape, elevation, and interaction rules:
 
-- Outfit is the interface typeface; JetBrains Mono is reserved for identifiers
+- Inter is the interface typeface; JetBrains Mono is reserved for identifiers
   and structured technical values.
 - A compact fixed sidebar and sticky workspace header provide orientation.
 - Cards group one decision or task; nested borders and decoration are kept
