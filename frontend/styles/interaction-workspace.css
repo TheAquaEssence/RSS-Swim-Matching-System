@@ -541,3 +541,7 @@ textarea::placeholder {
   color: var(--muted);
   opacity: 1;
 }
+
+.profile-drawer:not(.open) {
+  box-shadow: none;
+}

@@ -35,21 +35,21 @@
       <div class="sidebar-section-label">Workspace</div>
     <nav class="product-nav" aria-label="Primary navigation">
       <a class="product-nav-link active" id="matchingNavLink" href="#matchingView" aria-current="page">
-        <span class="nav-icon" aria-hidden="true">M</span>
+        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5c4 0 4 12 8 12h5m-3-3 3 3-3 3M3 18h5c1 0 2-1 3-3m2-6c1-2 2-3 3-3h5m-3-3 3 3-3 3"/></svg>
         <span>Matching</span>
       </a>
       <a class="product-nav-link" id="resultsNavLink" href="#results-section"
         aria-disabled="true" aria-describedby="resultsNavHint">
-        <span class="nav-icon" aria-hidden="true">R</span>
+        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>
         <span>Results</span>
       </a>
       <a class="product-nav-link" id="explainabilityNavLink" href="/xai/"
         aria-disabled="true" aria-describedby="explainabilityNavHint">
-        <span class="nav-icon" aria-hidden="true">E</span>
+        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20V4m0 16h18M8 16v-5m5 5V5m5 11V8"/></svg>
         <span>Explainability</span>
       </a>
       <a class="product-nav-link" id="dataSettingsNavLink" href="#advancedSection">
-        <span class="nav-icon" aria-hidden="true">D</span>
+        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0m6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg>
         <span>Data &amp; settings</span>
       </a>
       <span class="visually-hidden" id="explainabilityNavHint">Available after a matching result is generated.</span>
@@ -86,9 +86,8 @@
     <section class="workspace-view" id="matchingView" data-workspace-view="matching">
       <div class="page-heading">
         <div>
-          <span class="section-eyebrow">New matching run</span>
           <h1>Build swimmer assignments</h1>
-          <p>Check the files and safeguards, then select Generate matching.</p>
+          <p>Choose the bookings, swimmers and available instructors for one 30-minute slot.</p>
         </div>
       </div>
 
@@ -102,29 +101,29 @@
         <section class="card setup-card">
           <div class="section-heading">
             <div>
-              <span class="section-eyebrow">Source data</span>
               <h2 class="card-title">Files for this run</h2>
-              <p class="card-hint">Check bookings, swimmer profiles and available instructors before matching.</p>
             </div>
             <span class="status-badge" id="sourceValidationStatus">Checking sources</span>
           </div>
 
-      <div class="file-row">
+      <div class="file-row bundle-row">
         <div class="file-row-left">
           <span class="file-label" id="jackrabbitLabel">Jackrabbit export</span>
-          <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Import one bundle from the Jackrabbit Exporter to select all run sources.</div>
+          <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Load all three files from one JSON bundle.</div>
         </div>
         <div class="file-row-right">
           <button class="button button-primary" id="jackrabbitImportButton" type="button"
-            aria-labelledby="jackrabbitImportButton jackrabbitLabel">Import export</button>
+            aria-labelledby="jackrabbitImportButton jackrabbitLabel">Import bundle</button>
           <input type="file" id="jackrabbitImportFileInput" aria-labelledby="jackrabbitLabel" accept=".json,application/json" aria-describedby="jackrabbitImportStatus" hidden />
         </div>
       </div>
 
-      <div class="file-row">
+      <h3 class="individual-files">Individual files</h3>
+      <div class="file-row source-row" id="classesRow">
         <div class="file-row-left">
           <span class="file-label" id="classesLabel">classes.csv</span>
-          <div class="file-meta" id="classesFileMeta">Selected file: no file selected</div>
+          <div class="file-meta" id="classesFileMeta">Checking bookings…</div>
+          <small class="roster-hint">Changing this file clears the history selection.</small>
         </div>
 
         <div class="file-row-right">
@@ -136,10 +135,10 @@
 
       </div>
 
-      <div class="file-row">
+      <div class="file-row source-row" id="swimmersRow">
         <div class="file-row-left">
           <span class="file-label" id="swimmersLabel">swimmers.csv</span>
-          <div class="file-meta" id="swimmersFileMeta">Selected file: (loading...)</div>
+          <div class="file-meta" id="swimmersFileMeta">Checking swimmers…</div>
         </div>
         <div class="file-row-right">
           <button class="button button-secondary" id="swimmersEditButton" type="button"
@@ -151,7 +150,7 @@
         </div>
       </div>
 
-      <div class="file-row">
+      <div class="file-row source-row" id="instructorsRow">
         <div class="file-row-left">
           <span class="file-label" id="instructorsLabel">Available instructors for this slot</span>
           <div class="file-meta" id="instructorsFileMeta" role="status" aria-live="polite">Checking instructor pool…</div>
@@ -178,25 +177,16 @@
         </div>
       </div>
 
-      <div class="data-sources-summary hidden" id="dataSourcesSummary"></div>
+      <div class="history-shortcut">
+        <div class="data-sources-summary hidden" id="dataSourcesSummary"></div>
+        <a class="link-button" href="#settings-history">Choose history</a>
+      </div>
       <div class="data-sources-summary" id="sourceReviewDetails" hidden></div>
       <button class="link-button" id="sourcesRecheckButton" type="button">Recheck sources</button>
         </section>
 
         <aside class="card run-readiness-card" aria-labelledby="run-readiness-title">
-          <div class="section-heading">
-            <div>
-              <span class="section-eyebrow">Run readiness</span>
-              <h2 class="card-title" id="run-readiness-title">Safeguards</h2>
-              <p class="card-hint">Hard constraints remain enforced for every run.</p>
-            </div>
-          </div>
-          <ul class="safeguard-list">
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Instructor capacity</strong><small>One class of 1–2 swimmers per slot</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Adapted routing</strong><small>Qualified instructors are required</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Age routing</strong><small>Baby and adult qualifications apply</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Maximum 1 level and 2 years apart</small></div></li>
-          </ul>
+          <h2 class="card-title" id="run-readiness-title">Next step</h2>
           <div class="run-status" id="runReadinessStatus" role="status">Select all required sources to continue.</div>
           <div id="matchingGenerationFeedback">
             <div class="generation-feedback" id="generationFeedback" data-state="sources" hidden>
@@ -205,11 +195,20 @@
             </div>
           </div>
           <div class="actions-row run-actions">
-            <button class="button button-primary" id="generateButton" type="button" disabled>
+            <button class="button button-primary" id="generateButton" aria-describedby="runReadinessStatus" type="button" disabled>
               Generate matching
             </button>
           </div>
           <div class="output" id="output" aria-live="polite"></div>
+          <details class="run-safeguards">
+            <summary>Matching safeguards</summary>
+          <ul class="safeguard-list">
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Instructor capacity</strong><small>One class of 1–2 swimmers per slot</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Adapted routing</strong><small>Qualified instructors are required</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Age routing</strong><small>Baby and adult qualifications apply</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Maximum 1 level and 2 years apart</small></div></li>
+          </ul>
+          </details>
         </aside>
       </div>
     </section>
@@ -219,7 +218,7 @@
         <div>
           <span class="section-eyebrow">Latest run</span>
           <h1 class="card-title">Matching results</h1>
-          <p class="card-hint">Select any row to review the match details and supporting profiles.</p>
+          <p class="card-hint">Select a name for its profile or a row for the decision details.</p>
         </div>
         <div class="results-actions">
           <button class="button button-secondary hidden" id="reopenPdfButton" type="button">
@@ -231,23 +230,25 @@
           <a class="button button-primary" href="/xai/">Explain decisions</a>
         </div>
       </div>
+      <p class="export-scope">Downloads include the full run, regardless of filters.</p>
       <div id="resultsGenerationFeedback"></div>
       <div class="results-summary" id="results-summary"></div>
       <p id="resultHistory" hidden></p>
       <div class="results-toolbar" aria-label="Filter matching results">
         <label class="results-search-field">
           <span class="visually-hidden">Search results</span>
-          <input id="resultsSearchInput" type="search" placeholder="Search results" autocomplete="off" />
+          <input id="resultsSearchInput" type="search" placeholder="Search names, IDs or reasons" autocomplete="off" />
         </label>
         <label class="results-filter-field">
           <span class="visually-hidden">Filter by review status</span>
           <select id="resultsReviewFilter">
-            <option value="all">All assignments</option>
+            <option value="all">All results</option>
             <option value="review">Needs review</option>
-            <option value="clear">Clear assignments</option>
+            <option value="clear">Assignments without flags</option>
             <option value="unassigned">Unassigned swimmers</option>
           </select>
         </label>
+        <button type="button" class="button button-secondary" id="resultsClearFilters">Clear filters</button>
         <span class="results-filter-summary" id="resultsFilterSummary" aria-live="polite"></span>
       </div>
       <div class="results-table-wrap" id="resultsAssignmentsTableWrap" role="region" aria-label="Assigned bookings" tabindex="0">
@@ -268,7 +269,7 @@
       </div>
 
       <div id="unassigned-section" class="unassigned-section hidden">
-        <h2 class="card-title" id="unassignedHeading">Unassigned Swimmers</h2>
+        <h2 class="card-title" id="unassignedHeading">Unassigned swimmers</h2>
         <div class="results-table-wrap" role="region" aria-labelledby="unassignedHeading" tabindex="0">
           <table class="results-table" id="unassigned-table">
             <thead>
@@ -304,6 +305,7 @@
           <a href="#settings-history">History</a>
           <a href="#settings-reference">Reference tables</a>
           <a href="#settings-instructors">Instructor profiles</a>
+          <a id="returnToMatching" href="#matchingView">Back to Matching</a>
         </nav>
         <details id="advancedSection" class="data-settings-details" open>
           <summary class="visually-hidden">Data and settings controls</summary>
@@ -510,7 +512,7 @@
       <button class="button button-secondary" id="rankings-editor-add-button" type="button">Add</button>
     </div>
 
-    <div id="rankings-editor-error" class="rankings-editor-error hidden"></div>
+    <div id="rankings-editor-error" class="rankings-editor-error hidden" role="alert"></div>
     <ul id="rankings-editor-list" class="rankings-editor-list"></ul>
 
     <div class="rankings-editor-actions">
@@ -534,7 +536,7 @@
       <button class="button button-secondary" id="reference-editor-add-button" type="button">Add</button>
     </div>
 
-    <div id="reference-editor-error" class="rankings-editor-error hidden"></div>
+    <div id="reference-editor-error" class="rankings-editor-error hidden" role="alert"></div>
     <ul id="reference-editor-list" class="rankings-editor-list"></ul>
 
     <div class="rankings-editor-actions">
@@ -553,7 +555,7 @@
     </div>
 
     <div id="reference-editor-form-fields" class="reference-editor-form-fields"></div>
-    <div id="reference-editor-form-error" class="rankings-editor-error hidden"></div>
+    <div id="reference-editor-form-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="rankings-editor-actions">
       <button class="button button-ghost" id="reference-editor-form-cancel" type="button">Cancel</button>
@@ -576,7 +578,7 @@
     <div class="rankings-editor-toolbar instructor-style-color-editor-toolbar">
       <label class="rankings-editor-picker instructor-style-color-search">
         <span>Find instructor</span>
-        <input id="instructor-style-color-editor-search" class="rankings-editor-input" type="text" placeholder="Search by name, ID or position" />
+        <input id="instructor-style-color-editor-search" class="rankings-editor-input" type="search" placeholder="Search by name, ID or position" />
       </label>
       <div class="rankings-editor-meta" id="instructor-style-color-editor-meta">Loading instructor file...</div>
     </div>
@@ -623,20 +625,20 @@
     <div class="rankings-editor-toolbar instructor-editor-toolbar">
       <label class="rankings-editor-picker instructor-editor-search-wrap">
         <span>Find instructor</span>
-        <input id="instructor-editor-search" class="rankings-editor-input" type="text" placeholder="Search by name&hellip;" autocomplete="off" />
+        <input id="instructor-editor-search" class="rankings-editor-input" type="search" placeholder="Search by name&hellip;" autocomplete="off" />
       </label>
       <div class="instructor-editor-toolbar-actions">
-        <button class="button button-ghost" id="instructor-editor-incomplete-toggle" type="button">Incomplete only</button>
-        <button class="button button-ghost" id="instructor-editor-stats-toggle" type="button">Staffing overview</button>
+        <button class="button button-ghost" id="instructor-editor-incomplete-toggle" aria-pressed="false" type="button">Incomplete only</button>
+        <button class="button button-ghost" id="instructor-editor-stats-toggle" aria-expanded="false" aria-controls="instructor-staffing-overview" type="button">Staffing overview</button>
         <input type="file" id="instructor-import-file-input" aria-label="Instructor import file" accept=".csv,.xlsx,.xlsm" style="display:none" />
         <button class="button button-secondary" id="instructor-editor-import-btn" type="button"
-          aria-labelledby="instructor-editor-import-btn instructor-editor-title">Import CSV</button>
+          aria-labelledby="instructor-editor-import-btn instructor-editor-title">Import CSV or Excel</button>
         <button class="button button-secondary" id="instructor-editor-export-btn" type="button"
           aria-labelledby="instructor-editor-export-btn instructor-editor-title">Export CSV</button>
       </div>
     </div>
 
-    <div class="rankings-editor-meta" id="instructor-editor-meta">Loading instructors&hellip;</div>
+    <div class="rankings-editor-meta" id="instructor-editor-meta" role="status">Loading instructors&hellip;</div>
     <div class="instructor-staffing-overview hidden" id="instructor-staffing-overview"></div>
     <div class="instructor-editor-solver-hint hidden" id="instructor-editor-solver-hint"></div>
     <div class="instructor-import-status hidden" id="instructor-import-status">
@@ -644,7 +646,7 @@
       <button class="button button-ghost instructor-import-undo-btn hidden" id="instructor-import-undo-btn" type="button"
         aria-labelledby="instructor-import-undo-btn instructor-editor-title">Undo</button>
     </div>
-    <div id="instructor-editor-error" class="rankings-editor-error hidden"></div>
+    <div id="instructor-editor-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-editor-table-wrap">
       <table class="results-table instructor-editor-table">
@@ -676,7 +678,7 @@
       <button class="drawer-close" id="instructor-edit-form-close" type="button" aria-label="Close instructor edit form">&times;</button>
     </div>
 
-    <div id="instructor-edit-form-error" class="rankings-editor-error hidden"></div>
+    <div id="instructor-edit-form-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-edit-form-body">
       <div class="instructor-defaults-grid">
@@ -750,11 +752,11 @@
     </div>
 
     <div class="rankings-editor-meta" id="instructor-import-review-meta"></div>
-    <div id="instructor-import-review-error" class="rankings-editor-error hidden"></div>
+    <div id="instructor-import-review-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-import-review-toolbar">
       <input id="instructor-import-review-search" aria-label="Filter by name or ID" class="rankings-editor-input instructor-import-review-search"
-        type="text" placeholder="Filter by name or ID&hellip;" autocomplete="off" />
+        type="search" placeholder="Filter by name or ID&hellip;" autocomplete="off" />
       <button class="button button-ghost" id="instructor-import-accept-all" type="button">Accept all</button>
       <button class="button button-ghost" id="instructor-import-skip-all" type="button">Skip all</button>
     </div>

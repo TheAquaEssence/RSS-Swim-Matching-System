@@ -138,12 +138,14 @@ async function openInstructorEditor() {
   if (searchEl) searchEl.value = "";
 
   const toggleBtn = document.getElementById("instructor-editor-incomplete-toggle");
+  toggleBtn?.setAttribute("aria-pressed", "false");
   if (toggleBtn) toggleBtn.classList.remove("button-primary");
 
   // Staffing overview starts collapsed; it refetches on each open
   const statsPanel = document.getElementById("instructor-staffing-overview");
   if (statsPanel) statsPanel.classList.add("hidden");
   const statsBtn = document.getElementById("instructor-editor-stats-toggle");
+  statsBtn?.setAttribute("aria-expanded", "false");
   if (statsBtn) statsBtn.classList.remove("button-primary");
 
   modal.showModal();
@@ -299,6 +301,7 @@ async function toggleStaffingOverview() {
   if (!panel) return;
   const opening = panel.classList.contains("hidden");
   panel.classList.toggle("hidden", !opening);
+  btn?.setAttribute("aria-expanded", String(opening));
   if (btn) btn.classList.toggle("button-primary", opening);
   if (!opening) return;
 
@@ -1103,6 +1106,7 @@ function wireInstructorEditor() {
     instructorEditorIncompleteToggle.addEventListener("click", () => {
       if (!instructorEditorState) return;
       instructorEditorState.incompleteOnly = !instructorEditorState.incompleteOnly;
+      instructorEditorIncompleteToggle.setAttribute("aria-pressed", String(instructorEditorState.incompleteOnly));
       instructorEditorIncompleteToggle.classList.toggle("button-primary", instructorEditorState.incompleteOnly);
       renderInstructorEditor();
     });

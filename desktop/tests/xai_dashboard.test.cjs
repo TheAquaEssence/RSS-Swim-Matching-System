@@ -320,3 +320,26 @@ test("Closing the detail panel ignores a pending detail response", async () => {
   assert.equal(element("alternatives-list").children.length, 0);
   assert.equal(element("audit-modal").classList.contains("hidden"), true);
 });
+
+test("Decision navigation follows filtered IDs and the flagged list order", async () => {
+  const matches = [
+    { type: "pair", swimmer_2_id: "00123", swimmer_2_name: "Lee" },
+    { instructor_id: "123" },
+    { class_id: "00123" },
+  ];
+  const { run, element } = dashboard(() => [500, { detail: "Unavailable" }], matches);
+  run("state.filters.search = '00123'; state.sortCol = 'idx'; state.sortAsc = true");
+  assert.equal(run("getFilteredMatches().map(m => m._idx).join()"), "0,2");
+  await run("openDetailPanel(0)");
+  assert.equal(element("previous-decision").disabled, true);
+  await run("showDecision(1)");
+  assert.equal(run("reviewOrder[reviewPosition]"), 2);
+  assert.equal(element("decision-position").textContent, "2 of 2");
+  assert.equal(element("next-decision").disabled, true);
+  run("closeDetailPanel()");
+  assert.equal(element("detail-panel").inert, true);
+  await run("openDetailPanel(2, [2, 0])");
+  assert.equal(element("decision-position").textContent, "1 of 2");
+  await run("showDecision(1)");
+  assert.equal(run("reviewOrder[reviewPosition]"), 0);
+});

@@ -72,9 +72,11 @@ Launch Aqua Essence and wait until the status in the lower-left corner reads
 
 ### Step 2: Select the three core files
 
-In the **Matching** workspace:
+In **Matching**, choose **Import bundle** to load a Jackrabbit export or
+select the three files individually. The counter tracks selections. **Next
+step** shows what still needs attention before you can generate assignments.
 
-1. Select `classes.csv`
+1. Select `classes.csv` first. Changing it clears the history selection.
 2. Select `swimmers.csv`
 3. Under **Available instructors for this slot**, select the list for this slot.
    **Change file** and **Clear** also work with saved profiles enabled. If a
@@ -91,7 +93,7 @@ Check the counts and IDs beside the file name before generating.
 - **Complete** means the saved profile has the required fields. Each booking
   still needs an instructor with the appropriate qualifications.
 - **Missing** means the ID has no saved profile. In **Manage Instructors**,
-  use **Import CSV** with instructor IDs and names. Review changes before
+  use **Import CSV or Excel** with instructor IDs and names. Review changes before
   applying them. If the database is empty, start in **Data & settings** →
   **Manage instructors**, then enable saved profiles in Matching.
 - **Incomplete** means the ID exists but needs attention. Match the ID beside
@@ -113,8 +115,9 @@ to fill in anything that is not set.
 
 ### Step 3: Choose teaching history for this run
 
-Open **Data & settings** and look under **Historical pairings**. Check the
-source shown next to **This run** before generating.
+Select **Choose history** in Matching to open **Historical pairings** in
+**Data & settings**. Check the source next to **This run**, then select
+**Back to Matching** when you are ready.
 
 - **Select file** chooses a history CSV for this run. A new bundle selects
   its own archived links. Selecting a different class file clears that choice.
@@ -203,7 +206,13 @@ After a successful run, the UI shows:
 
 Select a result row to open its review drawer, or select a swimmer or instructor
 name to open profile details. Use the result search and review-status filter to
-narrow a large run.
+narrow a large run. Search by name, ID or reason. **Clear filters** restores
+all rows. CSV and PDF downloads include the full run.
+
+In **Explainability**, choose **All decisions** to search by name or ID.
+Select a decision and use **Previous** and **Next** to follow the current
+filter and sort order. Opening a flagged decision from **Review summary**
+keeps you within the flagged list. Press Escape to return to the list.
 
 Both members of an unassigned fixed pair show the same booking reason. Review
 missing information, qualifications and blocking instructor requests first.
@@ -215,7 +224,7 @@ and PDF.
 
 ## 5. Jackrabbit Export Requirements
 
-Use **Import export** for the supported Jackrabbit Exporter workflow. Select the
+Use **Import bundle** for the supported Jackrabbit Exporter workflow. Select the
 file named `aqua_essence_jackrabbit_export.json` produced by Jackrabbit Exporter
 1.1.0. Aqua Essence 0.2.0 accepts bundle format
 `aqua-essence-jackrabbit-export`, bundle contract version 1 only
@@ -289,7 +298,7 @@ For the normal desktop workflow:
    browser extension. Capture the available staff, active enrollment links and
    pairing history when available.
 2. Choose **Download Aqua Essence bundle**.
-3. In Aqua Essence, choose **Import export** and select
+3. In Aqua Essence, choose **Import bundle** and select
    `aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
    the run sources, adds missing instructors without replacing edited profiles,
    and imports archived teaching history separately.

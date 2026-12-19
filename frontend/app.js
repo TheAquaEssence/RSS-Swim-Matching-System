@@ -83,12 +83,21 @@ function showWorkspaceView(viewName, { updateHash = true, focusHeading = true } 
   return true;
 }
 
+function focusSettingsPanel(hash) {
+  const panel = document.getElementById(hash.slice(1));
+  if (!panel?.classList.contains("settings-panel")) return;
+  const heading = panel.querySelector("h2");
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  panel.scrollIntoView({ behavior: preferredScrollBehavior(), block: "start" });
+}
+
 function syncWorkspaceViewFromHash() {
   const hash = window.location.hash;
   if (hash === "#advancedSection" || hash.startsWith("#settings-")) {
     showWorkspaceView("data", { updateHash: false, focusHeading: false });
     if (hash.startsWith("#settings-")) {
-      window.setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: preferredScrollBehavior(), block: "start" }), 0);
+      window.setTimeout(() => focusSettingsPanel(hash), 0);
     }
     return;
   }
@@ -122,6 +131,18 @@ function wireProductNavigation() {
     showWorkspaceView("data");
   });
 
+  document.querySelectorAll('a[href^="#settings-"]').forEach(link => {
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      showWorkspaceView("data", { updateHash: false, focusHeading: false });
+      window.history.replaceState(null, "", link.hash);
+      focusSettingsPanel(link.hash);
+    });
+  });
+  document.getElementById("returnToMatching")?.addEventListener("click", event => {
+    event.preventDefault();
+    showWorkspaceView("matching");
+  });
   syncWorkspaceViewFromHash();
 }
 

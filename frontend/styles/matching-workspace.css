@@ -57,7 +57,7 @@
   content: '';
   position: absolute;
   z-index: 0;
-  top: 16px;
+  top: 50%;
   left: 32px;
   right: 0;
   height: 1px;
@@ -85,6 +85,9 @@
   display: block;
   position: relative;
   z-index: 1;
+  width: fit-content;
+  padding-right: 12px;
+  background: var(--bg);
 }
 
 .workflow-step strong {
@@ -143,8 +146,7 @@
   padding: 24px;
 }
 
-.setup-card .section-heading,
-.run-readiness-card .section-heading {
+.setup-card .section-heading {
   margin-bottom: 12px;
 }
 
@@ -190,7 +192,75 @@
 }
 
 .setup-card .file-row-left {
-  min-width: 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-card .file-row-right {
+  flex-shrink: 0;
+  justify-content: flex-end;
+  max-width: 52%;
+  gap: 6px;
+}
+
+.setup-card .file-row-right [hidden] {
+  display: none;
+}
+
+.setup-card .bundle-row {
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+
+.individual-files {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.setup-card .source-row {
+  min-height: 72px;
+  padding-block: 12px;
+}
+
+.source-row .file-label::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.source-row.has-file .file-label::before {
+  background: var(--primary);
+  color: var(--primary);
+}
+
+.roster-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.run-safeguards {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.run-safeguards summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .setup-card .file-label {
@@ -304,8 +374,10 @@
 
 .run-actions {
   display: grid;
-  margin-top: 14px;
-  padding-top: 14px;
+  justify-content: stretch;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
 }
 
 .run-actions .button {
@@ -337,6 +409,7 @@
 }
 
 .results-heading {
+  flex-wrap: wrap;
   align-items: center;
 }
 
@@ -388,8 +461,15 @@ html[data-theme="light"] .results-stat {
   font-weight: 600;
 }
 
+.export-scope {
+  margin: -6px 0 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .results-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   margin-bottom: 12px;
@@ -400,7 +480,8 @@ html[data-theme="light"] .results-stat {
 }
 
 .results-search-field {
-  flex: 1 1 320px;
+  flex: 1 1 210px;
+  min-width: 0;
 }
 
 .results-search-field input,
@@ -418,11 +499,12 @@ html[data-theme="light"] .results-stat {
 }
 
 .results-filter-field {
-  flex: 0 0 190px;
+  flex: 0 1 212px;
 }
 
 .results-filter-summary {
   flex: 0 0 auto;
+  margin-left: auto;
   min-width: 92px;
   color: var(--muted);
   font-size: 12px;
@@ -558,12 +640,24 @@ html[data-theme="light"] .results-stat {
     padding: 20px;
   }
 
-  .setup-card .file-row {
-    align-items: flex-start;
+  .setup-card .source-row.has-file {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
-  .results-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .setup-card .source-row.has-file .file-row-right {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+
+  .results-stat,
+  html[data-theme="light"] .results-stat {
+    padding: 12px 10px;
+    justify-content: space-between;
+  }
+
+  .results-stat .stat-value {
+    font-size: 21px;
   }
 
   .data-settings-layout {
@@ -574,5 +668,39 @@ html[data-theme="light"] .results-stat {
 @media (prefers-reduced-motion: reduce) {
   .run-readiness-card {
     position: static;
+  }
+}
+
+.history-shortcut {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.history-shortcut .data-sources-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.data-settings-nav #returnToMatching {
+  border-top: 1px solid var(--border);
+  color: var(--primary);
+}
+
+.settings-panel .file-row,
+.settings-panel .file-row-right {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1100px) {
+  .settings-panel-heading {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .settings-panel-heading p {
+    max-width: none;
+    text-align: left;
   }
 }

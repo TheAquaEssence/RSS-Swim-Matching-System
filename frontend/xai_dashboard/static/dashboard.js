@@ -44,6 +44,7 @@ function loadDashboardTheme() {
 
 function updateChartTheme(theme) {
   const isLight = theme === 'light';
+  if (Chart.defaults.font) Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
   Chart.defaults.color = isLight ? '#556070' : '#a6b0c3';
   Chart.defaults.borderColor = isLight ? 'rgba(20, 24, 33, 0.12)' : 'rgba(255, 255, 255, 0.1)';
   Object.values(charts).forEach(chart => chart.update('none'));
@@ -252,11 +253,13 @@ function showView(viewId) {
   if (target) target.classList.remove('hidden');
 
   document.querySelectorAll('.tab').forEach(t => {
+    t.tabIndex = -1;
     t.classList.remove('active');
     t.setAttribute('aria-selected', 'false');
   });
   const tab = document.querySelector(`.tab[data-view="${viewId}"]`);
   if (tab) {
+    tab.tabIndex = 0;
     tab.classList.add('active');
     tab.setAttribute('aria-selected', 'true');
   }
@@ -271,9 +274,37 @@ function showView(viewId) {
   }
 }
 
-function openDetailPanel(idx) {
+let reviewOrder = [];
+let reviewPosition = -1;
+
+function showDecision(position) {
+  if (position < 0 || position >= reviewOrder.length) return;
+  reviewPosition = position;
+  const previous = document.getElementById('previous-decision');
+  const next = document.getElementById('next-decision');
+  const focused = document.activeElement;
+  document.getElementById('decision-navigation').hidden = reviewOrder.length < 2;
+  document.getElementById('decision-position').textContent = `${position + 1} of ${reviewOrder.length}`;
+  previous.disabled = position === 0;
+  next.disabled = position === reviewOrder.length - 1;
+  if (focused === previous && previous.disabled) next.focus();
+  if (focused === next && next.disabled) previous.focus();
+  document.getElementById('detail-panel').scrollTop = 0;
+  return loadMatchDetail(reviewOrder[position]);
+}
+
+function setReviewOpen(open) {
+  document.querySelectorAll('.app-sidebar, .xai-header-shell, #main-content').forEach(node => {
+    node.inert = open;
+  });
+  document.getElementById('detail-panel').inert = !open;
+}
+
+function openDetailPanel(idx, order = getFilteredMatches().map(match => match._idx)) {
   _lastFocusedElement = document.activeElement;
-  const detail = loadMatchDetail(idx);
+  reviewOrder = order.includes(idx) ? order : [idx];
+  setReviewOpen(true);
+  const detail = showDecision(reviewOrder.indexOf(idx));
   document.getElementById('detail-panel').classList.remove('hidden');
   document.getElementById('panel-backdrop').classList.remove('hidden');
   document.getElementById('btn-close-panel').focus();
@@ -281,6 +312,8 @@ function openDetailPanel(idx) {
 }
 
 function closeDetailPanel() {
+  reviewOrder = [];
+  setReviewOpen(false);
   _detailRequest = null;
   document.getElementById('detail-panel').classList.add('hidden');
   document.getElementById('panel-backdrop').classList.add('hidden');
@@ -316,22 +349,40 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => void sendXaiHeartbeat(), 10000);
 
   // Tab navigation
-  document.querySelectorAll('.tab').forEach(tab => {
+  const tabs = Array.from(document.querySelectorAll('.tab'));
+  tabs.forEach((tab, index) => {
+    tab.onkeydown = event => {
+      const positions = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      };
+      const target = tabs[positions[event.key]];
+      if (!target) return;
+      event.preventDefault();
+      target.focus();
+      target.click();
+    };
     tab.onclick = () => showView(tab.dataset.view);
   });
 
   document.getElementById('btn-review-all').onclick = () => {
     clearExplorerFilters();
     showView('explorer');
+    document.getElementById('explorerTab').focus();
   };
   document.getElementById('btn-review-flagged').onclick = () => {
     clearExplorerFilters();
     state.filters.flaggedOnly = true;
     syncExplorerControls();
     showView('explorer');
+    document.getElementById('explorerTab').focus();
   };
 
   // Close detail panel
+  document.getElementById('previous-decision').onclick = () => showDecision(reviewPosition - 1);
+  document.getElementById('next-decision').onclick = () => showDecision(reviewPosition + 1);
   document.getElementById('btn-close-panel').onclick = closeDetailPanel;
   document.getElementById('panel-backdrop').onclick = closeDetailPanel;
 
@@ -540,17 +591,18 @@ function buildFlaggedTable(flagged) {
   emptyMsg.style.display = 'none';
   document.getElementById('flagged-table').style.display = '';
 
+  const order = flagged.map(item => item.idx);
   flagged.forEach(f => {
     const tr = document.createElement('tr');
     tr.className = 'clickable-row';
-    tr.onclick = () => openDetailPanel(f.idx);
+    tr.onclick = () => openDetailPanel(f.idx, order);
     tr.tabIndex = 0;
     tr.setAttribute('role', 'button');
     tr.setAttribute('aria-label', `Review ${f.swimmer_name} matched with ${f.instructor_name}`);
     tr.onkeydown = event => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        openDetailPanel(f.idx);
+        openDetailPanel(f.idx, order);
       }
     };
     const conf = f.confidence;
@@ -584,7 +636,7 @@ function wireExplorerFilters() {
   const flagged = document.getElementById('filter-flagged');
 
   const update = () => {
-    state.filters.search = search.value.toLowerCase();
+    state.filters.search = search.value.trim().toLowerCase();
     state.filters.type = type.value;
     state.filters.format = format.value;
     state.filters.flaggedOnly = flagged.checked;
@@ -643,11 +695,10 @@ function getFilteredMatches() {
   const f = state.filters;
 
   if (f.search) {
-    matches = matches.filter(m => {
-      const label = getSwimmerLabel(m).toLowerCase();
-      const instr = (m.instructor_name || '').toLowerCase();
-      return label.includes(f.search) || instr.includes(f.search);
-    });
+    matches = matches.filter(m => [
+      getSwimmerLabel(m), m.instructor_name, m.class_id, m.instructor_id,
+      m.swimmer_id, m.swimmer_1_id, m.swimmer_2_id,
+    ].some(value => String(value ?? '').toLowerCase().includes(f.search)));
   }
 
   if (f.type) {
@@ -1011,12 +1062,14 @@ function openAuditModal() {
     subtitle.textContent = swimmer ? `${swimmer} → ${instr}` : instr;
   }
   buildAuditTables(_currentMatchData.breakdown, _currentMatchData.alternatives, _currentMatchData.labels);
+  document.getElementById('detail-panel').inert = true;
   modal.classList.remove('hidden');
   backdrop.classList.remove('hidden');
   document.getElementById('btn-close-audit').focus();
 }
 
 function closeAuditModal() {
+  document.getElementById('detail-panel').inert = reviewOrder.length === 0;
   document.getElementById('audit-modal').classList.add('hidden');
   document.getElementById('audit-backdrop').classList.add('hidden');
   if (_lastAuditFocusedElement instanceof HTMLElement) _lastAuditFocusedElement.focus();

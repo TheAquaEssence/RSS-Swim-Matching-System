@@ -200,14 +200,9 @@ function renderDataSourcesSummary() {
   const settings = dataSourcesSummarySettings;
   el.classList.toggle("hidden", !settings);
   if (!settings) return;
-  const filePart = (key) => {
-    const path = settings.last_selected_files?.[key];
-    if (!path) return key === "historical_pairings" ? "No history" : `${key} not selected`;
-    const demo = settings.source_readiness?.sources?.[key]?.synthetic ? "Demo · " : "";
-    return demo + window.AquaSettingsFiles.getFileNameFromPath(path);
-  };
-  const pool = filePart("instructors") + (settings.use_db_instructors ? " (saved profiles)" : "");
-  el.textContent = [filePart("classes"), filePart("swimmers"), pool, window.AquaHistory?.summary() ?? filePart("historical_pairings")].join(" · ");
+  const history = settings.last_selected_files?.historical_pairings;
+  el.textContent = window.AquaHistory?.summary() ??
+    (history ? "History CSV · " + window.AquaSettingsFiles.getFileNameFromPath(history) : "No history");
 }
 
 function renderSourceReview(report) {
@@ -237,23 +232,32 @@ function setGenerateEnabled(settings) {
   const report = settings?.source_readiness;
   const checked = report?.can_generate === true && Boolean(report.pool) && ["ready", "partial"].includes(report.status);
   const complete = checked && report.status === "ready";
-  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked || window.AquaHistory?.canGenerate() === false;
+  const historyPending = window.AquaHistory?.canGenerate() === false;
+  const files = settings?.last_selected_files;
+  const selected = ["classes", "swimmers", "instructors"].filter(key => files?.[key]).length;
+  getElementByIdOrThrow("generateButton").disabled = generationInProgress || !checked || historyPending;
   const badge = document.getElementById("sourceValidationStatus");
   if (badge) {
-    badge.textContent = complete ? "Sources checked" : checked ? "Review gaps" : "Check sources";
+    badge.textContent = settings ? `${selected} of 3 selected` : "Checking files…";
     badge.classList.toggle("status-badge-ready", complete);
   }
   const status = document.getElementById("runReadinessStatus");
   if (status) {
     const pool = report?.pool;
-    if (checked) {
+    if (!settings) {
+      status.textContent = "Checking files…";
+    } else if (checked && historyPending) {
+      status.textContent = "Check the selected history sessions in Data & settings before generating.";
+    } else if (checked) {
       const summary = `Bookings: ${report.group_count} · Usable instructors: ${pool.usable} · Excluded: ${pool.excluded}.`;
-      status.textContent = summary + (complete ? " Ready to generate." :
-        " You can generate. Groups with missing information or no qualified instructor stay unassigned.");
+      status.textContent = (complete ? "Ready to generate. " :
+        "Review the booking and instructor details. You can generate, but some bookings may stay unassigned. ") + summary;
+    } else if (!files?.classes && report?.error_kind === "invalid_input") {
+      status.textContent = "Import a Jackrabbit bundle or select classes.csv to start.";
     } else {
       status.textContent = report?.error || "Sources have not been verified. Recheck sources before matching.";
     }
-    status.classList.toggle("run-status-ready", complete);
+    status.classList.toggle("run-status-ready", complete && !historyPending);
   }
   dataSourcesSummarySettings = settings;
   renderSourceReview(report);
@@ -316,6 +320,7 @@ function renderResults(result) {
     const row = document.createElement("tr");
     row.classList.add("review-clickable");
     row.dataset.reviewKind = "match";
+    row.dataset.instructorId = String(m.instructor_id ?? "");
     row.dataset.reviewIndex = String(index);
     const flags = window.AquaProfileDrawer.normalizeFlags(m);
     const severity = window.AquaProfileDrawer.getHighestFlagSeverity(flags, m.review_severity);
@@ -398,7 +403,7 @@ function renderResults(result) {
   }
 
   section.classList.remove("hidden");
-  applyResultsFilters();
+  resetResultsFilters();
 }
 
 function applyResultsFilters() {
@@ -412,9 +417,12 @@ function applyResultsFilters() {
   const matchRows = Array.from(document.querySelectorAll("#results-body tr"));
   const unassignedRows = Array.from(document.querySelectorAll("#unassigned-body tr"));
 
+  const clear = document.getElementById("resultsClearFilters");
+  if (clear) clear.disabled = !query && filter === "all";
   let visibleCount = 0;
   let visibleMatches = 0;
-  const rowMatchesSearch = (row) => !query || String(row.textContent || "").toLowerCase().includes(query);
+  const rowMatchesSearch = row => !query || (row.dataset.instructorId || "").toLowerCase().includes(query)
+    || Array.from(row.cells).some(cell => cell.textContent.toLowerCase().includes(query));
 
   matchRows.forEach((row) => {
     const severity = row.dataset.reviewSeverity || "none";
@@ -450,12 +458,27 @@ function applyResultsFilters() {
 
   const totalCount = matchRows.length + unassignedRows.length;
   if (summary) summary.textContent = `${visibleCount} of ${totalCount} result${totalCount === 1 ? "" : "s"}`;
-  if (emptyState) emptyState.hidden = visibleCount !== 0;
+  if (emptyState) {
+    emptyState.hidden = visibleCount !== 0;
+    emptyState.textContent = totalCount ? "No results match. Clear filters to see the full run." : "This run has no results.";
+  }
+}
+
+function resetResultsFilters() {
+  const search = document.getElementById("resultsSearchInput");
+  const filter = document.getElementById("resultsReviewFilter");
+  if (search) search.value = "";
+  if (filter) filter.value = "all";
+  applyResultsFilters();
 }
 
 function wireResultsFilters() {
   const searchInput = document.getElementById("resultsSearchInput");
   const reviewFilter = document.getElementById("resultsReviewFilter");
+  document.getElementById("resultsClearFilters")?.addEventListener("click", () => {
+    resetResultsFilters();
+    searchInput.focus();
+  });
   searchInput?.addEventListener("input", applyResultsFilters);
   reviewFilter?.addEventListener("change", applyResultsFilters);
 }

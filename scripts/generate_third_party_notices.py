@@ -103,14 +103,14 @@ VENDORED_WEB_ASSETS = [
         "frontend/xai_dashboard/static/vendor/chartjs/LICENSE.md",
     ),
     (
-        "@fontsource/outfit",
-        "5.3.0",
+        "@fontsource-variable/inter",
+        "5.3.2",
         PackageMetadata(
             "OFL-1.1",
             "https://github.com/fontsource/font-files",
-            "`frontend/vendor/fonts/outfit/LICENSE`",
+            "`frontend/vendor/fonts/inter/LICENSE`",
         ),
-        "frontend/vendor/fonts/outfit/LICENSE",
+        "frontend/vendor/fonts/inter/LICENSE",
     ),
     (
         "@fontsource/jetbrains-mono",

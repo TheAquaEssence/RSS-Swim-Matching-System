@@ -39,6 +39,10 @@ async function checkTheme(browser, theme) {
   ] } }));
   await page.goto(process.env.AQUA_SMOKE_URL);
   await page.waitForFunction(() => !!window.AquaHistory);
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.evaluate(() => [...document.fonts].some(face =>
+    face.family === "Inter" && face.status === "loaded")));
+  assert.match(await page.locator("#matchingView h1").evaluate(el => getComputedStyle(el).fontFamily), /^Inter,/);
   assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
 
   const minima = {};
@@ -86,6 +90,10 @@ async function checkTheme(browser, theme) {
     }
   }
   await checkActions();
+  await page.locator(".history-shortcut a").press("Enter");
+  await page.locator("#settings-history h2:focus").waitFor();
+  await page.locator("#returnToMatching").press("Enter");
+  await page.locator("#matchingView h1:focus").waitFor();
   await page.locator("#dataSettingsNavLink").press("Enter");
   await page.locator("#dataSettingsView h1:focus").waitFor();
   await page.locator("#historicalSessionsToggle").press("Space");
@@ -98,6 +106,12 @@ async function checkTheme(browser, theme) {
   await checkActions();
   await page.locator("#manageInstructorsButton").press("Enter");
   await page.locator("#instructor-editor-modal[open]").waitFor();
+  const incomplete = page.locator("#instructor-editor-incomplete-toggle");
+  await incomplete.press("Space");
+  assert.equal(await incomplete.getAttribute("aria-pressed"), "true");
+  const staffing = page.locator("#instructor-editor-stats-toggle");
+  await staffing.press("Space");
+  assert.equal(await staffing.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Escape");
   await page.locator("#manageInstructorsButton:focus").waitFor();
 

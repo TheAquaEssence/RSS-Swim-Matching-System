@@ -78,7 +78,7 @@
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");
-      button.textContent = "Import export";
+      button.textContent = "Import bundle";
     }
   }
 
