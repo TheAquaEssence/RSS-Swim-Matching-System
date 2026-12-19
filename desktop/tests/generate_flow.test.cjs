@@ -179,3 +179,28 @@ test("File progress stays distinct from readiness, history checks and partial re
   assert.equal(elements.generateButton.disabled, false);
   assert.match(elements.runReadinessStatus.textContent, /unassigned/);
 });
+
+test("Results filter by padded instructor ID and clear back to all bookings", () => {
+  const controls = Object.fromEntries(["resultsSearchInput", "resultsReviewFilter", "resultsClearFilters", "resultsFilterSummary"]
+    .map(id => [id, fakeElement("div")]));
+  const match = { dataset: { instructorId: "0012" }, cells: [{ textContent: "Sam" }] };
+  const unassigned = { dataset: {}, cells: [{ textContent: "Lee" }] };
+  const context = vm.createContext({ document: {
+    getElementById: id => controls[id],
+    querySelectorAll: selector => selector === "#results-body tr" ? [match] : [unassigned],
+  } });
+  vm.runInContext(fs.readFileSync(path.join(FRONTEND, "generate_flow.js"), "utf8"), context);
+  const { resultsSearchInput: search, resultsClearFilters: clear } = controls;
+  search.focus = () => { search.focused = true; };
+  search.value = "0012";
+  controls.resultsReviewFilter.value = "clear";
+  context.wireResultsFilters();
+  search.listeners.input();
+  assert.equal(match.hidden, false);
+  assert.equal(unassigned.hidden, true);
+  clear.listeners.click();
+  assert.equal(unassigned.hidden, false);
+  assert.equal(controls.resultsFilterSummary.textContent, "2 of 2 results");
+  assert.equal(clear.disabled, true);
+  assert.equal(search.focused, true);
+});

@@ -409,6 +409,7 @@
 }
 
 .results-heading {
+  flex-wrap: wrap;
   align-items: center;
 }
 
@@ -460,8 +461,15 @@ html[data-theme="light"] .results-stat {
   font-weight: 600;
 }
 
+.export-scope {
+  margin: -6px 0 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .results-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   margin-bottom: 12px;
@@ -472,7 +480,8 @@ html[data-theme="light"] .results-stat {
 }
 
 .results-search-field {
-  flex: 1 1 320px;
+  flex: 1 1 210px;
+  min-width: 0;
 }
 
 .results-search-field input,
@@ -490,11 +499,12 @@ html[data-theme="light"] .results-stat {
 }
 
 .results-filter-field {
-  flex: 0 0 190px;
+  flex: 0 1 212px;
 }
 
 .results-filter-summary {
   flex: 0 0 auto;
+  margin-left: auto;
   min-width: 92px;
   color: var(--muted);
   font-size: 12px;

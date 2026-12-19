@@ -320,6 +320,7 @@ function renderResults(result) {
     const row = document.createElement("tr");
     row.classList.add("review-clickable");
     row.dataset.reviewKind = "match";
+    row.dataset.instructorId = String(m.instructor_id ?? "");
     row.dataset.reviewIndex = String(index);
     const flags = window.AquaProfileDrawer.normalizeFlags(m);
     const severity = window.AquaProfileDrawer.getHighestFlagSeverity(flags, m.review_severity);
@@ -402,7 +403,7 @@ function renderResults(result) {
   }
 
   section.classList.remove("hidden");
-  applyResultsFilters();
+  resetResultsFilters();
 }
 
 function applyResultsFilters() {
@@ -416,9 +417,12 @@ function applyResultsFilters() {
   const matchRows = Array.from(document.querySelectorAll("#results-body tr"));
   const unassignedRows = Array.from(document.querySelectorAll("#unassigned-body tr"));
 
+  const clear = document.getElementById("resultsClearFilters");
+  if (clear) clear.disabled = !query && filter === "all";
   let visibleCount = 0;
   let visibleMatches = 0;
-  const rowMatchesSearch = (row) => !query || String(row.textContent || "").toLowerCase().includes(query);
+  const rowMatchesSearch = row => !query || (row.dataset.instructorId || "").toLowerCase().includes(query)
+    || Array.from(row.cells).some(cell => cell.textContent.toLowerCase().includes(query));
 
   matchRows.forEach((row) => {
     const severity = row.dataset.reviewSeverity || "none";
@@ -454,12 +458,27 @@ function applyResultsFilters() {
 
   const totalCount = matchRows.length + unassignedRows.length;
   if (summary) summary.textContent = `${visibleCount} of ${totalCount} result${totalCount === 1 ? "" : "s"}`;
-  if (emptyState) emptyState.hidden = visibleCount !== 0;
+  if (emptyState) {
+    emptyState.hidden = visibleCount !== 0;
+    emptyState.textContent = totalCount ? "No results match. Clear filters to see the full run." : "This run has no results.";
+  }
+}
+
+function resetResultsFilters() {
+  const search = document.getElementById("resultsSearchInput");
+  const filter = document.getElementById("resultsReviewFilter");
+  if (search) search.value = "";
+  if (filter) filter.value = "all";
+  applyResultsFilters();
 }
 
 function wireResultsFilters() {
   const searchInput = document.getElementById("resultsSearchInput");
   const reviewFilter = document.getElementById("resultsReviewFilter");
+  document.getElementById("resultsClearFilters")?.addEventListener("click", () => {
+    resetResultsFilters();
+    searchInput.focus();
+  });
   searchInput?.addEventListener("input", applyResultsFilters);
   reviewFilter?.addEventListener("change", applyResultsFilters);
 }
