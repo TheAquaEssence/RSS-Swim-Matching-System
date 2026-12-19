@@ -73,9 +73,10 @@ class SqliteRepository:
         return db.get_instructor(instructor_id)
 
     def update_instructor(
-        self, instructor_id: str, fields: dict, *, updated_by: Optional[str] = None
+        self, instructor_id: str, fields: dict, *, updated_by: Optional[str] = None,
+        retired: dict[str, set[str]] | None = None,
     ) -> Optional[dict]:
-        return db.update_instructor(instructor_id, fields, updated_by=updated_by)
+        return db.update_instructor(instructor_id, fields, updated_by=updated_by, retired=retired)
 
     def count_instructors(self) -> int:
         return db.count_instructors()
@@ -91,8 +92,8 @@ class SqliteRepository:
 
     # -- Instructor imports ----------------------------------------------------
 
-    def import_instructors_csv(self, csv_path: Path) -> int:
-        return db.import_instructors_csv(csv_path)
+    def import_instructors_csv(self, csv_path: Path, *, retired: dict[str, set[str]] | None = None) -> int:
+        return db.import_instructors_csv(csv_path, retired=retired)
 
     def preview_instructors_import(self, csv_text: str, **kwargs: Any) -> dict:
         return db.preview_instructors_import(csv_text, **kwargs)

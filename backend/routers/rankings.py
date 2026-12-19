@@ -7,8 +7,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
-from backend.services.rankings_editor import build_ranking_rows
+from backend.services.rankings_editor import build_ranking_rows, draft_orders
 from backend.services.storage import read_csv_file, write_csv_file
+from core.reference_values import is_retired
 from core.roster_scope import InputValidationError
 
 
@@ -35,6 +36,7 @@ RANKING_EDITOR_CONFIGS = {
 
 
 class RankingItem(TypedDict):
+    retired: NotRequired[bool]
     client_key: NonBlank
     name: NonBlank
     id: NotRequired[str | RecordId | None]
@@ -96,33 +98,21 @@ def create_rankings_router(
         item_id_col = config["item_id_col"]
         item_name_col = config["item_name_col"]
 
+        retired = {row[item_id_col].strip() for row in lookup_rows if is_retired(row)}
         item_names = {
             row[item_id_col].strip(): row.get(item_name_col, row[item_id_col]) for row in lookup_rows
         }
 
-        rankings_by_type: dict[str, list[tuple[int, str]]] = {}
-        for row in rankings_rows:
-            item_id = (row.get(item_id_col) or "").strip()
-            if item_id not in item_names:
-                continue
-            try:
-                rank = int(row.get("rank") or "")
-            except ValueError:
-                continue
-            type_id = row.get("swimmer_type_id", "").strip()
-            rankings_by_type.setdefault(type_id, []).append((rank, item_id))
-
+        orders = draft_orders(rankings_rows, lookup_rows, types_rows, item_id_col)
         swimmer_types_out = []
         for row in types_rows:
             type_id = row.get("swimmer_type_id", "").strip()
-            # Reopen a draft against the current lookup after separate reference edits.
-            ranked_ids = dict.fromkeys(
-                item_id for _, item_id in sorted(rankings_by_type.get(type_id, []), key=lambda entry: entry[0])
-            )
-            ranked_ids.update(dict.fromkeys(item_names))
             items = [
-                {"client_key": f"existing-{item_id}", "id": item_id, "name": item_names[item_id], "rank": rank}
-                for rank, item_id in enumerate(ranked_ids, 1)
+                {
+                    "client_key": f"existing-{item_id}", "id": item_id, "name": item_names[item_id], "rank": rank,
+                    **({"retired": True} if item_id in retired else {}),
+                }
+                for rank, item_id in enumerate(orders[type_id], 1)
             ]
             swimmer_types_out.append({
                 "id": type_id,
@@ -161,6 +151,9 @@ def create_rankings_router(
         item_name_col = config["item_name_col"]
         try:
             lookup_headers, lookup_rows = read_csv_file(get_edit_source(lookup_path))
+            retired = {row[item_id_col].strip() for row in lookup_rows if is_retired(row)}
+            if retired:
+                _, current_rows = read_csv_file(get_edit_source(rankings_path))
             _, types_rows = read_csv_file(types_path)
         except Exception:
             return JSONResponse(
@@ -172,6 +165,13 @@ def create_rankings_router(
             updated_lookup_rows, rows, lookup_updated = build_ranking_rows(
                 items, swimmer_types, lookup_headers, lookup_rows, types_rows, item_id_col, item_name_col,
             )
+            if retired:
+                orders = draft_orders(current_rows, lookup_rows, types_rows, item_id_col)
+                for row in rows:
+                    item_id = row[item_id_col]
+                    order = orders[row["swimmer_type_id"]]
+                    if item_id in retired and order.index(item_id) + 1 != int(row["rank"]):
+                        raise InvalidRequest("Retired values must keep their saved ranks")
         except InputValidationError as exc:
             raise InvalidRequest(str(exc)) from exc
         rankings_path = get_writable_setting_path(config["rankings_key"])

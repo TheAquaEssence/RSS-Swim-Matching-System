@@ -9,6 +9,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import Field
 
+from backend.instructor_source_schema import retired_trait_ids
+from core.reference_values import reference_label
 from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.pool_readiness import pool_readiness
 from backend.services.resource_provisioner import DEFAULT_RESOURCE_FILES
@@ -67,7 +69,7 @@ class InstructorsDependencies:
     APP_ROOT: Path
     _settings_lock: Any
     get_settings: Callable[[], dict]
-    _load_reference_options: Callable[..., tuple[list[dict], Path | None]]
+    trait_options: Callable[[], tuple[list[dict], list[dict]]]
     xlsx_bytes_to_csv_text: Callable[[bytes], str]
     is_partner_instructors_csv: Callable[[str], bool]
     import_instructors: Callable[..., tuple[str, list[str]]]
@@ -91,21 +93,20 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
           color_lookup / style_lookup — lowercase name → (id, canonical name) (for import)
         Values are None when the reference tables can't be loaded.
         """
-        maps = {"color_names": None, "style_names": None, "color_lookup": None, "style_lookup": None}
-        for key, names_key, lookup_key, id_col, name_col in [
-            ("personality_colors", "color_names", "color_lookup", "color_id", "color_name"),
-            ("instructor_styles", "style_names", "style_lookup", "style_id", "style_name"),
-        ]:
-            try:
-                options, _ = deps._load_reference_options(key, id_col, name_col)
-                if options:
-                    maps[names_key] = {str(o["id"]): str(o["name"]) for o in options}
-                    maps[lookup_key] = {
-                        str(o["name"]).strip().lower(): (str(o["id"]), str(o["name"]))
-                        for o in options if str(o["name"]).strip()
-                    }
-            except Exception:
-                pass
+        colors, styles = deps.trait_options()
+        maps: dict[str, Any] = {"retired": retired_trait_ids(colors, styles)}
+        for kind, options in (("color", colors), ("style", styles)):
+            names = {o["id"]: reference_label(o, "name") for o in options}
+            # Recognize exports made both before and after retirement.
+            lookup = {
+                o["name"].strip().lower(): (o["id"], o["name"])
+                for o in options if o["name"].strip()
+            }
+            for item_id in maps["retired"][kind]:
+                label = names[item_id]
+                lookup.setdefault(label.strip().lower(), (item_id, label))
+            maps[f"{kind}_names"] = names or None
+            maps[f"{kind}_lookup"] = lookup or None
         return maps
 
     async def _read_instructors_csv_upload(request: Request) -> str:
@@ -224,7 +225,12 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         # 'operator' is attribution metadata, not an editable field
         operator = deps._operator_name(fields.pop("operator", None))
         fields.pop("updated_by", None)
-        updated = deps.repository.update_instructor(instructor_id, fields, updated_by=operator)
+        try:
+            updated = deps.repository.update_instructor(
+                instructor_id, fields, updated_by=operator, retired=retired_trait_ids(*deps.trait_options()),
+            )
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
         if updated is None:
             return JSONResponse({"ok": False, "error": "Instructor not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True, "instructor": updated}, headers=deps.NO_CACHE)
@@ -287,6 +293,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                 color_lookup=refs["color_lookup"],
                 style_lookup=refs["style_lookup"],
                 imported_by=deps._operator_name(body.get("operator")),
+                retired=refs["retired"],
             )
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=deps.NO_CACHE)
@@ -339,7 +346,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
             return JSONResponse({"ok": False, "error": f"File not found: {raw_path}"}, status_code=404, headers=deps.NO_CACHE)
 
         try:
-            count = deps.repository.import_instructors_csv(csv_path)
+            count = deps.repository.import_instructors_csv(csv_path, retired=retired_trait_ids(*deps.trait_options()))
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=deps.NO_CACHE)
         except Exception as e:

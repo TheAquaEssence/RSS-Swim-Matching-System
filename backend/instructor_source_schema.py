@@ -42,3 +42,21 @@ def canonical_editable_instructor_position(value: str | None) -> str | None:
 
 def is_editable_instructor_position(value: str | None) -> bool:
     return canonical_editable_instructor_position(value) is not None
+
+
+def retired_trait_ids(colors: list[dict], styles: list[dict]) -> dict[str, set[str]]:
+    return {
+        kind: {option["id"] for option in options if option.get("retired")}
+        for kind, options in (("color", colors), ("style", styles))
+    }
+
+
+def validate_trait_changes(previous: dict, changes: dict, retired: dict[str, set[str]] | None) -> None:
+    """Existing retired picks may stay in their original fields only."""
+    if not retired:
+        return
+    for field in STYLE_COLOR_PROFILE_COLUMNS:
+        kind = field.split("_")[1]
+        value = changes.get(field)
+        if value is not None and value in retired[kind] and value != previous.get(field):
+            raise ValueError(f"Choose an active {kind}. Retired values can only be kept on existing profiles.")

@@ -173,16 +173,14 @@ def test_new_item_round_trips_with_assigned_lookup_id(client, files):
         ]
 
 
-def test_deleted_item_stays_deleted_after_reload(client, files):
+def test_omitting_saved_item_cannot_delete_it(client, files):
     loaded = _load(client, files)
     kept = loaded["swimmer_types"][0]["items"][0]
+    before = {path: path.read_bytes() for path in (files.lookup, files.rankings)}
     response = client.post(SAVE, json=_payload(loaded, [kept], [kept["client_key"]]))
-    _assert_saved(response, lookup_updated=True)
-
-    reloaded = _load(client, files)
-    assert all(row["items"] == [kept] for row in reloaded["swimmer_types"])
-    assert len(_rows(files.lookup)) == 1
-    assert len(_rows(files.rankings)) == 2
+    assert response.status_code == 400
+    assert "cannot be deleted" in response.json()["error"]
+    assert {path: path.read_bytes() for path in before} == before
 
 
 def test_reordering_existing_items_keeps_lookup_and_round_trips(client, files):
@@ -239,9 +237,10 @@ def test_save_provisions_bundled_rankings_and_lookup_without_editing_originals(c
     loaded = _load(client, files)
     assert loaded["rankings_path"] == str(bundled[files.purpose])
     assert loaded["lookup_path"] == str(bundled[files.lookup_key])
-    kept = loaded["swimmer_types"][0]["items"][0]
+    items = loaded["swimmer_types"][0]["items"]
+    items[0]["name"] = "Edited"
     _assert_saved(
-        client.post(SAVE, json=_payload(loaded, [kept], [kept["client_key"]])),
+        client.post(SAVE, json=_payload(loaded, items, ["existing-2", "existing-01"])),
         lookup_updated=True,
     )
 
@@ -264,8 +263,8 @@ def test_rankings_routes_apply_host_token_and_request_validation(services, files
     if route == SAVE:
         item = {"client_key": "existing-01", "id": "01", "name": "First"}
         payload.update(
-            items=[item],
-            swimmer_types=[{"id": type_id, "item_keys": ["existing-01"]} for type_id in ("01", "2")],
+            items=[item, {"client_key": "second", "id": "2", "name": "Second"}],
+            swimmer_types=[{"id": type_id, "item_keys": ["existing-01", "second"]} for type_id in ("01", "2")],
         )
 
     response = client.post(route, json=payload)
@@ -284,8 +283,9 @@ def test_build_ranking_rows_preserves_inputs():
     lookup = [{"color_id": "01", "color_name": "First", "traits": "Original"},
               {"color_id": "9", "color_name": "Second", "traits": "Alternate"}]
     items = [{"client_key": "existing", "name": "First", "id": "01"},
+             {"client_key": "second", "id": "9", "name": "Second"},
              {"client_key": "new", "name": "Third"}]
-    swimmers = [{"id": "003", "item_keys": ["new", "existing"]}]
+    swimmers = [{"id": "003", "item_keys": ["new", "existing", "second"]}]
     before = deepcopy((items, swimmers, lookup))
 
     updated_lookup, rankings, updated = build_ranking_rows(
@@ -293,9 +293,34 @@ def test_build_ranking_rows_preserves_inputs():
     )
 
     assert updated is True
-    assert updated_lookup == [lookup[0], {"color_id": "10", "color_name": "Third", "traits": ""}]
+    assert updated_lookup == [*lookup, {"color_id": "10", "color_name": "Third", "traits": ""}]
     assert rankings == [
         {"swimmer_type_id": "003", "color_id": "10", "rank": "1"},
         {"swimmer_type_id": "003", "color_id": "01", "rank": "2"},
+        {"swimmer_type_id": "003", "color_id": "9", "rank": "3"},
     ]
     assert (items, swimmers, lookup) == before
+
+
+def test_retired_positions_survive_new_types_and_cannot_be_overridden(client, files):
+    reference = {"purpose": files.lookup_key}
+    items = client.post("/api/reference_table/load", json=reference).json()["items"]
+    items[0]["retired"] = True
+    assert client.post("/api/reference_table/save", json={**reference, "items": items}).is_success
+    with files.swimmer_types.open("a", encoding="utf-8") as stream:
+        stream.write("3,New type\n")
+    loaded = _load(client, files)
+    first, second, new = loaded["swimmer_types"]
+    assert first["items"][0]["retired"] and second["items"][1]["retired"]
+    assert new["items"][1]["retired"]
+    before = {path: path.read_bytes() for path in (files.lookup, files.rankings)}
+    payload = _payload(loaded, first["items"], ["existing-2", "existing-01"])
+    for index in (0, 2):
+        for row, original in zip(payload["swimmer_types"], loaded["swimmer_types"]):
+            row["item_keys"] = [item["client_key"] for item in original["items"]]
+        payload["swimmer_types"][index]["item_keys"].reverse()
+        response = client.post(SAVE, json=payload)
+        assert response.status_code == 400 and "saved ranks" in response.json()["error"]
+    items[0]["retired"] = False
+    assert client.post("/api/reference_table/save", json={**reference, "items": items}).status_code == 400
+    assert {path: path.read_bytes() for path in before} == before

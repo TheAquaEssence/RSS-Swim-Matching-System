@@ -7,6 +7,7 @@ writes only the fields staff changed.
 import csv
 import hashlib
 import io
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from backend.instructor_source_schema import (
     EDITABLE_INSTRUCTOR_POSITION_VALUES,
     STYLE_COLOR_PROFILE_COLUMNS,
     is_editable_instructor_position,
+    validate_trait_changes,
 )
 from backend.spreadsheet_import import read_tabular_file_text, write_tabular_file_text
 from solvers.python_cpsat.engine.data_loader import _coerce_bool
@@ -132,7 +134,8 @@ def save_profiles(
     path: Path,
     trait_ids: dict[str, set[str]],
     source_version: str,
-    updates: list[dict[str, Any]],
+    updates: Sequence[Mapping[str, Any]],
+    *, retired: dict[str, set[str]] | None = None,
 ) -> dict[str, Any]:
     """Write only the supplied fields, then return the saved profiles."""
     if _version(path) != source_version:
@@ -160,6 +163,7 @@ def save_profiles(
         if _holds_placeholders(record):
             # Staff never confirmed these values, so only their edits remain.
             record.update(dict.fromkeys(PROFILE_COLUMNS, ""))
+        validate_trait_changes(record, fields, retired)
         record.update({
             field: "" if value is None else str(int(value)) if isinstance(value, bool) else value
             for field, value in fields.items()

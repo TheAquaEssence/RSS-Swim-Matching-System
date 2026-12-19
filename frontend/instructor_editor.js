@@ -480,7 +480,7 @@ function populateInstructorEditDropdowns() {
     if (!sel) return;
     sel.innerHTML =
       '<option value="">(none)</option>' +
-      options.map((o) => `<option value="${esc(String(o.id))}">${esc(o.name)}</option>`).join("");
+      options.map((o) => `<option value="${esc(String(o.id))}"${o.retired ? " disabled" : ""}>${esc(o.name)}</option>`).join("");
   }
 
   fillSelect("instructor-edit-primary-color",   colors);

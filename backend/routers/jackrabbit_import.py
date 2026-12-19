@@ -113,6 +113,7 @@ class JackrabbitImportDependencies:
     get_settings: Callable[[], dict]
     validate_settings: Callable[[dict], None]
     save_settings: Callable[[dict], None]
+    retired_traits: Callable[[], dict[str, set[str]]]
     import_classes: Callable[..., tuple[str, list[str]]]
     import_students: Callable[..., tuple[str, list[str]]]
     import_instructors: Callable[..., tuple[str, list[str]]]
@@ -189,6 +190,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                     history_writer.writerow(dict(zip(['swimmer_id', 'instructor_id', 'session', 'num_sessions'], (*key, 1))))
             history_path.write_text(history_output.getvalue(), encoding='utf-8')
 
+            retired = deps.retired_traits()
             with deps.settings_lock:
                 settings = deps.get_settings()
                 candidate = deepcopy(settings)
@@ -202,7 +204,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                     preview = deps.repository.preview_instructors_import(instructors_csv)
                     instructor_result = deps.repository.apply_instructors_import(
                         instructors_csv, [str(row["instructor_id"]) for row in preview.get("new", [])],
-                        imported_by=operator, connection=connection,
+                        imported_by=operator, connection=connection, retired=retired,
                     )
                     pairing_result = {"imported": 0, "skipped": 0, "sessions": []}
                     if bundle.row_counts.get(PAIRINGS_FILE, 0):

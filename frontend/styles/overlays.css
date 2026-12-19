@@ -328,6 +328,7 @@ html[data-theme="light"] .drawer-close:hover {
   letter-spacing: 0.4px;
 }
 
+.rankings-editor-item[draggable="false"],
 .reference-editor-item {
   cursor: default;
 }

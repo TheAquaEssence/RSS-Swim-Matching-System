@@ -37,7 +37,7 @@ test("Selected-file editor renders qualifications and preserves padded trait IDs
     source_file_name: "instructors.csv",
     source_version: "original",
     colors: [{ id: "001", name: "Padded" }, { id: "1", name: "Plain" }],
-    styles: [{ id: "002", name: "Padded style" }, { id: "2", name: "Plain style" }],
+    styles: [{ id: "002", name: "Padded style", retired: true }, { id: "2", name: "Plain style" }],
     instructors: [{
       name: "Sample Instructor",
       source_row_number: 2,
@@ -71,8 +71,13 @@ test("Selected-file editor renders qualifications and preserves padded trait IDs
   ]), [
     ["1", "Yes"], ["0", "No"], ["", "Not set"],
     ["001", "Padded (001)"], ["1", "Plain (1)"],
-    ["002", "Padded style (002)"], ["2", "Plain style (2)"],
+    ["002", "Padded style (002) (retired)"], ["2", "Plain style (2)"],
   ]);
+
+  for (const select of selects.slice(5)) {
+    assert.equal(select.children.find((option) => option.value === "002").disabled, true);
+    assert.equal(select.children.find((option) => option.value === "2").disabled, false);
+  }
 
   selects[2].value = "0";
   selects[2].listeners.change();

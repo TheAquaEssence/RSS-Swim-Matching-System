@@ -259,13 +259,12 @@ def test_rankings_editor_wires_load_save_and_edit_buttons():
     assert 'await postJson("/api/rankings_editor/save", {' in source
     assert 'getRequiredElement("swimmerTypeColorRankingsEditButton")' in source
     assert 'getRequiredElement("swimmerTypeStyleRankingsEditButton")' in source
-    assert 'Adding a new ${rankingsEditorState.item_singular} inserts it at rank #1 for every swimmer type.' in source
+    assert 'New items take the first available rank for every swimmer type.' in source
 
 
-def test_rankings_editor_supports_arrow_buttons_and_delete():
+def test_rankings_editor_supports_arrow_buttons():
     source = REFERENCE_EDITORS_JS.read_text(encoding="utf-8")
-    assert "function moveRankingsEditorItemByOffset(" in source
-    assert "function deleteRankingsEditorItem(" in source
+    assert "function moveRankingEditorItem(" in source
     assert 'moveUp.textContent = "\\u2191";' in source
     assert 'moveDown.textContent = "\\u2193";' in source
 

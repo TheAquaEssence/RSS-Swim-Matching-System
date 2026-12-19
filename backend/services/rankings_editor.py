@@ -3,8 +3,34 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from core.reference_values import is_retired
 from core.roster_scope import InputValidationError
 from core.scoring.ranking_loader import reference_ids, validate_rankings
+
+
+def draft_orders(
+    rankings: list[dict], lookup: list[dict], types: list[dict], id_col: str,
+) -> dict[str, list[str]]:
+    """Preserve saved orders and put unranked retired items last for new types."""
+    by_type: dict[str, list[tuple[int, str]]] = {}
+    ids = [row[id_col].strip() for row in sorted(lookup, key=is_retired)]
+    for row in rankings:
+        item_id = (row.get(id_col) or "").strip()
+        if item_id not in ids:
+            continue
+        try:
+            rank = int(row.get("rank") or "")
+        except ValueError:
+            continue
+        type_id = row.get("swimmer_type_id", "").strip()
+        by_type.setdefault(type_id, []).append((rank, item_id))
+
+    orders = {}
+    for row in types:
+        type_id = row.get("swimmer_type_id", "").strip()
+        ranked = sorted(by_type.get(type_id, []), key=lambda entry: entry[0])
+        orders[type_id] = list(dict.fromkeys([item_id for _, item_id in ranked] + ids))
+    return orders
 
 
 def build_ranking_rows(
@@ -44,6 +70,8 @@ def build_ranking_rows(
                 raise InputValidationError(f"Duplicate rankings item ID {raw_id!r}")
             assigned_id = raw_id
             existing = existing_by_id[assigned_id]
+            if is_retired(existing) and existing[item_name_col] != name:
+                raise InputValidationError("Retired values cannot be renamed")
             row = existing if existing[item_name_col] == name else {**existing, item_name_col: name}
         else:
             assigned_id = str(next_id)
@@ -52,6 +80,9 @@ def build_ranking_rows(
             row.update({item_id_col: assigned_id, item_name_col: name})
         updated_by_id[assigned_id] = row
         item_ids_by_key[client_key] = assigned_id
+
+    if existing_by_id.keys() - updated_by_id.keys():
+        raise InputValidationError("Saved values cannot be deleted. Retire them in Add / edit.")
 
     # Keep the lookup order separate from preferences, which can differ by swimmer type.
     updated_lookup_rows = [
