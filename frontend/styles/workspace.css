@@ -1,7 +1,9 @@
 /* Shared Aqua Essence desktop shell and design-system primitives.
-   Loaded last by both Matching and Explainability. */
+   Shared by Matching and Explainability before view-specific overrides. */
 
 :root {
+  --font-ui: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --workspace-sidebar-width: 228px;
   --workspace-header-height: 76px;
   --workspace-content-width: 1180px;
@@ -25,7 +27,17 @@ body {
 }
 
 body {
-  background: var(--bg, var(--x-bg)) !important;
+  background: var(--bg, var(--x-bg));
+  font-family: var(--font-ui);
+  font-synthesis-weight: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+code, pre {
+  font-family: var(--font-mono);
 }
 
 .skip-link {
@@ -107,8 +119,6 @@ body {
 
 .app-sidebar .app-title {
   color: var(--text, var(--x-text));
-  background: none;
-  -webkit-text-fill-color: currentColor;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.2;
@@ -132,7 +142,6 @@ body {
 }
 
 .app-sidebar .product-nav {
-  order: initial;
   display: grid;
   gap: 4px;
   width: 100%;
@@ -187,7 +196,7 @@ body {
   border: 1px solid var(--border, var(--x-border));
   border-radius: 8px;
   color: var(--muted, var(--x-muted));
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
 }
@@ -331,6 +340,11 @@ body {
   border-color: var(--primary-strong, var(--x-primary-strong));
 }
 
+.app-main {
+  display: grid;
+  gap: 20px;
+}
+
 .app-main,
 .content {
   width: 100%;
@@ -427,6 +441,11 @@ summary:focus-visible,
 .layout {
   min-height: calc(100vh - var(--workspace-header-height) - 48px);
   margin-top: 0;
+}
+
+/* The layout floor does not disable viewport queries at higher zoom. */
+@media (max-width: 1050px) {
+  .app-header { gap: 12px; }
 }
 
 @media (max-width: 1180px) {

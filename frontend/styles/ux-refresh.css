@@ -1,29 +1,8 @@
-/* Focused operator-workflow refinement. Loaded last to preserve feature styles. */
-
-:root {
-  --content-width: 1180px;
-  --surface-raised: color-mix(in srgb, var(--card) 94%, white 6%);
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
-}
+/* Matching controls and review surfaces. Shared shell rules live in workspace.css. */
 
 body {
   font-size: 15px;
   line-height: 1.5;
-}
-
-.app-header {
-  min-height: 76px;
-  padding: 12px clamp(18px, 3vw, 42px);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-}
-
-.app-title { font-size: 21px; letter-spacing: -0.45px; }
-.app-subtitle { margin-top: 1px; font-size: 12px; letter-spacing: 0; }
-
-.app-main {
-  max-width: var(--content-width);
-  margin-top: 28px;
-  gap: 20px;
 }
 
 .card {
@@ -58,22 +37,6 @@ body {
   text-transform: uppercase;
 }
 
-.step-badge {
-  flex: 0 0 auto;
-  padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--primary) 9%, transparent);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.step-badge-success {
-  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
-  background: color-mix(in srgb, var(--success) 9%, transparent);
-}
-
 .setup-card .file-row {
   min-height: 72px;
   margin: 0 -12px;
@@ -85,14 +48,7 @@ body {
 .setup-card .file-row + .file-row { margin-top: 4px; }
 .setup-card .file-row:hover { background: color-mix(in srgb, var(--primary) 4%, transparent); }
 .file-label { font-size: 14px; }
-.file-meta { font-family: 'Outfit', system-ui, sans-serif; font-size: 12.5px; }
 .file-meta.valid::before { content: '✓ '; font-weight: 700; }
-
-.button,
-.theme-toggle,
-.product-nav-link {
-  min-height: 40px;
-}
 
 .button { padding: 9px 15px; border-radius: 9px; }
 .button:focus-visible,
@@ -149,24 +105,6 @@ summary:focus-visible {
 .results-table tbody tr:hover td { background: color-mix(in srgb, var(--primary) 5%, transparent); }
 .profile-link { text-decoration-style: solid; text-decoration-thickness: 1px; }
 
-.details-summary {
-  position: relative;
-  padding-right: 32px;
-}
-
-.details-summary::after {
-  content: '+';
-  position: absolute;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-  font-size: 22px;
-  font-weight: 400;
-}
-
-details[open] > .details-summary::after { content: '−'; }
-
 .theme-icon {
   width: 14px;
   height: 14px;
@@ -200,22 +138,15 @@ details[open] > .details-summary::after { content: '−'; }
 }
 
 @media (max-width: 900px) {
-  .results-summary { grid-template-columns: repeat(3, 1fr); }
   .header-right { flex-wrap: wrap; justify-content: flex-end; }
   .operator-field { display: none; }
 }
 
 @media (max-width: 640px) {
-  .app-main { margin-top: 14px; padding-inline: 10px; }
   .card { padding: 18px; border-radius: 14px; }
   .section-heading { flex-direction: column; gap: 10px; }
-  .results-summary { grid-template-columns: repeat(2, 1fr); }
   .setup-card .file-row { margin-inline: 0; }
   .file-row-right { width: 100%; }
   .file-row-right .button { flex: 1; }
   .actions-row .button { width: 100%; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }

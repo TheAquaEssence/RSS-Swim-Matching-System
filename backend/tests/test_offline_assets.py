@@ -95,7 +95,7 @@ def test_vendored_offline_assets_exist():
     ]
     required += [
         FRONTEND / "vendor" / "fonts" / "outfit" / f"outfit-latin-{weight}-normal.woff2"
-        for weight in (300, 400, 500, 600, 700)
+        for weight in (400, 500, 600, 700)
     ]
     required += [
         FRONTEND / "vendor" / "fonts" / "jetbrains-mono"
@@ -151,3 +151,15 @@ def test_fonts_css_declares_expected_families():
     text = (FRONTEND / "vendor" / "fonts" / "fonts.css").read_text(encoding="utf-8")
     assert "font-family: 'Outfit'" in text
     assert "font-family: 'JetBrains Mono'" in text
+
+
+def test_offline_font_declarations_match_shipped_files(client):
+    fonts = FRONTEND / "vendor" / "fonts"
+    css = (fonts / "fonts.css").read_text(encoding="utf-8")
+    declared = {fonts / name for name in re.findall(r"""url\(['"]?([^'")]+\.woff2)""", css)}
+    assert declared == set(fonts.rglob("*.woff2"))
+    for path in declared:
+        response = client.get("/" + path.relative_to(FRONTEND).as_posix())
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("font/woff2")
+        assert response.content == path.read_bytes()

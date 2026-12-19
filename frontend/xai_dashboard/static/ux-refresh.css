@@ -23,11 +23,7 @@ html[data-theme="light"] {
   --x-primary-strong: #2f5fe6;
 }
 
-body {
-  background: radial-gradient(1100px 650px at 20% 0%, color-mix(in srgb, var(--x-primary) 10%, var(--x-bg)), var(--x-bg));
-  color: var(--x-text);
-  font-family: 'Outfit', system-ui, -apple-system, sans-serif;
-}
+body { color: var(--x-text); }
 
 .xai-header-shell,
 .top-bar,
@@ -37,15 +33,6 @@ body {
 }
 
 .xai-header-shell { backdrop-filter: blur(12px); }
-.top-bar { min-height: 76px; padding-inline: clamp(18px, 3vw, 42px); box-shadow: none; }
-.brand { color: var(--x-text); font-size: 1.3rem; letter-spacing: -0.02em; }
-.brand small { color: var(--x-muted); letter-spacing: 0; }
-
-.product-nav { border-color: var(--x-border); background: color-mix(in srgb, var(--x-surface) 76%, transparent); }
-.product-nav-link { min-height: 40px; display: inline-flex; align-items: center; color: var(--x-muted); }
-.product-nav-link.active { color: var(--x-text); background: color-mix(in srgb, var(--x-primary) 22%, transparent); }
-
-.header-actions { display: flex; align-items: center; gap: 8px; }
 .btn { min-height: 40px; border-radius: 9px; font-family: inherit; font-weight: 600; }
 .btn-outline { color: var(--x-muted); border-color: var(--x-border); }
 .btn-outline:hover { color: var(--x-text); background: color-mix(in srgb, var(--x-primary) 8%, var(--x-surface)); }
@@ -118,8 +105,4 @@ tbody tr.clickable-row:hover { background: color-mix(in srgb, var(--x-primary) 7
   .theme-control { display: none; }
   .summary-row { gap: 8px; }
   .stat-card { padding: 0.85rem; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

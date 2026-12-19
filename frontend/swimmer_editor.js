@@ -146,13 +146,14 @@
   });
   document.getElementById("swimmersEditButton").addEventListener("click", async () => {
     if (dialog.open) return;
-    dialog.showModal();
-    status.textContent = "Loading swimmers…";
     form.hidden = true;
+    status.textContent = "Loading swimmers…";
+    dialog.showModal();
     try {
       data = await request();
       renderList();
       form.hidden = false;
+      if (dialog.open) (data.swimmers.length ? select : close).focus();
       status.textContent = data.swimmers.length ? "" : "No swimmers in the selected file.";
     } catch (error) {
       status.textContent = error.message;
@@ -162,6 +163,7 @@
       select.replaceChildren();
       save.disabled = true;
       dirty = false;
+      if (dialog.open) close.focus();
     }
   });
 })();

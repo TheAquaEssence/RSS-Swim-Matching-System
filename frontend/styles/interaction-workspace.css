@@ -110,7 +110,7 @@ html[data-theme="light"] .drawer-close:hover {
 
 .profile-field-label {
   margin: 0;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.08em;
 }
@@ -126,7 +126,7 @@ html[data-theme="light"] .drawer-close:hover {
   margin: 20px 0 0;
   padding: 16px 0 6px;
   color: var(--primary);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.1em;
@@ -242,7 +242,7 @@ html[data-theme="light"] .drawer-close:hover {
   border-radius: 9px;
   color: var(--text);
   background: var(--card-2);
-  font-family: 'Outfit', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
 }
 
@@ -293,7 +293,7 @@ html[data-theme="light"] .drawer-close:hover {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
@@ -527,14 +527,6 @@ html[data-theme="light"] .instructor-editor-table th {
 
   .staffing-overview-tiles {
     grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .profile-drawer,
-  .drawer-backdrop,
-  .session-year-body {
-    transition: none;
   }
 }
 

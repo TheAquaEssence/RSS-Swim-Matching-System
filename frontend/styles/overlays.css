@@ -255,7 +255,7 @@ html[data-theme="light"] .drawer-close:hover {
   border-radius: 50%;
   background: color-mix(in srgb, var(--primary) 26%, rgba(255,255,255,0.04));
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .rankings-editor-item-body {
@@ -547,7 +547,7 @@ html[data-theme="light"] .drawer-close:hover {
 .profile-field-label {
   display: block;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--muted);
@@ -654,7 +654,7 @@ html[data-theme="light"] .flag-card {
   background: rgba(166, 176, 195, 0.14);
   color: var(--muted);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -711,7 +711,7 @@ html[data-theme="light"] .flag-urgent .flag-card-severity {
 .flag-card-code {
   margin-top: 8px;
   color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-mono);
 }
 
 /* Clickable profile links in the results table */
