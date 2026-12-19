@@ -301,18 +301,6 @@ async function initializeUserInterface() {
     settingsFiles.refreshUiFromHost(settings),
     loadLatestGeneratedResult(),
   ]);
-  document.querySelectorAll('a[href^="#settings-"]').forEach(link => {
-    link.addEventListener("click", event => {
-      event.preventDefault();
-      showWorkspaceView("data", { updateHash: false, focusHeading: false });
-      window.history.replaceState(null, "", link.hash);
-      focusSettingsPanel(link.hash);
-    });
-  });
-  document.getElementById("returnToMatching")?.addEventListener("click", event => {
-    event.preventDefault();
-    showWorkspaceView("matching");
-  });
   syncWorkspaceViewFromHash();
 
   // Historical pairings — session selector (see session_selector.js)

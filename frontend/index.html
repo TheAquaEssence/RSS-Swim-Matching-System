@@ -512,7 +512,7 @@
       <button class="button button-secondary" id="rankings-editor-add-button" type="button">Add</button>
     </div>
 
-    <div id="rankings-editor-error" class="rankings-editor-error hidden"></div>
+    <div id="rankings-editor-error" class="rankings-editor-error hidden" role="alert"></div>
     <ul id="rankings-editor-list" class="rankings-editor-list"></ul>
 
     <div class="rankings-editor-actions">
@@ -536,7 +536,7 @@
       <button class="button button-secondary" id="reference-editor-add-button" type="button">Add</button>
     </div>
 
-    <div id="reference-editor-error" class="rankings-editor-error hidden"></div>
+    <div id="reference-editor-error" class="rankings-editor-error hidden" role="alert"></div>
     <ul id="reference-editor-list" class="rankings-editor-list"></ul>
 
     <div class="rankings-editor-actions">
@@ -555,7 +555,7 @@
     </div>
 
     <div id="reference-editor-form-fields" class="reference-editor-form-fields"></div>
-    <div id="reference-editor-form-error" class="rankings-editor-error hidden"></div>
+    <div id="reference-editor-form-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="rankings-editor-actions">
       <button class="button button-ghost" id="reference-editor-form-cancel" type="button">Cancel</button>
@@ -578,7 +578,7 @@
     <div class="rankings-editor-toolbar instructor-style-color-editor-toolbar">
       <label class="rankings-editor-picker instructor-style-color-search">
         <span>Find instructor</span>
-        <input id="instructor-style-color-editor-search" class="rankings-editor-input" type="text" placeholder="Search by name, ID or position" />
+        <input id="instructor-style-color-editor-search" class="rankings-editor-input" type="search" placeholder="Search by name, ID or position" />
       </label>
       <div class="rankings-editor-meta" id="instructor-style-color-editor-meta">Loading instructor file...</div>
     </div>
@@ -646,7 +646,7 @@
       <button class="button button-ghost instructor-import-undo-btn hidden" id="instructor-import-undo-btn" type="button"
         aria-labelledby="instructor-import-undo-btn instructor-editor-title">Undo</button>
     </div>
-    <div id="instructor-editor-error" class="rankings-editor-error hidden"></div>
+    <div id="instructor-editor-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-editor-table-wrap">
       <table class="results-table instructor-editor-table">
@@ -678,7 +678,7 @@
       <button class="drawer-close" id="instructor-edit-form-close" type="button" aria-label="Close instructor edit form">&times;</button>
     </div>
 
-    <div id="instructor-edit-form-error" class="rankings-editor-error hidden"></div>
+    <div id="instructor-edit-form-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-edit-form-body">
       <div class="instructor-defaults-grid">
@@ -752,11 +752,11 @@
     </div>
 
     <div class="rankings-editor-meta" id="instructor-import-review-meta"></div>
-    <div id="instructor-import-review-error" class="rankings-editor-error hidden"></div>
+    <div id="instructor-import-review-error" class="rankings-editor-error hidden" role="alert"></div>
 
     <div class="instructor-import-review-toolbar">
       <input id="instructor-import-review-search" aria-label="Filter by name or ID" class="rankings-editor-input instructor-import-review-search"
-        type="text" placeholder="Filter by name or ID&hellip;" autocomplete="off" />
+        type="search" placeholder="Filter by name or ID&hellip;" autocomplete="off" />
       <button class="button button-ghost" id="instructor-import-accept-all" type="button">Accept all</button>
       <button class="button button-ghost" id="instructor-import-skip-all" type="button">Skip all</button>
     </div>

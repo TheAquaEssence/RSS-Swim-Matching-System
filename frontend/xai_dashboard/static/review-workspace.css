@@ -844,3 +844,7 @@ html[data-theme="light"] .filter-bar {
   opacity: 0.55;
   cursor: default;
 }
+
+.detail-panel.hidden {
+  box-shadow: none;
+}

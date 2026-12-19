@@ -650,8 +650,14 @@ html[data-theme="light"] .results-stat {
     justify-content: flex-start;
   }
 
-  .results-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .results-stat,
+  html[data-theme="light"] .results-stat {
+    padding: 12px 10px;
+    justify-content: space-between;
+  }
+
+  .results-stat .stat-value {
+    font-size: 21px;
   }
 
   .data-settings-layout {

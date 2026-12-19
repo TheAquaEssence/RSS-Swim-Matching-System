@@ -85,7 +85,7 @@
       if (key === "classes" || key === "swimmers") {
         meta.textContent = key === "classes" ? "Select the class roster first" : "Select the swimmer profiles";
       } else {
-        meta.classList.add(isHistoricalPairings ? "valid" : "missing");
+        if (!isHistoricalPairings) meta.classList.add("missing");
         meta.textContent = "No file selected";
       }
     } else {

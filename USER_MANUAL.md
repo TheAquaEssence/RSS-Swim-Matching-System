@@ -93,7 +93,7 @@ Check the counts and IDs beside the file name before generating.
 - **Complete** means the saved profile has the required fields. Each booking
   still needs an instructor with the appropriate qualifications.
 - **Missing** means the ID has no saved profile. In **Manage Instructors**,
-  use **Import CSV** with instructor IDs and names. Review changes before
+  use **Import CSV or Excel** with instructor IDs and names. Review changes before
   applying them. If the database is empty, start in **Data & settings** →
   **Manage instructors**, then enable saved profiles in Matching.
 - **Incomplete** means the ID exists but needs attention. Match the ID beside
@@ -115,8 +115,9 @@ to fill in anything that is not set.
 
 ### Step 3: Choose teaching history for this run
 
-Open **Data & settings** and look under **Historical pairings**. Check the
-source shown next to **This run** before generating.
+Select **Choose history** in Matching to open **Historical pairings** in
+**Data & settings**. Check the source next to **This run**, then select
+**Back to Matching** when you are ready.
 
 - **Select file** chooses a history CSV for this run. A new bundle selects
   its own archived links. Selecting a different class file clears that choice.
@@ -205,7 +206,13 @@ After a successful run, the UI shows:
 
 Select a result row to open its review drawer, or select a swimmer or instructor
 name to open profile details. Use the result search and review-status filter to
-narrow a large run.
+narrow a large run. Search by name, ID or reason. **Clear filters** restores
+all rows. CSV and PDF downloads include the full run.
+
+In **Explainability**, choose **All decisions** to search by name or ID.
+Select a decision and use **Previous** and **Next** to follow the current
+filter and sort order. Opening a flagged decision from **Review summary**
+keeps you within the flagged list. Press Escape to return to the list.
 
 Both members of an unassigned fixed pair show the same booking reason. Review
 missing information, qualifications and blocking instructor requests first.
