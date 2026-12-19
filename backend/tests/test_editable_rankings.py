@@ -152,15 +152,14 @@ def test_selected_partner_staff_editor_preserves_trait_ids(app, tmp_path, primar
 @pytest.mark.parametrize(("choice", "expected"), [("1", 0), ("001", 100)])
 def test_repeated_extreme_traits_still_assign_the_only_instructor(app, choice, expected):
     client, services = app
-    for kind in ("color", "style"):
-        payload = _editor_payload(client, kind)
-        payload["items"].pop()
-        for typ in payload["swimmer_types"]:
-            typ["item_keys"].remove("existing-spare")
-        saved = client.post(SAVE, json=payload)
-        assert saved.is_success, saved.text
-
     files = services.state.settings["last_selected_files"]
+    for kind, lookup in (("color", "personality_colors"), ("style", "instructor_styles")):
+        for key in (lookup, f"swimmer_type_{kind}_rankings"):
+            path = Path(files[key])
+            with path.open(encoding="utf-8", newline="") as source:
+                header, *rows = csv.reader(source)
+            column = header.index(f"{kind}_id")
+            _write(path, header, [row for row in rows if row[column] != "spare"])
     _edit_csv(Path(files["instructors"]), lambda rows: rows[0].update(
         primary_color_id=choice, secondary_color_id=choice,
         primary_style_id=choice, secondary_style_id=choice,
@@ -353,7 +352,7 @@ def test_rename_frees_the_old_name_for_addition_in_the_same_save(app):
 
 
 @pytest.mark.parametrize("kind", ["color", "style"])
-@pytest.mark.parametrize("change", ["start", "middle", "end", "rename", "reorder", "delete"])
+@pytest.mark.parametrize("change", ["start", "middle", "end", "rename", "reorder", "retire"])
 def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):
     client, services = app
     payload = _editor_payload(client, kind)
@@ -377,10 +376,14 @@ def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):
     elif change == "reorder":
         type_orders[0].reverse()
     else:
-        expected_count = 2
-        items.pop()
-        for order in type_orders:
-            order.remove("existing-spare")
+        lookup = "personality_colors" if kind == "color" else "instructor_styles"
+        references = client.post("/api/reference_table/load", json={"purpose": lookup}).json()["items"]
+        references[0]["retired"] = True
+        saved = client.post("/api/reference_table/save", json={"purpose": lookup, "items": references})
+        assert saved.is_success, saved.text
+        payload = _editor_payload(client, kind)
+        assert payload["items"][0]["retired"]
+        expected_name = "Padded (retired)"
 
     selected_key = "new" if selected_id == "2" else f"existing-{selected_id}"
     expected_rank = type_orders[0].index(selected_key) + 1
@@ -388,7 +391,7 @@ def test_reference_edits_round_trip_to_score_and_explanation(app, kind, change):
     original_profiles = Path(files["instructors"]).read_bytes()
     saved = client.post(SAVE, json=payload)
     assert saved.is_success, saved.text
-    assert saved.json()["lookup_updated"] is (change != "reorder")
+    assert saved.json()["lookup_updated"] is (change not in {"reorder", "retire"})
     assert Path(files["instructors"]).read_bytes() == original_profiles
     reloaded = _editor_payload(client, kind)
     assert len(reloaded["items"]) == expected_count
@@ -554,28 +557,45 @@ def test_padded_ids_stay_distinct_through_save_to_explanation(app, saved_profile
 
 
 @pytest.mark.parametrize("kind", ["color", "style"])
-def test_separate_lookup_removal_keeps_rankings_and_profiles_until_staff_edit_them(app, kind):
+def test_reference_editor_rejects_deletion_without_writes(app, kind):
     client, services = app
     lookup_key = "personality_colors" if kind == "color" else "instructor_styles"
     files = services.state.settings["last_selected_files"]
     ranking_path = Path(files[f"swimmer_type_{kind}_rankings"])
     instructor_path = Path(files["instructors"])
-    before = {path: path.read_bytes() for path in (ranking_path, instructor_path)}
+    before = {path: path.read_bytes() for path in (ranking_path, instructor_path, Path(files[lookup_key]))}
 
     lookup = client.post("/api/reference_table/load", json={"purpose": lookup_key}).json()
     saved = client.post("/api/reference_table/save", json={
         "purpose": lookup_key,
         "items": [item for item in lookup["items"] if item["id"] != "spare"],
     })
-    assert saved.is_success, saved.text
+    assert saved.status_code == 400
+    assert "cannot be deleted" in saved.json()["error"]
     assert {path: path.read_bytes() for path in before} == before
 
-    stale_run = _generate(client)
-    assert stale_run.status_code == 400
-    assert "unknown lookup ID" in stale_run.json()["error"]
-    payload = _editor_payload(client, kind)
-    assert [item["id"] for item in payload["items"]] == ["001", "1"]
-    assert client.post(SAVE, json=payload).is_success
-    assert instructor_path.read_bytes() == before[instructor_path]
+
+def test_retirement_preserves_frozen_results_and_default_scores(app):
+    client, services = app
+    _select_demo_traits(services, colors=("4", "3"), styles=("1", "2"))
+    original, = _generate(client).json()["matches"]
+    job = Path(services.state.last_job_dir)
+    snapshot = {path: path.read_bytes() for path in (job / "reference_inputs").glob("*.csv")}
+    for purpose, selected in (("personality_colors", "4"), ("instructor_styles", "1")):
+        items = client.post("/api/reference_table/load", json={"purpose": purpose}).json()["items"]
+        next(item for item in items if item["id"] == selected)["retired"] = True
+        saved = client.post("/api/reference_table/save", json={"purpose": purpose, "items": items})
+        assert saved.is_success, saved.text
+
+    assert {path: path.read_bytes() for path in snapshot} == snapshot
+    with TestClient(server.create_app(_test_services(services.paths.app_data_root))) as reopened:
+        previous = reopened.get("/xai/api/match/0").json()["breakdown"]
+        assert previous["score"] == original["compatibility_score"]
+        assert "(retired)" not in previous["detail"]["primary_color"]["label"]
+
     services.state.last_generate_started_at = 0
-    assert _generate(client).is_success
+    current, = _generate(client).json()["matches"]
+    assert current["compatibility_score"] == original["compatibility_score"]
+    profile = client.get("/api/profile/instructor/01").json()["profile"]
+    for kind in ("color", "style"):
+        assert profile[f"primary_{kind}_name"].endswith(" (retired)")

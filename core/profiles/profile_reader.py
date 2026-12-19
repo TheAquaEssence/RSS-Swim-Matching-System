@@ -10,6 +10,7 @@ from typing import Any, Optional, Union
 
 import pandas as pd
 
+from core.reference_values import reference_label
 from core.swimmer_types import coerce_swimmer_type_id
 
 
@@ -21,7 +22,7 @@ def _load_lookup(path: Optional[Union[str, Path]], key_col: str, value_col: str)
     if not path.exists():
         return {}
     df = pd.read_csv(path, dtype=str, keep_default_na=False)
-    return dict(zip(df[key_col].str.strip(), df[value_col]))
+    return {row[key_col].strip(): reference_label(row, value_col) for row in df.to_dict("records")}
 
 
 def _safe_int_or_none(val: Any) -> Optional[int]:

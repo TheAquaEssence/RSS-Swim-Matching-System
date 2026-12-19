@@ -70,56 +70,18 @@
     rankingsEditorState = null;
   }
 
-  function moveRankingEditorItem(swimmerTypeId, draggedKey, targetKey, placeAfter) {
-    if (!rankingsEditorState || !draggedKey || !targetKey || draggedKey === targetKey) return;
+  // Existing preferences keep their retired slots. Only reorder the active subset.
+  function moveRankingEditorItem(swimmerType, draggedKey, targetKey, placeAfter) {
+    const active = swimmerType.items.filter((item) => !item.retired);
+    const from = active.findIndex((item) => item.client_key === draggedKey);
+    const to = active.findIndex((item) => item.client_key === targetKey);
+    if (from < 0 || to < 0 || from === to) return;
 
-    const swimmerType = rankingsEditorState.swimmer_types.find((entry) => entry.id === swimmerTypeId);
-    if (!swimmerType) return;
-
-    const draggedIndex = swimmerType.items.findIndex((item) => item.client_key === draggedKey);
-    const targetIndex = swimmerType.items.findIndex((item) => item.client_key === targetKey);
-    if (draggedIndex < 0 || targetIndex < 0) return;
-
-    const [draggedItem] = swimmerType.items.splice(draggedIndex, 1);
-    let insertIndex = targetIndex;
-    if (draggedIndex < targetIndex) insertIndex -= 1;
-    if (placeAfter) insertIndex += 1;
-
-    swimmerType.items.splice(insertIndex, 0, draggedItem);
+    const [dragged] = active.splice(from, 1);
+    active.splice(to - Number(from < to) + Number(placeAfter), 0, dragged);
+    let index = 0;
+    swimmerType.items = swimmerType.items.map((item) => item.retired ? item : active[index++]);
     normalizeRankingsEditorItems(swimmerType);
-  }
-
-  function moveRankingsEditorItemByOffset(swimmerTypeId, clientKey, offset) {
-    if (!rankingsEditorState || !offset) return;
-
-    const swimmerType = rankingsEditorState.swimmer_types.find((entry) => entry.id === swimmerTypeId);
-    if (!swimmerType) return;
-
-    const currentIndex = swimmerType.items.findIndex((item) => item.client_key === clientKey);
-    const nextIndex = currentIndex + offset;
-    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= swimmerType.items.length) return;
-
-    const [item] = swimmerType.items.splice(currentIndex, 1);
-    swimmerType.items.splice(nextIndex, 0, item);
-    normalizeRankingsEditorItems(swimmerType);
-  }
-
-  function deleteRankingsEditorItem(clientKey) {
-    if (!rankingsEditorState || !clientKey) return;
-
-    const totalItems = getRankingsEditorItems().length;
-    if (totalItems <= 1) {
-      setRankingsEditorError(`At least one ${rankingsEditorState.item_singular} must remain.`);
-      return;
-    }
-
-    rankingsEditorState.swimmer_types.forEach((swimmerType) => {
-      swimmerType.items = swimmerType.items.filter((item) => item.client_key !== clientKey);
-      normalizeRankingsEditorItems(swimmerType);
-    });
-
-    setRankingsEditorError("");
-    renderRankingsEditor();
   }
 
   function renderRankingsEditor() {
@@ -147,7 +109,7 @@
       fileMeta.textContent = `${rankName} + ${lookupName}`;
     }
     if (hint) {
-      hint.textContent = `Edit names here or use drag and arrows to reorder. Adding a new ${rankingsEditorState.item_singular} inserts it at rank #1 for every swimmer type.`;
+      hint.textContent = `Drag or use arrows to reorder. New items take the first available rank for every swimmer type. Retired items keep their rank.`;
     }
     if (input) {
       input.placeholder = `Add a new ${rankingsEditorState.item_singular}`;
@@ -165,11 +127,24 @@
 
     rankingsEditorListScrollTop = list.scrollTop;
     list.replaceChildren();
+    const active = swimmerType.items.filter((item) => !item.retired);
     swimmerType.items.forEach((item, index) => {
       const li = document.createElement("li");
       li.className = "rankings-editor-item";
-      li.draggable = true;
+      li.draggable = !item.retired;
       li.dataset.clientKey = item.client_key;
+
+      const rank = document.createElement("span");
+      rank.className = "rankings-editor-rank";
+      rank.textContent = `#${index + 1}`;
+
+      if (item.retired) {
+        const label = document.createElement("span");
+        label.textContent = `${item.name} (retired)`;
+        li.append(rank, label);
+        list.append(li);
+        return;
+      }
 
       li.addEventListener("dragstart", (event) => {
         rankingsEditorDragKey = item.client_key;
@@ -201,13 +176,9 @@
       li.addEventListener("drop", (event) => {
         event.preventDefault();
         li.classList.remove("drag-over");
-        moveRankingEditorItem(swimmerType.id, rankingsEditorDragKey, item.client_key, rankingsEditorDropAfter);
+        moveRankingEditorItem(swimmerType, rankingsEditorDragKey, item.client_key, rankingsEditorDropAfter);
         renderRankingsEditor();
       });
-
-      const rank = document.createElement("span");
-      rank.className = "rankings-editor-rank";
-      rank.textContent = `#${index + 1}`;
 
       const body = document.createElement("div");
       body.className = "rankings-editor-item-body";
@@ -244,16 +215,17 @@
       const controls = document.createElement("div");
       controls.className = "rankings-editor-item-controls";
 
+      const activeIndex = active.indexOf(item);
       const moveUp = document.createElement("button");
       moveUp.type = "button";
       moveUp.className = "rankings-editor-icon-button";
       moveUp.textContent = "\u2191";
       moveUp.title = "Move up";
       moveUp.setAttribute("aria-label", `${moveUp.title} ${item.name}`);
-      moveUp.disabled = index === 0;
+      moveUp.disabled = activeIndex === 0;
       moveUp.addEventListener("click", (event) => {
         event.preventDefault();
-        moveRankingsEditorItemByOffset(swimmerType.id, item.client_key, -1);
+        moveRankingEditorItem(swimmerType, item.client_key, active[activeIndex - 1].client_key, false);
         renderRankingsEditor();
       });
 
@@ -263,10 +235,10 @@
       moveDown.textContent = "\u2193";
       moveDown.title = "Move down";
       moveDown.setAttribute("aria-label", `${moveDown.title} ${item.name}`);
-      moveDown.disabled = index === swimmerType.items.length - 1;
+      moveDown.disabled = activeIndex === active.length - 1;
       moveDown.addEventListener("click", (event) => {
         event.preventDefault();
-        moveRankingsEditorItemByOffset(swimmerType.id, item.client_key, 1);
+        moveRankingEditorItem(swimmerType, item.client_key, active[activeIndex + 1].client_key, true);
         renderRankingsEditor();
       });
 
@@ -305,14 +277,15 @@
 
     const clientKey = `new-${Date.now()}-${rankingsEditorAddCounter++}`;
     rankingsEditorState.swimmer_types.forEach((swimmerType) => {
-      swimmerType.items.unshift({
+      const firstActive = swimmerType.items.find((item) => !item.retired);
+      swimmerType.items.push({
         client_key: clientKey,
         id: null,
         name: newName,
         is_new: true,
-        rank: 1,
       });
-      normalizeRankingsEditorItems(swimmerType);
+      if (firstActive) moveRankingEditorItem(swimmerType, clientKey, firstActive.client_key, false);
+      else normalizeRankingsEditorItems(swimmerType);
     });
 
     if (input) input.value = "";
@@ -419,6 +392,8 @@
     return {
       client_key: item?.client_key ?? `new-${Date.now()}-${referenceEditorAddCounter++}`,
       id: item?.id ?? null,
+      retired: Boolean(item?.retired),
+      wasRetired: Boolean(item?.retired),
       fields,
     };
   }
@@ -586,6 +561,7 @@
     const list = getReferenceEditorElement("reference-editor-list");
     if (!list) return;
 
+    const canRetire = ["personality_colors", "instructor_styles"].includes(referenceEditorState.purpose);
     const titleMap = {
       personality_colors: "Edit Personality Colors",
       instructor_styles: "Edit Instructor Styles",
@@ -594,7 +570,9 @@
 
     if (title) title.textContent = titleMap[referenceEditorState.purpose] || "Edit Reference Table";
     if (subtitle) {
-      subtitle.textContent = `Review existing ${referenceEditorState.item_plural}, add new ones, and save changes back to the selected CSV files and rankings workbook.`;
+      subtitle.textContent = canRetire
+        ? "Retire a value to prevent new selections. Existing profiles and preferences keep it. You can undo retirement before saving."
+        : "Add or edit swimmer types and save changes to the selected files.";
     }
     if (fileMeta) fileMeta.textContent = getFileNameFromPath(referenceEditorState.path);
     if (addButton) addButton.textContent = `Add ${referenceEditorState.item_singular}`;
@@ -603,7 +581,7 @@
     list.replaceChildren();
     const visibleItems = referenceEditorState.items.filter((item) => !isHiddenReferenceEditorItem(item));
 
-    visibleItems.forEach((item) => {
+    visibleItems.forEach((item, index) => {
       const li = document.createElement("li");
       li.className = "rankings-editor-item reference-editor-item";
 
@@ -615,6 +593,8 @@
       const name = document.createElement("div");
       name.className = "rankings-editor-item-name";
       name.textContent = titleValue || `${referenceEditorState.item_singular} ${item.id ?? "new"}`;
+
+      if (item.retired) name.textContent += " (retired)";
 
       const meta = document.createElement("div");
       meta.className = "reference-editor-row-meta";
@@ -637,18 +617,37 @@
         openReferenceEditorForm("edit", item.client_key);
       });
 
-      const removeButton = document.createElement("button");
-      removeButton.type = "button";
-      removeButton.className = "rankings-editor-icon-button danger";
-      removeButton.textContent = "\u00D7";
-      removeButton.title = `Delete ${titleValue || referenceEditorState.item_singular}`;
-      removeButton.setAttribute("aria-label", removeButton.title);
-      removeButton.addEventListener("click", (event) => {
-        event.preventDefault();
-        deleteReferenceEditorItem(item.client_key);
-      });
+      if (canRetire && item.id != null) {
+        if (!item.wasRetired) {
+          const retire = document.createElement("button");
+          retire.type = "button";
+          retire.className = "button button-secondary";
+          retire.textContent = item.retired ? "Undo retirement" : "Retire";
+          retire.setAttribute("aria-label", `${retire.textContent} ${titleValue}`);
+          retire.addEventListener("click", () => {
+            item.retired = !item.retired;
+            setReferenceEditorError("");
+            renderReferenceEditor();
+            list.children[index]?.querySelector("[data-retire]")?.focus();
+          });
+          retire.dataset.retire = "";
+          if (!item.retired) controls.append(editButton);
+          controls.append(retire);
+        }
+      } else {
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "rankings-editor-icon-button danger";
+        removeButton.textContent = "\u00D7";
+        removeButton.title = `Delete ${titleValue || referenceEditorState.item_singular}`;
+        removeButton.setAttribute("aria-label", removeButton.title);
+        removeButton.addEventListener("click", (event) => {
+          event.preventDefault();
+          deleteReferenceEditorItem(item.client_key);
+        });
 
-      controls.append(editButton, removeButton);
+        controls.append(editButton, removeButton);
+      }
       li.append(body, controls);
       list.append(li);
     });
@@ -739,6 +738,7 @@
           client_key: item.client_key,
           id: item.id,
           fields: item.fields,
+          ...(item.retired && { retired: true }),
         })),
       });
 
@@ -843,9 +843,9 @@
         if (!rankingsEditorState || event.target !== rankingsEditorList) return;
         event.preventDefault();
         const swimmerType = rankingsEditorState.swimmer_types.find((entry) => entry.id === rankingsEditorState.activeSwimmerTypeId);
-        const lastKey = swimmerType?.items?.[swimmerType.items.length - 1]?.client_key;
+        const lastKey = swimmerType?.items.findLast((item) => !item.retired)?.client_key;
         if (!lastKey) return;
-        moveRankingEditorItem(swimmerType.id, rankingsEditorDragKey, lastKey, true);
+        moveRankingEditorItem(swimmerType, rankingsEditorDragKey, lastKey, true);
         renderRankingsEditor();
       });
     }

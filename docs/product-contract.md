@@ -241,7 +241,19 @@ reorder preferences for each swimmer type. Editor saves, matching and
 explainability require exactly one rank for each configured swimmer type and
 item, with ranks 1 through the number of items. Compatibility points and
 normalization use those counts. Color, style and swimmer-type IDs are strings
-and retain leading zeroes. The owner confirmed that captains have baby, adult and
+and retain leading zeroes.
+
+The optional `retired` column in the color and style lookup CSVs stores
+`1` for retired values. A missing column or blank field keeps a value active.
+Retirement preserves the ID, existing picks, ranking positions and scoring
+dimensions. New swimmer types list retired entries last by default. Staff
+can reorder active entries only. Profile edits and imports may retain a
+retired ID in the same field but cannot assign it anew. Frozen results use
+their own reference snapshot. The editors refuse deletion before writing.
+Permanent deletion requires a separate check for references or explicit
+confirmation of a displayed reference list.
+
+The owner confirmed that captains have baby, adult and
 adapted teaching capabilities. Enabling Captain in the instructor panel
 intentionally enables all three capability fields. The solver enforces those
 fields as usual; National Lifeguard certification alone does not establish them.

@@ -216,7 +216,8 @@
     return items
       .map((item) => ({
         id: String(item?.id ?? ""),
-        name: String(item?.fields?.[labelField] || item?.id || ""),
+        name: String(item?.fields?.[labelField] || item?.id || "") + (item.retired ? " (retired)" : ""),
+        retired: Boolean(item.retired),
       }))
       .filter((item) => item.id !== "");
   }

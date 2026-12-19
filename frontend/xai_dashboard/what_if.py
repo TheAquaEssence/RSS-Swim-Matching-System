@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from core.reference_values import reference_label
 from core.entity_ids import EntityId
 from core.roster_scope import InputValidationError
 from core.scoring.compatibility_scorer import CompatibilityScorer, aggregate_pair_score
@@ -70,10 +71,10 @@ class WhatIfEngine:
         self._swimmer_type_ids = {type_id for type_id, _ in color_rankings}
 
         colors = pd.read_csv(Path(source_dir) / "personality_colors.csv", dtype=str, keep_default_na=False)
-        self._color_labels = dict(zip(colors["color_id"].str.strip(), colors["color_name"]))
+        self._color_labels = {row["color_id"].strip(): reference_label(row, "color_name") for row in colors.to_dict("records")}
         styles = pd.read_csv(Path(source_dir) / "instructor_styles.csv", dtype=str, keep_default_na=False)
         style_ids = styles["style_id"].str.strip()
-        self._style_labels = dict(zip(style_ids, styles["style_name"]))
+        self._style_labels = {row["style_id"].strip(): reference_label(row, "style_name") for row in styles.to_dict("records")}
         self._style_codes = dict(zip(style_ids, styles["style_code"].str.strip()))
 
     def group_profiles(self, swimmer_id: EntityId) -> List[Optional[Dict]]:

@@ -48,13 +48,14 @@
     const isQualification = options === QUALIFICATION_OPTIONS;
     const current = value == null ? "" : String(isQualification ? Number(value) : value);
     const choices = [["", "Not set"], ...options.map((option) => [
-      String(option.id), isQualification ? option.name : `${option.name} (${option.id})`,
+      String(option.id), isQualification ? option.name : `${option.name} (${option.id})`, option.retired,
     ])];
     if (!choices.some(([id]) => id === current)) choices.push([current, `Unknown (${current})`]);
-    choices.forEach(([id, text]) => {
+    choices.forEach(([id, text, retired]) => {
       const element = document.createElement("option");
       element.value = id;
-      element.textContent = text;
+      element.textContent = retired ? `${text} (retired)` : text;
+      element.disabled = Boolean(retired);
       select.appendChild(element);
     });
     select.value = current;

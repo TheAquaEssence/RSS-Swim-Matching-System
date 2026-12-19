@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
+from core.reference_values import is_retired
 from core.entity_ids import EntityId as EntityId
 from core.roster_scope import InputValidationError, validate_csv_shape
 from core.scoring.ranking_loader import RankingTable, load_rankings, reference_ids
@@ -457,7 +458,8 @@ class DataLoader:
         for row_number, (_, row) in enumerate(colors_df.iterrows(), start=2):
             color = PersonalityColor(
                 color_id=_required_text(row['color_id'], 'color_id', row_number),
-                color_name=_required_text(row['color_name'], 'color_name', row_number),
+                color_name=_required_text(row['color_name'], 'color_name', row_number)
+                + (" (retired)" if is_retired(row) else ""),
                 traits=_optional_text(row['traits'])
             )
             self.personality_colors[color.color_id] = color
@@ -473,7 +475,8 @@ class DataLoader:
             style = InstructorStyle(
                 style_id=_required_text(row['style_id'], 'style_id', row_number),
                 style_code=_optional_text(row['style_code']),
-                style_name=_required_text(row['style_name'], 'style_name', row_number),
+                style_name=_required_text(row['style_name'], 'style_name', row_number)
+                + (" (retired)" if is_retired(row) else ""),
                 traits=_optional_text(row['traits']),
                 expertise_area=_optional_text(row['expertise_area'])
             )

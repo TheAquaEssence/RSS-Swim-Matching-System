@@ -342,6 +342,18 @@ This editor lets you maintain:
 
 Use this when a teaching style is renamed, a new style is introduced, or the style descriptions need updating.
 
+### Retire a color or style
+
+In **Add / edit**, choose **Retire** next to the saved value. You can choose
+**Undo retirement** until you save. Once saved, the value is read-only and
+marked **(retired)**. Neither editor permanently deletes saved colors or styles.
+
+Existing instructor picks still count. You can keep a retired pick or replace
+it with an active one. Once replaced, it cannot be selected again. Existing
+rankings keep their retired positions. Retiring a value alone requires no
+ranking edits and leaves scores unchanged. Earlier results retain the names
+and status recorded at the time of the run.
+
 ### 7.3 Add Or Edit Swimmer Types
 
 Use the `swimmer_types.csv` row and click **Add / edit**.
@@ -358,7 +370,7 @@ Use the `swimmer_type_color_rankings.csv` row and click **Edit rankings**.
 
 Pick a swimmer type, then drag colors or use the move buttons to set that
 type's preference order. To add a color, enter its name and click **Add**.
-It starts at rank 1 for every swimmer type. Review its position in each list
+It starts at the first active rank for each swimmer type. Review its position in each list
 before saving. To rename a color, edit its name in any list. The new name
 applies to every swimmer type and the color keeps its ID.
 
@@ -367,7 +379,7 @@ applies to every swimmer type and the color keeps its ID.
 Use the `swimmer_type_style_rankings.csv` row and click **Edit rankings**.
 Add, rename and reorder teaching styles the same way as colors.
 
-Each swimmer type must rank every available color and style exactly once.
+Each swimmer type ranks every color and style exactly once, including fixed retired entries.
 Matching and score explanations use the number of choices in the reference
 tables saved with that run. If you edit the available items using **Add / edit**
 on a separate reference table, reopen **Edit rankings**, review every swimmer

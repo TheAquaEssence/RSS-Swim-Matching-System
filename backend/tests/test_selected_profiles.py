@@ -207,3 +207,47 @@ def test_unknown_trait_excludes_only_affected_instructor(tmp_path, monkeypatch, 
     assert [m["instructor_id"] for m in result.json()["matches"]] == ["00302"]
     excluded, = result.json()["excluded_instructors"]
     assert excluded["instructor_id"] == "00301" and "primary_color_id" in excluded["missing_fields"]
+
+
+@pytest.mark.parametrize(("kind", "key"), [("color", "personality_colors"), ("style", "instructor_styles")])
+def test_retired_picks_are_grandfathered_only_in_the_same_field(tmp_path, monkeypatch, kind, key):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    lookup = tmp_path / f"{kind}.csv"
+    lookup.write_text(f"{kind}_id,{kind}_name,retired\n1,Old,1\n001,New,\n2,Other,\n", encoding="utf-8")
+    services.state.settings["last_selected_files"][key] = str(lookup)
+    primary, secondary = f"primary_{kind}_id", f"secondary_{kind}_id"
+    url = "/api/instructors/00301"
+    assert client.patch(url, json={primary: "1", "first_name": "Synthetic"}).status_code == 200
+    exported = client.get("/api/instructors/export?q=Synthetic")
+    assert "Old (retired)" in exported.text
+    preview = client.post("/api/instructors/import/preview", json={"csv": exported.text})
+    assert preview.json()["unchanged"] == 1
+    assert client.patch(url, json={secondary: "1"}).status_code == 400
+    assert client.patch(url, json={primary: "001"}).json()["instructor"][primary] == "001"
+    assert client.patch(url, json={primary: 1}).status_code == 400
+
+    csv_text = f"instructor_id,{primary}\n00401,001\n00402,1\n"
+    rejected = client.post("/api/instructors/import/apply", json={
+        "csv": csv_text, "accepted_ids": ["00401", "00402"],
+    })
+    assert rejected.status_code == 400 and "retired" in rejected.text.lower()
+    assert services.repository.get_instructor("00401") is None
+    assert services.repository.get_instructor("00402") is None
+
+    profile = "00301,Example,Coach,1,2,1,2,1,1,1,0,0\n"
+    pool = select(services, tmp_path, HEADER + profile, database=False)
+    editor = "/api/instructor_style_color_editor/"
+    loaded = client.post(editor + "load", json={}).json()
+    assert loaded[kind + "s"][0] == {"id": "1", "name": "Old", "retired": True}
+    saved = client.post(editor + "save", json={
+        "source_version": loaded["source_version"],
+        "updates": [{"source_row_number": 2, primary: "1", "can_teach_adapted": False}],
+    })
+    assert saved.status_code == 200
+    before = pool.read_bytes()
+    rejected = client.post(editor + "save", json={
+        "source_version": saved.json()["source_version"],
+        "updates": [{"source_row_number": 2, secondary: "1"}],
+    })
+    assert rejected.status_code == 400 and "retired" in rejected.text.lower()
+    assert pool.read_bytes() == before

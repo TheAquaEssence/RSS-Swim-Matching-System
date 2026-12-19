@@ -29,6 +29,7 @@ if __name__ == "__main__":
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from core.reference_values import is_retired
 from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_primary_review_action
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
@@ -42,6 +43,7 @@ from backend.csv_import import (
 )
 from backend.spreadsheet_import import read_tabular_file_text, xlsx_bytes_to_csv_text
 from backend.services.result_files import expose_result_files
+from backend.instructor_source_schema import retired_trait_ids
 from backend.instructor_source_editor import load_profiles, save_profiles
 from backend.launch_auth import (
     LAUNCH_TOKEN_HEADER,
@@ -296,23 +298,12 @@ def _load_swimmer_type_names(path: Path) -> dict[str, str]:
     return swimmer_types
 
 
-def _load_reference_name_lookup(path: Path, id_col: str, name_col: str) -> dict[str, str]:
-    _, rows = read_csv_file(path)
-    lookup: dict[str, str] = {}
-    for row in rows:
-        raw_id = str(row.get(id_col, "")).strip()
-        if not raw_id:
-            continue
-        lookup[raw_id] = str(row.get(name_col, "")).strip()
-    return lookup
-
-
 def _load_reference_options(
     setting_key: str,
     id_col: str,
     name_col: str,
     state: ApplicationState | None = None,
-) -> tuple[list[dict[str, str]], str | None]:
+) -> list[dict]:
     candidates: list[Path] = []
     selected_path = get_setting_path(setting_key, state)
     if selected_path:
@@ -333,15 +324,19 @@ def _load_reference_options(
 
     for candidate in deduped_candidates:
         try:
-            lookup = _load_reference_name_lookup(candidate, id_col, name_col)
+            _, rows = read_csv_file(candidate)
+            lookup = {
+                item_id: {
+                    "id": item_id, "name": row.get(name_col, "").strip(),
+                    **({"retired": True} if is_retired(row) else {}),
+                }
+                for row in rows if (item_id := row.get(id_col, "").strip())
+            }
         except Exception:
             continue
         if lookup:
-            return (
-                [{"id": key, "name": value} for key, value in lookup.items()],
-                str(candidate),
-            )
-    return [], None
+            return list(lookup.values())
+    return []
 
 
 def normalize_swimmers_csv(source_path: Path, types_path: Path, output_path: Path) -> int:
@@ -758,6 +753,7 @@ REFERENCE_TABLE_CONFIGS = {
 
 
 class ReferenceItem(TypedDict):
+    retired: NotRequired[bool]
     id: NotRequired[str | RecordId | None]
     client_key: NotRequired[NonBlank]
     fields: dict[str, str]
@@ -793,6 +789,7 @@ async def reference_table_load(request: Request):
             "client_key": f"existing-{item_id}",
             "id": item_id,
             "fields": fields,
+            **({"retired": True} if is_retired(row) else {}),
         })
 
     return JSONResponse({
@@ -823,39 +820,53 @@ async def reference_table_save(request: Request):
         if fields.keys() - set(config["field_cols"]) or not fields.get(config["title_field"], "").strip():
             raise InvalidRequest("Use the listed fields and provide a name for each reference item")
 
-    path = get_writable_setting_path(config["key"], state)
+    path = get_setting_path(config["key"], state)
     if not path:
-        return JSONResponse({"ok": False, "error": f"{purpose} file not configured"}, status_code=400, headers=NO_CACHE)
+        raise InvalidRequest(f"{purpose} file not configured")
 
-    # Load existing to preserve IDs and get next_id
     try:
-        _, existing_rows = read_csv_file(path)
+        source = _storage().provision_for_edit(path, copy_if_missing=False)
+        original_headers, existing_rows = read_csv_file(source)
     except (OSError, ValueError, csv.Error):
         return JSONResponse({"ok": False, "error": "Failed to read reference table"}, status_code=500, headers=NO_CACHE)
 
-    existing_ids = {}
-    next_id = 1
-    for row in existing_rows:
-        try:
-            eid = int(row.get(config["id_col"], 0))
-            existing_ids[row.get(config["id_col"], "")] = eid
-            next_id = max(next_id, eid + 1)
-        except (ValueError, TypeError):
-            pass
-
-    headers = [config["id_col"]] + config["field_cols"]
+    id_col = config["id_col"]
+    protected = purpose in {"personality_colors", "instructor_styles"}
+    if id_col not in original_headers:
+        raise InvalidRequest("Reference table is missing its ID column")
+    existing = {(row.get(id_col) or "").strip(): row for row in existing_rows}
+    if protected and (len(existing) != len(existing_rows) or "" in existing):
+        raise InvalidRequest("Reference IDs must be unique and nonblank")
+    next_id = max((int(key) for key in existing if key.isascii() and key.isdigit()), default=0) + 1
+    headers = list(dict.fromkeys([*original_headers, id_col, *config["field_cols"]]))
     rows = []
+    seen: set[str] = set()
     for item in incoming_items:
-        item_id = item.get("id")
-        if not item_id or item_id == "null":
+        item_id = str(item.get("id") or "").strip()
+        if not item_id:
+            if item.get("retired"):
+                raise InvalidRequest("Only saved values can be retired")
             item_id = str(next_id)
             next_id += 1
-        fields = item.get("fields", {})
-        row = {config["id_col"]: str(item_id)}
-        for col in config["field_cols"]:
-            row[col] = fields.get(col, "")
+        elif protected and (item_id not in existing or item_id in seen):
+            raise InvalidRequest("Unknown or duplicate reference ID")
+        seen.add(item_id)
+        original = existing.get(item_id, {})
+        row = {**original, id_col: item_id, **item["fields"]}
+        if protected and is_retired(original):
+            if row != original or not item.get("retired", True):
+                raise InvalidRequest("Retired values cannot be edited")
+        elif protected and item.get("retired"):
+            if "retired" not in headers:
+                headers.append("retired")
+            row["retired"] = "1"
         rows.append(row)
 
+    if protected and existing.keys() - seen:
+        raise InvalidRequest("Saved values cannot be deleted here. Retire the color or style instead.")
+    path = get_writable_setting_path(config["key"], state)
+    if not path:
+        raise InvalidRequest(f"{purpose} file not configured")
     try:
         write_csv_file(path, headers, rows)
     except Exception as e:
@@ -972,18 +983,29 @@ class ProfileSave(TypedDict):
     updates: list[ProfileUpdate]
 
 
-def _instructor_file_response(state: ApplicationState, operation) -> JSONResponse:
+def _trait_options(state: ApplicationState) -> tuple[list[dict], list[dict]]:
+    colors = _load_reference_options("personality_colors", "color_id", "color_name", state=state)
+    styles = _load_reference_options("instructor_styles", "style_id", "style_name", state=state)
+    return colors, styles
+
+
+def _instructor_file_response(state: ApplicationState, edit: ProfileSave | None = None) -> JSONResponse:
     """Run a load or save with the selected file and current reference tables."""
     try:
         path = get_writable_setting_path("instructors", state)
         if path is None:
             raise ValueError("Select an instructor file before editing its profiles.")
-        colors, _ = _load_reference_options("personality_colors", "color_id", "color_name", state=state)
-        styles, _ = _load_reference_options("instructor_styles", "style_id", "style_name", state=state)
-        payload = operation(path, {
+        colors, styles = _trait_options(state)
+        trait_ids = {
             "color": {option["id"] for option in colors},
             "style": {option["id"] for option in styles},
-        })
+        }
+        if edit is None:
+            payload = load_profiles(path, trait_ids)
+        else:
+            payload = save_profiles(
+                path, trait_ids, edit["source_version"], edit["updates"], retired=retired_trait_ids(colors, styles),
+            )
     except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=NO_CACHE)
     except OSError:
@@ -997,7 +1019,7 @@ def _instructor_file_response(state: ApplicationState, operation) -> JSONRespons
 @api_router.post("/api/instructor_style_color_editor/load")
 async def api_instructor_style_color_editor_load(request: Request):
     await read_body(request, EditorLoad, allow_bodyless=True)
-    return _instructor_file_response(_services_from_request(request).state, load_profiles)
+    return _instructor_file_response(_services_from_request(request).state)
 
 
 @api_router.post("/api/instructor_style_color_editor/save")
@@ -1007,10 +1029,7 @@ async def api_instructor_style_color_editor_save(request: Request):
     row_numbers = {item["source_row_number"] for item in updates}
     if len(row_numbers) != len(updates) or 1 in row_numbers:
         raise InvalidRequest("Each update needs a unique source_row_number starting at 2")
-    return _instructor_file_response(
-        _services_from_request(request).state,
-        lambda path, trait_ids: save_profiles(path, trait_ids, body["source_version"], updates),
-    )
+    return _instructor_file_response(_services_from_request(request).state, body)
 
 
 # -- Historical pairings / sessions routes live in backend/routers/sessions.py
@@ -1096,6 +1115,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 get_settings=lambda: state.settings,
                 validate_settings=validate_and_fixup,
                 save_settings=lambda value: save_settings(value, services.paths.settings_path),
+                retired_traits=lambda: retired_trait_ids(*_trait_options(state)),
                 import_classes=import_classes,
                 import_students=import_students,
                 import_instructors=import_instructors,
@@ -1140,9 +1160,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 APP_ROOT=services.paths.app_root,
                 _settings_lock=state.settings_lock,
                 get_settings=lambda: state.settings,
-                _load_reference_options=lambda *args, **kwargs: _load_reference_options(
-                    *args, state=state, **kwargs
-                ),
+                trait_options=lambda: _trait_options(state),
                 xlsx_bytes_to_csv_text=xlsx_bytes_to_csv_text,
                 is_partner_instructors_csv=is_partner_instructors_csv,
                 import_instructors=import_instructors,

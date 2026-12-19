@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from backend.history_reduction import HistoryConflict, history_records
+from backend.instructor_source_schema import validate_trait_changes
 
 
 _INITIAL_SCHEMA = """
@@ -996,7 +997,7 @@ def apply_instructors_import(
     color_lookup: Optional[dict] = None,
     style_lookup: Optional[dict] = None,
     imported_by: Optional[str] = None,
-    *, connection=None,
+    *, connection=None, retired: dict[str, set[str]] | None = None,
 ) -> dict:
     """
     Upsert only the accepted instructor rows from the CSV into the DB.
@@ -1015,7 +1016,7 @@ def apply_instructors_import(
     Returns {"created": n, "updated": n, "history_id": id}.
     """
     rows, _ = parse_instructors_csv_text(csv_text, color_lookup, style_lookup, strict_ids=True)
-    return _apply_instructor_rows(rows, accepted, imported_by, connection=connection)
+    return _apply_instructor_rows(rows, accepted, imported_by, connection=connection, retired=retired)
 
 
 def _write_imported_instructor(con: sqlite3.Connection, values: dict) -> None:
@@ -1053,7 +1054,10 @@ def _write_imported_instructor(con: sqlite3.Connection, values: dict) -> None:
     )
 
 
-def _apply_instructor_rows(rows: list[dict], accepted: list, imported_by: Optional[str], *, connection=None) -> dict:
+def _apply_instructor_rows(
+    rows: list[dict], accepted: list, imported_by: Optional[str],
+    *, connection=None, retired: dict[str, set[str]] | None = None,
+) -> dict:
     rows_by_id = {r["instructor_id"]: r for r in rows}
 
     requested: dict[str, Optional[list[str]]] = {}
@@ -1094,7 +1098,9 @@ def _apply_instructor_rows(rows: list[dict], accepted: list, imported_by: Option
                     row = {**before, **{f: row[f] for f in fields}}
                     row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
             else:
+                before = {}
                 created_ids.append(iid)
+            validate_trait_changes(before, row, retired)
             _write_imported_instructor(con, {**row, "updated_at": now, "updated_by": imported_by})
             if row["instructor_id"] in existing_ids:
                 updated += 1
@@ -1183,10 +1189,10 @@ def undo_instructors_import(history_id: Optional[int] = None) -> dict:
     return {"restored": len(previous_rows), "removed": removed, "summary": row["summary"]}
 
 
-def import_instructors_csv(csv_path: Path) -> int:
+def import_instructors_csv(csv_path: Path, *, retired: dict[str, set[str]] | None = None) -> int:
     """Apply the same completion and identity rules as a reviewed upload."""
     rows, _ = parse_instructors_csv_text(csv_path.read_text(encoding="utf-8-sig"), strict_ids=True)
-    result = _apply_instructor_rows(rows, [row["instructor_id"] for row in rows], None)
+    result = _apply_instructor_rows(rows, [row["instructor_id"] for row in rows], None, retired=retired)
     return result["created"] + result["updated"]
 
 
@@ -1217,6 +1223,7 @@ def update_instructor(
     instructor_id: str,
     fields: dict[str, Any],
     updated_by: Optional[str] = None,
+    *, retired: dict[str, set[str]] | None = None,
 ) -> Optional[dict]:
     """
     Update editable fields on an instructor row.
@@ -1247,6 +1254,7 @@ def update_instructor(
         for field in _PROFILE_FIELDS:
             if field in allowed and allowed[field] is not None:
                 allowed[field] = str(allowed[field]).strip()
+        validate_trait_changes(dict(existing), allowed, retired)
         used_default, profile_source = _derived_profile_fields({**dict(existing), **allowed})
 
         # Apply update
