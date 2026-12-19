@@ -76,7 +76,7 @@
   border-radius: 50%;
   color: var(--muted);
   background: var(--card);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -198,9 +198,9 @@
   font-size: 14px;
 }
 
-.setup-card .file-meta {
+.setup-card .file-meta,
+.settings-panel .file-meta {
   max-width: 520px;
-  font-family: 'Outfit', system-ui, sans-serif;
   font-size: 12px;
 }
 
@@ -229,7 +229,7 @@
   border-radius: 11px;
   color: var(--muted);
   background: var(--card-2);
-  font-family: 'Outfit', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
 }
 
@@ -315,7 +315,7 @@
 .run-readiness-card .output {
   margin-top: 12px;
   border-radius: 10px;
-  font-family: 'Outfit', system-ui, sans-serif;
+  font-family: var(--font-ui);
 }
 
 .run-readiness-card .output:empty {
@@ -545,12 +545,6 @@ html[data-theme="light"] .results-stat {
 
 .settings-panel .file-row-left {
   min-width: 220px;
-}
-
-.settings-panel .file-meta {
-  max-width: 520px;
-  font-family: 'Outfit', system-ui, sans-serif;
-  font-size: 12px;
 }
 
 @media (max-width: 1180px) {

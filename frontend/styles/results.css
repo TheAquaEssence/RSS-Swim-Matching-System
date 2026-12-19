@@ -124,7 +124,7 @@ html[data-theme="light"] .results-table th {
 
 .results-class-id,
 .results-swimmer-id {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .results-swimmer-id {
@@ -326,13 +326,4 @@ code {
 
 button {
   transition: transform 0.1s ease, box-shadow 0.08s ease;
-}
-
-.details-summary {
-  transform-origin: center;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-}
-
-.details-summary:hover {
-  color: var(--text);
 }

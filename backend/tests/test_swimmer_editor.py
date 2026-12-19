@@ -131,6 +131,7 @@ def test_swimmer_save_waits_for_source_refresh():
       add(option) { this.value ??= option.value; }
       addEventListener(type, handler) { this[type] = handler; }
       setAttribute() {}
+      focus() { document.activeElement = this; }
       showModal() { this.open = true; }
       close() { this.open = false; }
     }
@@ -145,7 +146,7 @@ def test_swimmer_save_waits_for_source_refresh():
     require("./swimmer_editor.js");
     const [dialog] = document.body.children;
     const [, , status, form] = dialog.children;
-    const [, fields, save, close] = form.children;
+    const [selector, fields, save, close] = form.children;
     (async () => {
       for (const fail of [false, true]) {
         let finish;
@@ -153,6 +154,7 @@ def test_swimmer_save_waits_for_source_refresh():
           finish = () => fail ? reject(new Error("offline")) : resolve();
         })}};
         await edit.click();
+        assert.equal(document.activeElement, selector);
         const name = fields.children[0].children[0];
         name.value += "a";
         name.input();

@@ -27,8 +27,8 @@ function setResultsAvailable(isAvailable) {
 
 const WORKSPACE_VIEW_CONFIG = Object.freeze({
   matching: { hash: "#matchingView", eyebrow: "Operator workspace", title: "Swimmer matching", documentTitle: "Matching | Aqua Essence", navId: "matchingNavLink" },
-  results: { hash: "#results-section", eyebrow: "Latest solver run", title: "Matching results", documentTitle: "Results | Aqua Essence", navId: "resultsNavLink" },
-  data: { hash: "#advancedSection", eyebrow: "Configuration", title: "Data & settings", documentTitle: "Data & settings | Aqua Essence", navId: "dataSettingsNavLink" },
+  results: { hash: "#results-section", eyebrow: "Latest matching run", title: "Matching results", documentTitle: "Results | Aqua Essence", navId: "resultsNavLink" },
+  data: { hash: "#advancedSection", eyebrow: "Operator workspace", title: "Data & settings", documentTitle: "Data & settings | Aqua Essence", navId: "dataSettingsNavLink" },
 });
 
 function preferredScrollBehavior() {
