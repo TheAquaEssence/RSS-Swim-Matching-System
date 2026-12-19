@@ -1,0 +1,63 @@
+{
+  "capabilities": {
+    "can_teach_adapted": 2,
+    "can_teach_adults": 2,
+    "can_teach_babies": 2,
+    "is_team_captain": 1
+  },
+  "colors": [
+    {
+      "id": 1,
+      "name": "Blue",
+      "primary": 1,
+      "secondary": 0
+    },
+    {
+      "id": 2,
+      "name": "Orange",
+      "primary": 1,
+      "secondary": 1
+    },
+    {
+      "id": 3,
+      "name": "Green",
+      "primary": 1,
+      "secondary": 1
+    },
+    {
+      "id": null,
+      "name": null,
+      "primary": 0,
+      "secondary": 1
+    }
+  ],
+  "complete": 2,
+  "ok": true,
+  "styles": [
+    {
+      "id": 1,
+      "name": "New RSS/Babies",
+      "primary": 2,
+      "secondary": 0
+    },
+    {
+      "id": 2,
+      "name": "High Energy",
+      "primary": 1,
+      "secondary": 1
+    },
+    {
+      "id": 3,
+      "name": "Technique Driven",
+      "primary": 0,
+      "secondary": 1
+    },
+    {
+      "id": null,
+      "name": null,
+      "primary": 0,
+      "secondary": 1
+    }
+  ],
+  "total": 3
+}

@@ -1062,6 +1062,8 @@ async function applyInstructorImportReview() {
 // Event wiring for the Manage Instructors modal, edit form, and import
 // review. Called once from initializeUserInterface().
 function wireInstructorEditor() {
+  // UI pilot (#50): the React editor owns these dialogs once its module has loaded.
+  if (window.AquaPilot?.instructorEditor) return;
   const manageInstructorsButton = document.getElementById("manageInstructorsButton");
   if (manageInstructorsButton) {
     manageInstructorsButton.addEventListener("click", openInstructorEditor);

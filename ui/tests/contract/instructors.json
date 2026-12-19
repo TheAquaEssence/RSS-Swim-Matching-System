@@ -1,0 +1,59 @@
+{
+  "instructors": [
+    {
+      "can_teach_adapted": 1,
+      "can_teach_adults": 0,
+      "can_teach_babies": 1,
+      "first_name": "Avery",
+      "instructor_id": "001",
+      "is_team_captain": 0,
+      "last_name": "Example",
+      "needs_update": false,
+      "primary_color_id": 1,
+      "primary_style_id": 1,
+      "profile_source": 0,
+      "secondary_color_id": 2,
+      "secondary_style_id": 2,
+      "updated_at": "2026-12-17T22:52:41.908341+00:00",
+      "updated_by": "Synthetic tester",
+      "used_default_profile": 0
+    },
+    {
+      "can_teach_adapted": 1,
+      "can_teach_adults": 1,
+      "can_teach_babies": 1,
+      "first_name": "Blake",
+      "instructor_id": "1",
+      "is_team_captain": 1,
+      "last_name": "Sample",
+      "needs_update": false,
+      "primary_color_id": 2,
+      "primary_style_id": 2,
+      "profile_source": 0,
+      "secondary_color_id": 3,
+      "secondary_style_id": 3,
+      "updated_at": "2026-12-17T22:52:41.908341+00:00",
+      "updated_by": "Synthetic tester",
+      "used_default_profile": 0
+    },
+    {
+      "can_teach_adapted": null,
+      "can_teach_adults": null,
+      "can_teach_babies": null,
+      "first_name": "Casey",
+      "instructor_id": "0042",
+      "is_team_captain": 0,
+      "last_name": "Synthetic",
+      "needs_update": true,
+      "primary_color_id": 3,
+      "primary_style_id": 1,
+      "profile_source": 1,
+      "secondary_color_id": null,
+      "secondary_style_id": null,
+      "updated_at": "2026-12-17T22:52:41.908341+00:00",
+      "updated_by": "Synthetic tester",
+      "used_default_profile": 1
+    }
+  ],
+  "ok": true
+}

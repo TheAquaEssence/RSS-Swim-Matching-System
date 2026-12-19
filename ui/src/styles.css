@@ -1,0 +1,10 @@
+/*
+ * Tailwind utilities for the pilot only. No preflight, so other screens keep
+ * their styles. The tw: prefix keeps utility names apart from existing classes
+ * such as .hidden. Utilities sit in a cascade layer, so the unlayered legacy
+ * CSS wins on conflict unless a utility is marked important (!).
+ */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw);
+@source "./";

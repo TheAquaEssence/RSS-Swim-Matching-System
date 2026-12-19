@@ -1,0 +1,2 @@
+/*! tailwindcss v4.3.5 | MIT License */
+@layer theme{:root,:host{--tw-spacing:.25rem}}@layer utilities{.tw\:hidden{display:none}.tw\:px-2\.5\!{padding-inline:calc(var(--tw-spacing) * 2.5)!important}.tw\:py-1\!{padding-block:var(--tw-spacing)!important}.tw\:text-right\!{text-align:right!important}.tw\:text-\[12px\]{font-size:12px}.tw\:text-\[12px\]\!{font-size:12px!important}.tw\:text-\(--muted\){color:var(--muted)}}
