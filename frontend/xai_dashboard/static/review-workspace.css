@@ -827,3 +827,20 @@ html[data-theme="light"] .filter-bar {
     min-width: 460px;
   }
 }
+
+#decision-navigation:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--x-border);
+  color: var(--x-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+#decision-navigation button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
