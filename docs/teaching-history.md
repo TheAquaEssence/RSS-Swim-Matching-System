@@ -1,0 +1,66 @@
+# Teaching history for fixed bookings
+
+Use one reviewed CSV, one selection of database sessions, or no history.
+Multi-slot preview snapshots the selection once for all chosen slots. A later
+change to storage requires a new preview. A valid Keep still applies without
+history. A solver proposal never establishes teaching.
+
+## File contract
+
+[History CSV version 1](../backend/tests/fixtures/teaching_history_v1.csv)
+is an independent desktop input. It does not change the four-file Jackrabbit
+bundle. Use UTF-8, string IDs and these headers.
+
+```csv
+swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role,class_id
+```
+
+Set `history_version` to `1`. The registration term goes in `session`.
+Use the same local clock throughout a file. `slot_start` has the format
+`YYYY-MM-DDTHH:MM`. Every lesson represents one 30-minute slot. A class ID
+can describe a series and cannot identify a lesson by itself.
+
+| Evidence | Required meaning |
+| --- | --- |
+| `actual` | Confirmed lesson taught by this instructor. Supply the start and `regular` or `cover` role. |
+| `scheduled` | Confirmed scheduled instructor and slot, with the same role fields. Supply a separate row for each verified measure if both are known. |
+| `missed` | One confirmed missed regular term. Identify the prior instructor, term and its dated start, with role `regular`. Exclude holidays, breaks and individual absences. |
+| `enrollment` | Archived relationship only. The optional class ID preserves distinct links. No lesson count. |
+| `reported` | Explicit positive legacy `num_sessions` supplied by staff. No event dates implied. |
+| `proposal` | Excluded from matching history. |
+
+Leave `num_sessions` empty except for reported counts. Deduplication uses
+the swimmer and start for each measure. Conflicting instructors, terms or
+roles at the same start require review. The most recent confirmed regular
+instructor owns the claim. A switch starts a new count, even for a former
+instructor. Known cover neither adds to nor resets the regular count. One
+confirmed missed term preserves the count. Two consecutive confirmed missed
+terms end it. Missing rows never establish gaps.
+
+For competing claims use actual lessons when comparable, otherwise confirmed
+scheduled slots. Results label the measure used. Do not mix reported counts
+with event counts. Incompatible measures or missing evidence raise
+`insufficient_teaching_history`. Unordered instructors raise
+`ambiguous_teaching_history`. Eligible former instructors remain available
+for review. Neither row order, term labels nor the largest count selects the
+latest instructor.
+
+The older four-column CSV remains supported. For one instructor, explicit
+counts are summed once per selected distinct session label. Duplicate counts
+for a relationship and label must agree. These files cannot establish dates,
+gaps or changes of instructor. Older generated files that already replaced
+enrollment with a count of one are indistinguishable from supplied counts.
+Use no history or reimport the original bundle if that origin is uncertain.
+
+## Verification limits
+
+V1 and v2 Jackrabbit bundles provide enrollment links only. The synthetic
+handoff verifies preservation through desktop conversion and storage.
+Actual attendance, reliable dates, substitutions, completeness and private
+purchase type still need independent verification. No percentage of a term
+automatically establishes a permanent replacement. The one-term grace rule
+is implemented under the [matching specification](matching-spec.md) pending
+manager confirmation. Former familiarity is a separate
+[bounded preference](CP_SAT_specification.md#objective) after coverage,
+continuity, shortage selection and fairness. It never adds points to a
+displayed score. An unassessed booking retains evidence without a numeric gap.

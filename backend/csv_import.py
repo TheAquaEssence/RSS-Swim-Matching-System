@@ -72,7 +72,7 @@ def is_partner_instructors_csv(csv_text: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def _parse_partner_date(date_str: str) -> str:
-    """Convert M/D/YYYY → YYYY-MM-DD.  Returns original string on failure."""
+    """Normalize Jackrabbit grid dates and Excel dates, preserving unknown formats."""
     s = str(date_str).strip()
     if s.isdigit():
         try:
@@ -81,7 +81,7 @@ def _parse_partner_date(date_str: str) -> str:
             return (excel_epoch + timedelta(days=serial)).strftime("%Y-%m-%d")
         except ValueError:
             pass
-    for fmt in ("%m/%d/%Y", "%m/%d/%y"):
+    for fmt in ("%m/%d/%Y", "%m/%d/%y", "%b %d, %Y"):
         try:
             return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
         except ValueError:
@@ -359,6 +359,7 @@ def _parse_exported_skill_level(row: dict) -> int | str:
 def import_students(
     partner_csv_text: str,
     *,
+    verified_capture_statuses: bool = False,
     special_needs_capture: Mapping[str, bool] | None = None,
     preserve_missing: bool = True,
     allow_class_level_inference: bool = False,
@@ -414,7 +415,13 @@ def import_students(
             warnings.append(f"Row {row_num}: complete the name for swimmer {swimmer_id}.")
 
         label = f"Row {row_num}: {first_name} {last_name} ({swimmer_id})"
-        needs, details = normalize_needs(row, special_needs_col, capture.get(swimmer_id))
+        captured = capture.get(swimmer_id)
+        if verified_capture_statuses:
+            # Only the versioned bundle validator verifies text/status consistency.
+            captured = row["Special Needs Capture Status"] in {"captured", "blank"}
+            if row["Notes Capture Status"] not in {"captured", "blank"}:
+                warnings.append(f"{label}: Notes unavailable. Verify instructor requests before matching.")
+        needs, details = normalize_needs(row, special_needs_col, captured)
         if needs == "":
             warnings.append(f"{label}: review Special Needs and confirm whether adapted teaching is required.")
         notes, request_warning = normalize_request(row.get("Notes"))
@@ -596,9 +603,6 @@ def import_instructors(partner_csv_text: str) -> tuple[str, list[str]]:
 # Historical pairings generator
 # ---------------------------------------------------------------------------
 
-HISTORICAL_PAIRINGS_HEADERS = ["swimmer_id", "instructor_id", "session", "num_sessions"]
-
-
 def generate_historical_pairings(
     classes_filled_csv_text: str,
     session: str,
@@ -606,7 +610,7 @@ def generate_historical_pairings(
     """
     Build historical_pairings.csv from a completed session's classes_filled.csv.
 
-    Each assigned swimmer is emitted once with num_sessions=1.
+    A generated proposal is never evidence of a lesson taught.
     Unfilled class rows (no swimmer_1_id) are skipped.
 
     Args:
@@ -638,21 +642,10 @@ def generate_historical_pairings(
             skipped += 1
             continue
 
-        out_rows.append({
-            "swimmer_id": swimmer_1_id,
-            "instructor_id": instructor_id,
-            "session": session,
-            "num_sessions": 1,
-        })
-
-        swimmer_2_id = row.get("swimmer_2_id", "").strip()
-        if swimmer_2_id:
-            out_rows.append({
-                "swimmer_id": swimmer_2_id,
-                "instructor_id": instructor_id,
-                "session": session,
-                "num_sessions": 1,
-            })
+        for sid in (swimmer_1_id, row.get("swimmer_2_id", "").strip()):
+            if sid:
+                out_rows.append(dict(swimmer_id=sid, instructor_id=instructor_id,
+                                     session=session, history_version="1", evidence="proposal"))
 
     if skipped:
         warnings.append(f"{skipped} unfilled class slot(s) skipped (no swimmer assigned).")
@@ -662,9 +655,5 @@ def generate_historical_pairings(
             "No pairings were generated — classes_filled.csv contained no assigned swimmers."
         )
 
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=HISTORICAL_PAIRINGS_HEADERS, lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(out_rows)
-
-    return output.getvalue(), warnings
+    from backend.history_reduction import history_csv
+    return history_csv(out_rows), warnings

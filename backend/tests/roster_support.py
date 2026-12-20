@@ -197,3 +197,13 @@ def ready_run(tmp_path, monkeypatch):
     complete_profile(client, '00301')
     complete_profile(client, '00302')
     return services, client, files
+
+
+def _v2_students(notes_status, needs_status, *, needs="", notes="Synthetic request"):
+    header, student = csv.reader(io.StringIO(_complete_files()[STUDENTS_FILE], newline=""))
+    student[-2:] = [notes, needs]
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow([*header, "Notes Capture Status", "Special Needs Capture Status"])
+    writer.writerow([*student, notes_status, needs_status])
+    return output.getvalue()

@@ -59,6 +59,19 @@ IDs in saved instructor profiles.
 Older app versions cannot open a version-7 database. Before upgrading, close
 Aqua Essence and [back up the database](#backups-and-recovery).
 
+## Teaching evidence
+
+Version 8 keeps existing IDs, origins and supplied counts. It makes the
+positive count nullable, removes the default and adds a JSON evidence column
+to each pairing. New event and enrollment rows have no aggregate count.
+Deleting the session removes its evidence with its pairings. The migration
+cannot recover class links discarded by older imports. Legacy solver rows
+are excluded from generation and Jackrabbit enrollment alone supplies no
+lesson count. See [teaching history](teaching-history.md).
+
+Earlier application versions cannot open the upgraded database. Follow the
+[backup procedure](#backups-and-recovery) before installing an upgrade.
+
 ## Upgrade and failure behavior
 
 The desktop host should treat database initialization failure as a startup

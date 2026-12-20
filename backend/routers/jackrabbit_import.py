@@ -17,7 +17,6 @@ from fastapi.responses import JSONResponse
 from backend.jackrabbit_roster import build_fixed_roster
 
 from backend.jackrabbit_bundle import (
-    BUNDLE_FORMAT_VERSION,
     CLASSES_FILE,
     EXPECTED_BUNDLE_FILENAME,
     MAX_BUNDLE_BYTES,
@@ -153,7 +152,9 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             operator = deps.operator_name(form.get("operator"))
 
             classes_csv, class_warnings = deps.import_classes(bundle.files[CLASSES_FILE])
-            swimmers_csv, swimmer_warnings = deps.import_students(bundle.files[STUDENTS_FILE])
+            swimmers_csv, swimmer_warnings = deps.import_students(
+                bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version == 2,
+            )
             _require_converted_rows(CLASSES_FILE, classes_csv)
             _require_converted_rows(STUDENTS_FILE, swimmers_csv)
             roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE])
@@ -178,17 +179,8 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             swimmers_path.write_text(swimmers_csv, encoding="utf-8", newline="")
             instructors_path.write_text(instructors_csv, encoding="utf-8", newline="")
             history_path = import_dir / 'historical_pairings.csv'
-            history_rows = csv.DictReader(io.StringIO(roster.history_csv))
-            history_output = io.StringIO()
-            history_writer = csv.DictWriter(history_output, fieldnames=['swimmer_id', 'instructor_id', 'session', 'num_sessions'])
-            history_writer.writeheader()
-            seen_history = set()
-            for row in history_rows:
-                key = tuple(row.get(field, '').strip() for field in ('swimmer_id', 'instructor_id', 'session'))
-                if all(key) and key not in seen_history:
-                    seen_history.add(key)
-                    history_writer.writerow(dict(zip(['swimmer_id', 'instructor_id', 'session', 'num_sessions'], (*key, 1))))
-            history_path.write_text(history_output.getvalue(), encoding='utf-8')
+            from backend.history_reduction import enrollment_rows, history_csv
+            history_path.write_text(history_csv(enrollment_rows(roster.history_csv)), encoding="utf-8")
 
             retired = deps.retired_traits()
             with deps.settings_lock:
@@ -234,9 +226,10 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             return JSONResponse(
                 {
                     "ok": True,
-                    "format_version": BUNDLE_FORMAT_VERSION,
+                    "format_version": bundle.format_version,
                     "exporter_version": bundle.exporter_version,
                     "row_counts": bundle.row_counts,
+                    "roster_counts": roster.counts,
                     "instructors_added": instructor_result.get("created", 0),
                     "existing_instructors_preserved": preview.get("unchanged", 0)
                     + len(preview.get("changed", [])),

@@ -68,11 +68,14 @@ TASKS = {
     "solver": Task(
         (
             f"{FIXED}:def _build_fixed_class_model(",
+            f"{ENGINE}/slot_quality.py",
             f"{ENGINE}/hard_constraints.py",
             f"{ENGINE}/config.py",
             f"{FIXED}:def validate_fixed_matches(",
         ),
         (
+            f"{ENGINE}/tests/test_slot_continuity.py",
+            f"{ENGINE}/tests/test_slot_objectives.py",
             f"{ENGINE}/tests/test_hard_constraints.py",
             f"{ENGINE}/tests/test_age_boundaries.py",
             "backend/tests/test_synthetic_acceptance.py",
@@ -81,12 +84,14 @@ TASKS = {
     "scores": Task(
         (
             "core/scoring/compatibility_scorer.py",
+            f"{ENGINE}/booking_scores.py",
             "core/reference_snapshot.py",
             "backend/xai_router.py",
             "frontend/xai_dashboard/what_if.py",
         ),
         (
             "core/scoring/tests/",
+            "backend/tests/test_slot_quality.py",
             "backend/tests/test_matching_trust.py",
             "frontend/xai_dashboard/tests/",
         ),

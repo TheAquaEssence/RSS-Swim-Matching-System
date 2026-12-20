@@ -110,7 +110,10 @@ def test_generate_historical_pairings_individual():
     assert individual is not None
     assert individual["instructor_id"] == "1"
     assert individual["session"] == "2026-Spring"
-    assert individual["num_sessions"] == "1"
+    assert individual["num_sessions"] == ""
+    assert individual["evidence"] == "proposal"
+    from backend.history_reduction import history_records
+    assert not history_records(result)
 
 
 def test_generate_historical_pairings_pair():
@@ -312,6 +315,15 @@ def test_import_instructors_accepts_compound_editable_positions():
     ]
     assert not any("Synthetic Instructor A" in warning and "skipped" in warning for warning in warnings)
     assert not any("Synthetic Instructor B" in warning and "skipped" in warning for warning in warnings)
+
+
+def test_import_classes_accepts_quoted_jackrabbit_grid_dates():
+    source = """Class ID,Location,Class,Status,Session,Start Date,End Date,Days,Start Time,End Time,Instructors,Cat 1,Open,Size
+00201,Synthetic Pool,Lesson,Active,Synthetic,"Sep 7, 2026","Dec 14, 2026",Mon,07:30 AM,08:00 AM,,RSS,0,2
+"""
+    converted, _ = import_classes(source)
+    row = next(csv.DictReader(io.StringIO(converted)))
+    assert (row["start_date"], row["end_date"]) == ("2026-09-07", "2026-12-14")
 
 
 def test_import_classes_accepts_excel_serial_dates():

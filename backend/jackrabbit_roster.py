@@ -13,6 +13,7 @@ class RosterImport:
     classes_csv: str
     history_csv: str
     warnings: list[str]
+    counts: dict[str, int]
 
 
 def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
@@ -80,4 +81,9 @@ def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
     writer = csv.DictWriter(history, fieldnames=history_headers, lineterminator="\n")
     writer.writeheader()
     writer.writerows(history_rows)
-    return RosterImport(output.getvalue(), history.getvalue(), warnings)
+    counts = {
+        "bookings": sum(bool(group) for group in members.values()),
+        "swimmers": len(swimmer_classes),
+        "empty_classes": sum(not group for group in members.values()),
+    }
+    return RosterImport(output.getvalue(), history.getvalue(), warnings, counts)
