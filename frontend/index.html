@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="./styles/workspace.css" />
   <link rel="stylesheet" href="./styles/matching-workspace.css" />
   <link rel="stylesheet" href="./styles/interaction-workspace.css" />
+  <link rel="stylesheet" href="./styles/weekly.css" />
 </head>
 
 <body>
@@ -37,6 +38,10 @@
       <a class="product-nav-link active" id="matchingNavLink" href="#matchingView" aria-current="page">
         <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5c4 0 4 12 8 12h5m-3-3 3 3-3 3M3 18h5c1 0 2-1 3-3m2-6c1-2 2-3 3-3h5m-3-3 3 3-3 3"/></svg>
         <span>Matching</span>
+      </a>
+      <a class="product-nav-link" id="weeklyNavLink" href="#weeklyView">
+        <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/></svg>
+        <span>Slot matching</span>
       </a>
       <a class="product-nav-link" id="resultsNavLink" href="#results-section"
         aria-disabled="true" aria-describedby="resultsNavHint">
@@ -213,6 +218,140 @@
       </div>
     </section>
 
+    <section class="workspace-view" id="weeklyView" data-workspace-view="weekly" hidden>
+      <div class="page-heading">
+        <div>
+          <h1>Slot matching</h1>
+          <p>Select 30-minute slots from one export and confirm the same instructor pool for each.</p>
+        </div>
+      </div>
+      <p id="weekError" role="alert" hidden></p>
+      <form id="weekForm">
+        <fieldset class="week-grid">
+          <div class="card">
+            <h2>Roster and availability</h2>
+            <label>Workflow<select name="mode"><option value="shared">Detected slots · one pool</option><option value="weekly">Dated weekly pilot</option></select></label>
+            <label>Week starting Monday<input type="date" name="monday" required></label>
+            <label>Jackrabbit bundle<input type="file" name="bundle" accept=".json" required></label>
+            <label>Instructor availability<input type="file" name="availability" accept=".csv" required></label>
+            <details>
+              <summary>Availability CSV format</summary>
+              <p>Use local times and keep leading zeroes in IDs. One row must cover the entire slot.</p>
+              <pre>instructor_id,date,start_time,end_time
+00301,2026-09-07,09:00,12:00</pre>
+              <a href="./weekly-availability.csv" download>Download blank template</a>
+            </details>
+          </div>
+          <div class="card">
+            <h2>Matching options</h2>
+            <label>Instructor profiles
+              <select name="profileSource">
+                <option value="saved">Use saved profiles</option>
+                <option value="file">Use a profile CSV</option>
+              </select>
+            </label>
+            <label id="weekProfiles" hidden><span id="poolLabel">Instructor pool CSV</span><input type="file" name="profiles" accept=".csv" disabled></label>
+            <label>Existing assignments
+              <select name="choice" required>
+                <option value="">Choose a default…</option>
+                <option value="keep">Keep eligible assignments</option>
+                <option value="reassign">Reassign instructors</option>
+              </select>
+            </label>
+            <label>History CSV (optional)<input type="file" name="history" accept=".csv"></label>
+            <label><input type="checkbox" id="weekStoredHistory"> Use database sessions selected in <a href="#settings-history">History settings</a></label>
+            <p>Leave both blank to match without continuity. Archived enrollment does not confirm teaching.</p>
+          </div>
+        </fieldset>
+        <div class="week-actions">
+          <p>Preview checks the roster and availability before matching.</p>
+          <button id="weekBack" type="button" class="button button-secondary" hidden>Back to preview</button>
+          <button class="button button-primary" type="submit" id="weekPreview">Preview slots</button>
+        </div>
+      </form>
+      <section id="weekReview" hidden aria-labelledby="weekTitle">
+        <div class="card">
+          <div class="week-actions">
+            <div><h2 id="weekTitle" tabindex="-1"></h2><p id="weekOptions"></p></div>
+            <button type="button" class="button button-secondary" id="weekEdit">Change inputs</button>
+          </div>
+          <div id="weekStats"></div>
+          <details id="weekWarnings" hidden><summary></summary><ul></ul></details>
+          <div id="slotChoices" hidden>
+            <p id="poolList"></p>
+            <p>Confirm current RSS levels against the source. An exported label alone is unverified. Unconfirmed bookings stay together for review. Reassign can select the same instructor again.</p>
+            <div id="slotControls"></div>
+            <button class="button button-secondary" id="previewChoices" type="button">Preview selection and locks</button>
+            <label id="poolApproval" hidden><input type="checkbox" id="confirmPool"><span id="poolText"></span></label>
+          </div>
+          <progress id="weekProgress" aria-label="Weekly slots processed" hidden></progress>
+          <div class="week-actions">
+            <p id="weekStatus" role="status"></p>
+            <button type="button" id="weekRun" class="button button-primary">Generate week</button>
+          </div>
+        </div>
+        <div class="week-actions">
+          <label>Show slots<select id="weekFilter"><option value="all">All slots</option><option value="review">Needs review</option></select></label>
+          <a id="weekAssignments" class="button button-secondary" download hidden>Download generated slots CSV</a>
+          <a id="weekDownload" class="button button-secondary" download>Download summary CSV</a>
+        </div>
+        <div class="card week-table">
+          <table aria-label="Weekly slots">
+            <thead><tr><th>Day and time</th><th>Bookings</th><th>Swimmers</th><th>Available</th><th>Assigned</th><th>Status</th><th>Export</th></tr></thead>
+            <tbody id="weekRows"></tbody>
+          </table>
+        </div>
+        <section id="reviewReports" class="card" hidden aria-labelledby="reportsHeading">
+          <h2 id="reportsHeading">Download reports</h2>
+          <div class="review-tools">
+            <label>Report<select id="reportKind"><option value="assignment">Assignment schedule</option><option value="analysis">Matching analysis</option><option value="unassigned">Unassigned bookings</option></select></label>
+            <label>Layout<select id="reportLayout"><option value="time">Chronological</option><option value="instructor">By instructor</option></select></label>
+            <label>Audience<select id="reportAudience"><option value="management">Management</option><option value="individual">Individual instructor</option></select></label>
+            <label hidden>Instructor<select id="reportInstructor"></select></label>
+            <label>Include<select id="reportScope"><option value="all">Entire import</option><option value="days">Selected days</option><option value="slots">Selected slots</option><option value="selection" disabled>Confirmed bookings</option></select></label>
+          </div>
+          <div id="reportChoices" class="review-tools" hidden></div>
+          <label><input id="reportFinal" type="checkbox">Finalized slots only</label>
+          <div class="review-tools">
+            <span id="reportCount" role="status"></span>
+            <a class="button button-secondary" download data-format="csv">Download CSV</a>
+            <a class="button button-secondary" download data-format="pdf">Download PDF</a>
+          </div>
+        </section>
+        <section id="bookingReview" class="card" hidden aria-labelledby="bookingHeading">
+          <h2 id="bookingHeading" tabindex="-1">Review assignments</h2>
+          <p id="reviewNotice" role="status"></p>
+          <div id="reviewSummary" class="review-tools"></div>
+          <div class="review-tools">
+            <label>Current slot<select id="reviewSlot"></select></label>
+            <label>Show<select id="bookingFilter">
+              <option value="all">All bookings</option><option value="exceptions">Outstanding concerns</option>
+              <option value="block">Resolve first</option><option value="required">Acknowledgement required</option>
+              <option value="suggested">Review suggested</option><option value="open">Unassigned</option>
+              <option value="shortage">Equal-priority shortage</option><option value="changed">Corrected or outdated</option>
+              <option value="recalculated">Issues in last recalculation</option>
+            </select></label>
+            <label>Scope<select id="reviewScope">
+              <option value="selected">Selected bookings</option><option value="visible">Visible page</option>
+              <option value="filtered">All filtered results</option><option value="slot">Current whole slot</option>
+              <option value="slots">Selected whole slots</option><option value="day">Current day</option>
+              <option value="stale">All outdated slots</option><option value="all">All generated slots</option>
+            </select></label>
+          </div>
+          <details><summary>Select whole slots</summary><div id="reviewSlots" class="review-tools"></div></details>
+          <div id="reviewActions" class="review-tools"></div>
+          <p id="reviewCount"></p>
+          <div id="reviewList"></div>
+          <div id="reviewPages" class="review-tools"></div>
+          <dialog id="reviewDialog" aria-labelledby="proposalHeading">
+            <h2 id="proposalHeading"></h2>
+            <div id="reviewProposal"></div>
+            <div id="reviewConfirm" class="review-tools"></div>
+          </dialog>
+        </section>
+      </section>
+    </section>
+
     <section class="workspace-view results-card hidden" id="results-section" data-workspace-view="results" hidden>
       <div class="section-heading results-heading">
         <div>
@@ -230,7 +369,7 @@
           <a class="button button-primary" href="/xai/">Explain decisions</a>
         </div>
       </div>
-      <p class="export-scope">Downloads include the full run, regardless of filters.</p>
+      <p class="export-scope">Open booking review to choose report scope, layout and audience.</p>
       <div id="resultsGenerationFeedback"></div>
       <div class="results-summary" id="results-summary"></div>
       <p id="resultHistory" hidden></p>
@@ -259,7 +398,7 @@
               <th scope="col">Slot</th>
               <th scope="col">Instructor</th>
               <th scope="col">Swimmer(s)</th>
-              <th scope="col" class="results-number">Confidence</th>
+              <th scope="col" class="results-number">Individual fit</th>
               <th scope="col">Flags</th>
               <th scope="col">Reason</th>
             </tr>
@@ -780,6 +919,9 @@
   <script src="./jackrabbit_import.js"></script>
   <script src="./generate_flow.js"></script>
   <script src="./assignment_choice.js"></script>
+  <script src="./booking_review.js"></script>
+  <script src="./reports.js"></script>
+  <script src="./weekly.js"></script>
   <script src="./app.js"></script>
 </body>
 

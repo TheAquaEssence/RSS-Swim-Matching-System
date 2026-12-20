@@ -1069,6 +1069,11 @@ from backend.routers.jackrabbit_import import (  # noqa: E402
 
 def _include_dependency_routers(application: FastAPI, services: ApplicationServices) -> None:
     from backend.routers.swimmers import create_swimmers_router
+    from backend.routers.weekly import create_weekly_router
+
+    application.include_router(create_weekly_router(
+        services, lambda: create_generation_service(services), GENERATE_RATE_LIMIT_SECONDS,
+    ))
 
     state = services.state
     paths = services.paths

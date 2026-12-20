@@ -305,14 +305,36 @@ function renderResults(result) {
   setResultsAvailable(true);
   window.AquaProfileDrawer.setLatestMatchResult(result);
   const s = result.summary ?? {};
-  const avg = formatConfidence(s.avg_confidence);
+  const compatibility = s.average_compatibility == null
+    ? "Insufficient information" : s.average_compatibility.toFixed(1) + "%";
 
   summary.innerHTML =
     `<div class="results-stat"><span class="stat-label">Assigned Swimmers</span><span class="stat-value">${esc(s.assigned_swimmers ?? "?")}</span></div>` +
     `<div class="results-stat"><span class="stat-label">Unassigned Swimmers</span><span class="stat-value">${esc(s.unassigned_swimmers ?? "?")}</span></div>` +
     `<div class="results-stat"><span class="stat-label">Classes</span><span class="stat-value">${esc(s.classes ?? "?")}</span></div>` +
     `<div class="results-stat"><span class="stat-label">Empty Classes</span><span class="stat-value">${esc(s.empty_classes ?? "?")}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Avg Confidence</span><span class="stat-value">${esc(avg)}</span></div>`;
+    (s.assessed_swimmers == null
+      ? ""
+      : `<div class="results-stat"><span class="stat-label">Average compatibility</span><span class="stat-value">${esc(compatibility)}</span>` +
+        `<span>${esc(s.assessed_swimmers)} assessed · ${esc(s.unassessed_swimmers)} unassessed</span></div>`);
+  const sourceJob = result.result_files?.classes_filled?.match(/^\/jobs\/(job_[a-f0-9]{32})\//)?.[1];
+  if (sourceJob && s.assigned_bookings != null) {
+    // Reviewed schedules supersede the original worker artifacts.
+    setReopenPdfButton(null);
+    setDownloadFilledClassesButton(null);
+    const inspect = document.createElement("button");
+    inspect.className = "button button-secondary";
+    inspect.textContent = "Review bookings and preview alternatives";
+    inspect.onclick = () => window.openRunReview(sourceJob);
+    summary.append(inspect);
+  }
+  if (s.capacity_shortage) {
+    const notice = document.createElement("p");
+    notice.className = "status-warning";
+    notice.textContent = `${s.capacity_shortage} bookings need staff · ${s.usable_instructors} usable instructors. ` +
+      (s.shortage ? `${s.shortage.message} Selected ${s.shortage.selected.join(", ")}. Open ${s.shortage.open.join(", ")}.` : "");
+    summary.append(notice);
+  }
 
   tbody.innerHTML = "";
   const matches = result.matches ?? [];
@@ -333,13 +355,14 @@ function renderResults(result) {
     } else {
       swimmers = renderResultSwimmer(m.swimmer_id, m.swimmer_name);
     }
-    const conf = typeof m.confidence === "number" ? `${m.confidence.toFixed(0)}%` : "N/A";
+    const fit = m.review_label || "Check assessment";
+    const tone = { "Priority review": "low", "Review suggested": "moderate", "Good match": "high" }[fit] || "unknown";
 
     row.innerHTML =
       renderBookingCells(m) +
       `<td class="name-cell instructor-cell"><button type="button" class="profile-link instructor-link" data-type="instructor" data-id="${esc(m.instructor_id ?? "")}">${esc(m.instructor_name ?? m.instructor_id ?? "?")}</button></td>` +
       `<td class="name-cell swimmer-cell">${swimmers}</td>` +
-      `<td class="results-number"><span class="confidence-badge confidence-${getConfidenceLevel(m.confidence)}">${esc(conf)}</span></td>` +
+      `<td class="results-number"><span class="confidence-badge confidence-${tone}">${esc(fit)}</span></td>` +
       `<td class="review-text-cell">${window.AquaProfileDrawer.renderReviewText(m)}</td>` +
       `<td class="reason-cell">${esc(m.reason ?? "")}</td>`;
 
@@ -355,7 +378,7 @@ function renderResults(result) {
       }
     }
 
-    if (typeof m.confidence === "number" && m.confidence < 50) {
+    if (fit === "Priority review") {
       row.classList.add("needs-review");
     }
 
@@ -481,14 +504,6 @@ function wireResultsFilters() {
   });
   searchInput?.addEventListener("input", applyResultsFilters);
   reviewFilter?.addEventListener("change", applyResultsFilters);
-}
-
-function getConfidenceLevel(conf) {
-  if (typeof conf !== "number") return "unknown";
-  if (conf >= 85) return "high";
-  if (conf >= 70) return "good";
-  if (conf >= 50) return "moderate";
-  return "low";
 }
 
 // Generate button handler. Called once from initializeUserInterface().

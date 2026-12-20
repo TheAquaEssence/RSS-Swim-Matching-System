@@ -18,12 +18,9 @@
   }
 
   function importSummary(result) {
-    const counts = result?.row_counts || {};
-    const students = counts["jackrabbit_students.csv"] ?? 0;
-    const classes = counts["jackrabbit_classes.csv"] ?? 0;
-    const staff = counts["jackrabbit_staff.csv"] ?? 0;
-    const history = result?.pairings_imported ?? 0;
-    return `Ready: ${students} swimmers, ${classes} classes, ${staff} staff, ${history} historical pairings imported.`;
+    const { bookings, swimmers, empty_classes } = result.roster_counts;
+    return `Imported: ${bookings} bookings · ${swimmers} enrolled swimmers · ${empty_classes} classes without enrollment · `
+      + `${result.pairings_imported} historical pairings. Confirm which instructors are available for this slot.`;
   }
 
   function renderImportWarnings(output, warnings) {
