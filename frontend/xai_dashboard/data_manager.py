@@ -128,7 +128,9 @@ class DataManager:
 
     def _is_flagged_match(self, match: Dict, threshold: float = 50) -> bool:
         confidence = self._normalize_confidence(match.get("confidence"))
-        if confidence is not None and confidence < threshold:
+        if match.get("review_label") and match["review_label"] != "Good match":
+            return True
+        if "review_label" not in match and confidence is not None and confidence < threshold:
             return True
         if match.get("continuity_dispute"):
             return True
@@ -141,7 +143,9 @@ class DataManager:
     def _flag_reasons(self, match: Dict, threshold: float = 50) -> List[str]:
         reasons: List[str] = []
         confidence = self._normalize_confidence(match.get("confidence"))
-        if confidence is not None and confidence < threshold:
+        if match.get("review_label") and match["review_label"] != "Good match":
+            reasons.append(match["review_label"])
+        elif "review_label" not in match and confidence is not None and confidence < threshold:
             reasons.append("Low confidence")
         if match.get("continuity_dispute"):
             reasons.append("Continuity dispute")
@@ -203,9 +207,10 @@ class DataManager:
 
             flagged.append({
                 "idx": i,
+                "review_label": m.get("review_label"),
                 "swimmer_name": self._swimmer_label(m),
                 "instructor_name": m.get("instructor_name", "-"),
-                "confidence": round(conf, 1) if conf is not None else 0.0,
+                "confidence": round(conf, 1) if conf is not None else None,
                 "flag_reason": ", ".join(reasons),
                 "review_severity": severity or "none",
             })

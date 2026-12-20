@@ -34,6 +34,10 @@
           <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5c4 0 4 12 8 12h5m-3-3 3 3-3 3M3 18h5c1 0 2-1 3-3m2-6c1-2 2-3 3-3h5m-3-3 3 3-3 3"/></svg>
           <span>Matching</span>
         </a>
+        <a class="product-nav-link" id="weeklyNavLink" href="/#weeklyView">
+          <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/></svg>
+          <span>Weekly matching</span>
+        </a>
         <a class="product-nav-link" href="/#results-section">
           <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>
           <span>Results</span>
@@ -95,6 +99,8 @@
               <button id="btn-review-all" class="btn btn-primary" type="button">Review all decisions</button>
             </div>
 
+            <p id="stat-shortage" role="status" hidden></p>
+            <p id="stat-compatibility" hidden></p>
             <div class="summary-row" aria-label="Matching run summary">
               <div class="stat-card">
                 <span class="stat-label">Assigned swimmers</span>
@@ -107,7 +113,7 @@
                 <span class="stat-support">Unassigned swimmers</span>
               </div>
               <div class="stat-card">
-                <span class="stat-label">Average confidence</span>
+                <span class="stat-label">Assessed / assigned</span>
                 <span class="stat-value" id="stat-confidence">—</span>
                 <span class="stat-support">Across all assignments</span>
               </div>
@@ -131,7 +137,7 @@
                 <div class="review-table-wrap">
                   <table id="flagged-table">
                     <thead>
-                      <tr><th>Swimmer</th><th>Instructor</th><th>Confidence</th><th>Why review</th></tr>
+                      <tr><th>Swimmer</th><th>Instructor</th><th>Individual fit</th><th>Why review</th></tr>
                     </thead>
                     <tbody></tbody>
                   </table>
@@ -140,18 +146,6 @@
               </section>
 
               <div class="analysis-column" aria-label="Run quality charts">
-                <section class="card insight-card" aria-labelledby="confidence-chart-title">
-                  <div class="chart-header">
-                    <div>
-                      <span class="section-kicker">Quality</span>
-                      <h2 id="confidence-chart-title">Confidence distribution</h2>
-                    </div>
-                  </div>
-                  <div class="chart-frame chart-frame-bars">
-                    <canvas id="chart-confidence" aria-label="Bar chart showing assignment confidence ranges"></canvas>
-                  </div>
-                </section>
-
                 <section class="card insight-card" aria-labelledby="breakdown-chart-title">
                   <div class="chart-header">
                     <div>
@@ -225,7 +219,7 @@
                     <th class="sortable" data-sort="swimmer">Swimmer</th>
                     <th class="sortable" data-sort="instructor">Instructor</th>
                     <th class="sortable" data-sort="type">Match type</th>
-                    <th class="sortable" data-sort="confidence">Confidence</th>
+                    <th scope="col">Individual fit</th>
                     <th>Reason</th>
                   </tr>
                 </thead>
@@ -255,7 +249,7 @@
           <div class="panel-body">
             <div class="detail-summary" id="detail-summary" hidden>
               <div class="detail-status-row">
-                <div class="confidence-badge" id="detail-confidence" aria-label="Confidence score">—</div>
+                <div class="confidence-badge" id="detail-confidence" aria-label="Individual fit">—</div>
                 <span class="match-type-badge" id="detail-type-badge">—</span>
               </div>
               <h3 id="detail-swimmer-name">—</h3>

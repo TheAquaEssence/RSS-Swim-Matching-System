@@ -7,16 +7,15 @@ DASHBOARD_JS = Path(__file__).resolve().parents[1] / "static" / "dashboard.js"
 def test_dashboard_uses_shared_ui_utils():
     source = DASHBOARD_JS.read_text(encoding="utf-8")
     assert "const escapeHtml = window.AquaUi.escapeHtml;" in source
-    assert "const normalizeConfidence = window.AquaUi.normalizeConfidence;" in source
     assert "function escapeHtml(" not in source
     assert "function normalizeConfidence(" not in source
 
 
-def test_confidence_chart_filters_empty_buckets():
-    """buildConfidenceChart must filter out zero-count buckets before rendering."""
+def test_dashboard_uses_individual_review_without_numerical_confidence():
     source = DASHBOARD_JS.read_text(encoding="utf-8")
-    # Must zip buckets+counts and filter before passing to Chart.js
-    assert "count > 0" in source or "count !== 0" in source or ".filter(" in source
+    assert "escapeHtml(m.review_label" in source
+    assert "avg_confidence" not in source and ".confidence" not in source
+    assert "buildConfidenceChart" not in source
 
 
 def test_type_chart_has_dropdown_wiring():

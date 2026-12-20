@@ -343,3 +343,37 @@ test("Decision navigation follows filtered IDs and the flagged list order", asyn
   await run("showDecision(1)");
   assert.equal(run("reviewOrder[reviewPosition]"), 0);
 });
+
+test("Unassessed bookings show no numeric score or alternative gap", async () => {
+  const match = { match_type: "compatibility", compatibility_score: null, assessed_count: 0 };
+  const breakdown = { score: null, assessed_count: 0 };
+  const { element, run } = dashboard((url) => [200, url.endsWith("/alternatives")
+    ? { ok: true, current: breakdown, alternatives: [{ score: null, instructor_name: "Coach" }] }
+    : { ok: true, match, breakdown }], [match]);
+  await run("openDetailPanel(0)");
+  assert.equal(element("detail-match-score").hidden, true);
+  assert.match(element("#breakdown-table tbody").innerHTML, /Insufficient information/);
+  const alternative = element("alternatives-list").children[0].innerHTML;
+  assert.match(alternative, /Insufficient information/);
+  assert.doesNotMatch(alternative, /0\.0|NaN/);
+});
+
+test("Member fit keeps both warnings and never shows a numerical confidence", () => {
+  for (const [score,label] of [[45,"Priority review"],[50,"Review suggested"],[70,"Good match"]]) {
+    const match = {
+      confidence: 98.7, compatibility_score: 61.1, type:"pair", review_label: label,
+      member_review:[
+        {swimmer_id:"001",score,label,action:score < 70 ? "Check preferences" : ""},
+        {swimmer_id:"002",score:null,label:"Insufficient information",action:"Check the assessment"},
+      ],
+    };
+    const {run,element} = dashboard(() => [500,{}], [match]);
+    run("renderMatchSummary(matches[0])");
+    assert.equal(element("detail-confidence").textContent, label);
+    assert.equal(run("weakestScore(matches[0])"), score);
+    const warnings = element("detail-flags-list").children.map(c => c.innerHTML).join("");
+    assert.match(warnings, /002 · Insufficient information/);
+    if (score < 70) assert.match(warnings, new RegExp("001 · " + label));
+    assert.doesNotMatch(warnings,/98\.7/);
+  }
+});
