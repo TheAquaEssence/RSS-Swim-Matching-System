@@ -15,12 +15,16 @@ for that slot. The app does not create pairs, change bookings, or schedule shift
 Legal assignments below 50/100 compatibility are included and flagged for review;
 qualification constraints still apply.
 
+In the development build, [Slot matching](docs/jackrabbit-exporter.md#detected-slots)
+accepts any non-overlapping selection from one bundle. Confirm one pool
+across the selection. The dated weekly pilot is still available. This
+workspace keeps results separate from the latest single-slot run.
+
 The booked swimmers on each class row define the group; a swimmer file's legacy
 `pair_id` does not change it.
 Fixed-roster runs match complete groups while leaving groups with missing
 required information intact and unassigned, with specific review reasons.
-A known gap of more than one RSS level or two years within a pair is different:
-it blocks the run, even when another field is missing. Synthetic tests cover
+A gap over one RSS level or two years holds the pair together for correction. Synthetic tests cover
 [partial runs](backend/tests/test_partial_run.py) and
 [pair rejection](backend/tests/test_roster_validation.py). Verification with a
 real Jackrabbit export remains open in
@@ -61,8 +65,8 @@ Electron desktop shell
     ├── local settings and SQLite persistence
     ├── generation and XAI APIs
     └── isolated Python CP-SAT worker
-        ├── continuity pass
-        ├── constrained assignment optimization
+        ├── validated Keep assignments and eligible claims
+        ├── coverage, continuity and compatibility optimization
         └── explanations and review flags
 ```
 
@@ -120,9 +124,8 @@ Python discovery, Ruff, desktop checks and links to Windows package verification
 
 The Jackrabbit browser extension is maintained separately in the private
 [TheAquaEssence/jackrabbit-exporter](https://github.com/TheAquaEssence/jackrabbit-exporter)
-repository pending public-release review. Aqua Essence 0.2.0 supports
-Jackrabbit Exporter 1.1.0 through bundle contract version 1
-(`format_version: 1`). The downloaded JSON bundle contains CSV payloads; there
+repository pending public-release review. The development importer accepts
+Jackrabbit Exporter 1.1.0 [bundle versions 1 and 2](docs/jackrabbit-exporter.md). The downloaded JSON bundle contains CSV payloads; there
 is no source-code or runtime dependency between the projects.
 
 ## Privacy and security

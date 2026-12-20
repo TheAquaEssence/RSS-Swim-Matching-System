@@ -1,5 +1,11 @@
 # Product contract: instructor assignment for one time slot
 
+For the next build, read the [consolidated matching target](matching-spec.md)
+and [implementation gaps](matching-implementation-gaps.md) alongside this
+baseline. The target revises slot selection, continuity ordering, handling
+of isolated booking errors, scoring and review. The mandatory eligibility
+rules below still apply.
+
 Updated 8 September 2026 following reconciliation of the development archive,
 the release candidate, and the product owner's clarified requirements.
 
@@ -68,11 +74,10 @@ number of swimmers competing for instructors in one run.
   receives at most one instructor. Do not split a pair to fill spare capacity.
 - Hard qualifications and pairing constraints take priority over continuity,
   notes, and scores. Continuity never authorizes an unsafe assignment.
-- Preserve an eligible previous teaching relationship before optimizing the
-  remaining assignments for compatibility. Notes excluding an instructor can
-  block continuity. Existing continuity rules process private claims first,
-  prioritize larger supplied session counts among individual claims, and
-  preserve pair continuity when both swimmers share the previous instructor.
+- After valid Keep assignments, maximize swimmer coverage. Then preserve
+  continuity in descending order of individual relationship strength across
+  the slot. Either partner may establish a claim. A confirmed private booking
+  wins a strength tie. Unknown purchase type gains no private priority.
 - Insufficient qualified capacity is a valid partial-result outcome. Explain
   which groups remain without instructors; do not hide or remove their bookings.
 - Staff review the generated proposal and its flags, confidence, CSV, and PDF.
@@ -107,9 +112,8 @@ The fixed-roster worker now partitions missing swimmer/profile information
 before strict loading and retains affected groups in review output. The manager
 can edit current-run swimmer profiles; the non-RSS level model remains outstanding.
 This does not authorize unsafe assignments,
-guessing identities, or splitting/regrouping pairs. Rejection of malformed files
-or known hard-constraint violations remains unchanged; missing-information
-handling is distinct from accepting an invalid pair. A valid but understaffed
+guessing identities, or splitting/regrouping pairs. Malformed membership blocks the affected roster. An identifiable pair
+that exceeds either gap stays unassigned with its reason while valid groups proceed. A valid but understaffed
 roster likewise returns safe assignments and explicit unstaffed groups.
 
 Do not hardcode the prototype generator's seven-to-nine-instructor range or
@@ -172,11 +176,10 @@ CSV. Matching also requires each swimmer's age, RSS level, swimmer type, relevan
 needs/notes, and optional historical teaching relationship. Rankings and lookup
 tables remain application reference resources.
 
-**Format decision pending:** whether the class CSV embeds those swimmer profile
-fields or refers to separately stored/imported profiles. The current candidate
-requires a separate `swimmers.csv`; do not claim that arbitrary two-file input
-already works. Keep the existing internal ID-based relation while designing the
-adapter, and preserve string IDs, including leading zeroes.
+**Current pilot format.** The Jackrabbit JSON contains separate CSV payloads
+for classes, students, staff and pairings. The app joins them by string IDs,
+including leading zeroes. Direct CSV imports still need a separate swimmer
+file. Embedding profiles into a two-file layout is optional future work.
 
 Local Jackrabbit exports were inspected on 7 September using headers and
 aggregate coverage only. The class CSVs contain class/slot metadata but no
@@ -277,23 +280,10 @@ style picks `3` and `6` now scores `3.85` instead of `−3.30`, so the booking c
 be staffed at the default zero floor. Hard constraints and instructor
 qualifications are unchanged.
 
-The archive supplies at most one historical instructor per swimmer and defines
-`num_sessions` as consecutive sessions. The release's multi-session database
-must be reduced to a consistent continuity input. A raw count grouped by session
-label is not equivalent to consecutive sessions. Recency/tie/fallback semantics
-need a documented implementation before claiming complete multi-term support.
-
-Confirmed history fallback: if the current run's supplied history names different
-instructors for a swimmer without a reliable session order, skip continuity for
-that swimmer, flag `ambiguous_teaching_history`, and continue compatibility
-matching. Same-instructor records reduce to one relationship while preserving
-the supplied `num_sessions`: counts across distinct selected sessions are summed,
-and exact duplicate rows are counted once. They are not reset to one. Continuity
-still prioritizes larger counts; this does not establish chronological order or
-prove that the selected sessions were consecutive.
-Only explicitly selected stored history feeds a new run. Fresh-import
-history isolation is implemented; full chronological streak support remains
-outside the current count-based continuity behavior.
+Use [teaching history](teaching-history.md) for evidence, chronology and
+fallback rules. Only explicitly selected stored sessions feed a new run.
+Unordered instructors remain familiar alternatives without automatic
+continuity. Enrollment and saved proposals establish no lesson counts.
 
 Selected reference files are now copied into each job's `reference_inputs`
 directory under canonical names, with original paths and SHA-256 hashes recorded
@@ -349,7 +339,7 @@ not deleted or reclassified by this change.
   classes, invalid enrollment swimmer IDs, groups larger than two and mixed or
   invalid slots, before changing the selected sources.
 - Missing age in bundle imports stays blank; it does not become zero.
-- Unassigned rows keep their swimmer IDs in the filled CSV.
+- Unassigned rows keep their swimmer IDs and available names in the filled CSV.
 - Export never copies an explicit class assignment to another row. The
   instructor-only fallback applies only to legacy matches without class IDs
   and a unique mapping on both sides.
@@ -361,7 +351,7 @@ The fixed-roster boundary, one-slot validation, continuity then compatibility
 matching, history reduction, the low-score flag, reference snapshots and result
 recovery are in the source app. Still open:
 
-- **Pending decisions:** the two-file profile format; saved in-app overrides or
+- **Pending decisions:** saved in-app overrides or
   finalization, added only after their semantics are agreed; non-RSS
   baby-program levels.
 - **Not built:** chronological or consecutive-session history support.

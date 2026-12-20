@@ -5,8 +5,8 @@ instructors to fixed swimmer bookings.
 
 ## Read first
 
-From the root, run `python scripts/task.py` for topics, then
-`python scripts/task.py TOPIC` for source locations and tests. Add `--test` to run.
+Run `python scripts/task.py` at root, then `python scripts/task.py TOPIC`
+for sources and tests. Add `--test` to run.
 [Task map](docs/agents/README.md) covers desktop and other work.
 [Domain](docs/agents/domain.md), [decisions](docs/decisions.md) and
 [matching rules](docs/matching-process-rules-and-guidelines.md) before design.
@@ -16,31 +16,18 @@ From the root, run `python scripts/task.py` for topics, then
 
 ## Matching invariants
 
-One 30-minute slot. Assign only supplied instructors to booked individuals and
-fixed pairs. Never regroup, move bookings or schedule shifts. Offer Keep/Reassign
+Match each 30-minute slot independently. Use supplied staff and fixed bookings.
+Never regroup, move bookings or schedule shifts. Offer Keep/Reassign
 for existing assignments. [HC-1–4](docs/product-contract.md#safety-and-input-validation)
 apply across Keep, continuity and new matches. One group per instructor and vice
 versa. Check both members for adapted, baby (under 2.5) and adult (18+) needs.
-Reject pairs over one RSS level or two years apart. Notes and scores cannot
+Hold pairs over one RSS level or two years apart. Notes and scores cannot
 override these limits. Validate the combined result. Preserve string
 IDs with leading zeroes and show unassigned bookings through export.
 
-## Setup
-
-Python 3.14 and Node 24. Windows:
-[development guide](docs/development.md#windows-contributor-setup). Linux, with
-another venv folder if `.venv` is a Windows one:
-
-```sh
-python3.14 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-npm --prefix desktop ci --ignore-scripts
-```
-
 ## Verify
 
-See [checks](docs/agents/checks.md). Report skips and gaps.
+See [setup and checks](docs/agents/checks.md). Report skips and gaps.
 
 ```sh
 python -m pytest -q -rs
@@ -56,20 +43,18 @@ Desktop tests expect Windows paths: 5 fail on Linux
 For matching changes, [run the demo headless](examples/demo/README.md#run-headless)
 through the app API. `python -m solvers.python_cpsat.engine` is the legacy CLI.
 
-Select `classes.csv` first: selecting a class file clears the history selection.
-Then select swimmers, instructors and history, and generate.
+Select `classes.csv` first (clears history), then swimmers, instructors and
+history. Generate.
 
 See [environment variables and entry points](docs/development.md#environment-variables)
 and [comparing runs](docs/CP_SAT_specification.md#comparing-runs).
 
-## Where things live
-
-See [architecture](docs/architecture.md).
+## [Architecture](docs/architecture.md)
 
 - Scoring weights: `core/scoring/config.py`
-- CP-SAT settings and thresholds: `solvers/python_cpsat/engine/config.py`
+- CP-SAT: `solvers/python_cpsat/engine/config.py`
 - Flags: `core/flag_vocabulary.json`
-- Database migrations: `backend/db.py`
+- Migrations: `backend/db.py`
 
 ## Limits
 
@@ -82,8 +67,19 @@ dependency upgrades, releases and publishing.
 
 ## Data and workflow
 
-Use only synthetic fixtures and public reference tables. Never read or copy
-operational data, notes, exports or logs for development or publication.
+Use synthetic fixtures and public reference tables for development and automated
+tests. For a live pilot explicitly authorized by the user, process the minimum
+real Jackrabbit data needed for the agreed scope on the authorized workstation.
+The user signs in. Never request, inspect or store credentials or session tokens.
+Keep Jackrabbit read-only. Local capture, export, import, matching and comparison
+are allowed in a dedicated private profile outside the checkout. Never overwrite
+the working database or publish trial assignments.
+
+Follow [privacy and retention](docs/privacy-and-data-retention.md). Keep raw
+records, IDs, notes, screenshots, exports and logs out of chat, repositories,
+fixtures and external services. Inspect records locally and return only aggregate
+counts and structural findings. Verify scope before expanding a live pilot.
+
 Preserve user edits and the private archive. Before pushing or publishing,
 scan tracked content and public metadata for internal tool or agent branding
 and remove it. Use project branch prefixes such as `fix/` or `feature/`.

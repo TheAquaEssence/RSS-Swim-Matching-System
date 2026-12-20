@@ -2,8 +2,7 @@
 
 This manual explains how to prepare input files, run the application, review
 the results, and maintain the reference data used by the matching system. It
-covers Aqua Essence 0.2.0, which supports Jackrabbit Exporter 1.1.0 through
-bundle contract version 1.
+covers Aqua Essence 0.2.0 and the development importer for Jackrabbit Exporter 1.1.0.
 
 ## 1. What The App Does
 
@@ -132,10 +131,22 @@ Select **Choose history** in Matching to open **Historical pairings** in
 
 **Import CSV** stores confirmed teaching records separately from choosing a
 source. Use UTF-8 with `swimmer_id`, `instructor_id`, `session` and optionally
-`num_sessions` (a positive integer, default 1). Keep leading zeroes in IDs.
-A duplicate relationship in the same session counts once. On a conflict,
+`num_sessions` (an explicitly supplied positive count). A missing count
+does not prove a lesson. Use [versioned history](docs/teaching-history.md)
+for dated lessons, substitutions and confirmed missed terms. Keep leading zeroes in IDs.
+A repeated legacy count for the same relationship and session counts once. On a conflict,
 review the existing count and the incoming file before retrying. No rows
 from a conflicting import are saved. Counts do not establish calendar order.
+
+For multiple slots, select one history CSV or check **Use database sessions**
+after selecting the sessions in History settings. Preview captures that choice
+for the whole selection. To change the source, preview again.
+
+A valid Keep takes priority. The app next staffs as many swimmers as possible,
+then compares current teaching relationships. Either member of a pair may have
+a claim. Partners’ counts are never added. Only a confirmed private booking
+wins a tie on booking type. For internal class files, supply `booking_type`
+as `private` only when verified. A vacant place alone gives no priority.
 
 The app restores selected files and the last valid completed result when
 available. The history shown on a result describes that run. Generating or
@@ -150,8 +161,6 @@ outside the app. This check leaves the files and previous results unchanged.
 - **Check sources** means matching is blocked. Supply one 30-minute slot and
   unique booking membership. Internal rosters need `class_id`, `day_of_week`,
   `start_time`, `end_time`, `swimmer_1_id` and optionally `swimmer_2_id`.
-  Correct any pair more than one RSS level or two years apart before generating.
-  Another missing field cannot excuse a known violation.
 - **Review gaps** allows a partial run. Review the class and swimmer IDs beside
   each reason. A blank booking, missing swimmer record or missing name, age,
   current RSS level or adapted-teaching answer leaves the group unassigned.
@@ -160,8 +169,8 @@ outside the app. This check leaves the files and previous results unchanged.
 - **Sources checked** means the source checks passed. The number of usable
   instructor profiles does not guarantee a qualified instructor for every group.
 
-Missing information and a known invalid pair are handled differently: the first
-leaves one group unassigned, the second blocks the whole run. Synthetic tests
+A pair more than one RSS level or two years apart stays unassigned.
+Other valid bookings can proceed. Release any invalid Keep before generating. Synthetic tests
 cover [partial runs](backend/tests/test_partial_run.py) and
 [pair rejection](backend/tests/test_roster_validation.py). Verification with a
 real Jackrabbit export remains open in
@@ -196,18 +205,51 @@ unconfirmed result. The matching worker may still be running.
 
 After a successful run, the UI shows:
 
-- A results summary with assigned swimmers, unassigned swimmers, classes, empty classes, and average confidence
-- A match table with class ID, slot, instructor, swimmer, confidence, flags, and reason
+- A results summary with assigned swimmers, unassigned swimmers, classes, assessment coverage and measured average compatibility
+- A match table with class ID, slot, instructor, swimmer, individual fit, flags and reason
 - An unassigned swimmers table when applicable, also with class ID and slot.
   **Unknown** means the saved result does not contain that detail
-- A button to download the filled classes CSV
-- A button to open the latest matching report PDF, when produced
+- **Review bookings and preview alternatives** for review and report downloads
 - An **Explain decisions** action and an **Explainability** workspace
 
 Select a result row to open its review drawer, or select a swimmer or instructor
 name to open profile details. Use the result search and review-status filter to
 narrow a large run. Search by name, ID or reason. **Clear filters** restores
-all rows. CSV and PDF downloads include the full run.
+all rows. Choose the download scope separately in **Download reports**.
+
+### Review assignments and confirm slots
+
+Choose **Review bookings and preview alternatives** on a generated result,
+or **Review bookings** for a generated slot in Slot matching. A review uses
+the captured inputs. Standalone Results and its original files stay unchanged.
+Download reviewed reports from Slot matching. Finish a review before changing
+imports or closing the app. Recovered batch outputs are read-only.
+
+A swimmer below 50% needs priority review. From 50% to below 70% review is
+suggested. A score of 70% or higher is a good match. Check each swimmer even
+when the combined score is higher. Missing assessments have no measured score.
+For an equal-priority shortage inspect the affected bookings and preview a swap.
+Without a common registration term the proposal uses stable booking IDs alone.
+This temporary fallback does not establish registration order.
+
+- Preview an instructor change to see everyone who would move or lose a place.
+  Apply locks the chosen assignment. Undo restores the entire change.
+  Preview unlock shows potential coverage. Unlock releases the protection,
+  then regenerate to preview a replacement.
+- Use **Correct swimmer** to preview values in the import. You can include
+  supported slots awaiting generation without starting a run.
+  Enter age in years, as used by the matching inputs. A history correction
+  replaces that swimmer’s selected evidence in this review with a reported
+  count. Check existing values before confirming. Regenerate outdated slots
+  once edits are complete. Cancelling keeps the outdated results.
+- Check the action scope before accepting or acknowledging. A visible page
+  can be smaller than all filtered results. Acceptance locks eligible matches.
+  Acknowledgement records review of an issue and leaves the assignment unlocked
+  unless it was already protected.
+- Finalize whole slots. Correct invalid inputs and regenerate outdated slots
+  first. Resolve or acknowledge unassigned bookings, continuity disputes and
+  individual scores below 50%. Use **Download finalized slots** for delivery.
+  Open bookings remain in the CSV.
 
 In **Explainability**, choose **All decisions** to search by name or ID.
 Select a decision and use **Previous** and **Next** to follow the current
@@ -219,26 +261,70 @@ missing information, qualifications and blocking instructor requests first.
 When all usable instructors are teaching elsewhere, the reason identifies
 a capacity shortage. When only the eligible instructors are occupied, the
 reason lists the competing class IDs and how those assignments were made.
-The same explanation appears after reopening a saved result and in the CSV
-and PDF.
+### Download reports
+
+In **Slot matching**, open **Download reports**. Select the entire import,
+days within a registration period or individual slots. Check the booking count before
+choosing **Download CSV** or **Download PDF**. The reports use the latest
+confirmed changes. Previewing a move leaves downloads unchanged.
+For selected or filtered bookings, use **Export CSV** in the review actions.
+Check the preview and select **Choose report** to use that selection in
+either format. **Download selection** saves the management assignment CSV.
+
+- **Assignment schedule** defaults to chronological order. **By instructor**
+  groups each schedule and puts bookings without an instructor last.
+  Management receives IDs and open bookings. Choose **Individual instructor**
+  and verify the recipient to include only their assigned lessons, without IDs.
+  A single swimmer does not establish that a booking is private.
+- **Matching analysis** shows management the measured scores, teaching
+  history, reasons for decisions and review warnings. Unassessed scores
+  are distinct from measured zeroes.
+- **Unassigned bookings** lists open and held groups, pending or failed slots
+  and next steps for management. Compare eligible and free staff before
+  reviewing competing assignments or locks.
+
+Use **Finalized slots only** for distribution. A finalized slot can still have
+acknowledged open bookings. Regenerate outdated slots before relying on their
+scores or assignments. Import CSV identifiers as text to keep leading zeroes.
+Store downloads privately. Raw notes, medical details, dates of birth and
+teaching accommodations are excluded.
 
 ## 5. Jackrabbit Export Requirements
 
 Use **Import bundle** for the supported Jackrabbit Exporter workflow. Select the
 file named `aqua_essence_jackrabbit_export.json` produced by Jackrabbit Exporter
-1.1.0. Aqua Essence 0.2.0 accepts bundle format
-`aqua-essence-jackrabbit-export`, bundle contract version 1 only
-(`format_version: 1`).
+1.1.0. The development importer accepts bundle versions 1 and 2. Use one
+30-minute slot in **Matching**. For a selection from a bundle, open
+**Slot matching**. Supply a CSV with an `instructor_id` column for saved
+profiles or a complete instructor CSV. Keep leading zeroes. Select a default
+assignment choice and **Preview slots**. Check the registration periods and
+select non-overlapping slots. Open each slot to confirm current RSS levels
+from verified records and override the default by slot or booking. An
+unconfirmed level holds the entire booking. Reassign can return the same
+instructor without a lock. Preview the selection, resolve blocked Keeps and
+confirm the pool is available throughout before generating. Combined downloads
+include generated slots only. The summary also lists pending slots.
+
+For the **Dated weekly pilot**, select a Monday, a single-location bundle,
+and a CSV with `instructor_id,date,start_time,end_time`. Choose profiles and
+Keep or Reassign, then **Preview slots** and **Generate week**. Check flagged
+slots before using any downloads. See the
+[weekly guide with dated availability](docs/jackrabbit-exporter.md#weekly-pilot-with-dated-availability).
+
+Version 2 distinguishes a verified empty field from a failed or missing read.
+Check the import warnings for unavailable notes and verify requests before
+generating. Resolve unknown adapted teaching needs in **Edit swimmers**.
+An empty Special Needs field in version 1 still requires review.
 
 The bundle must contain exactly these four embedded CSV files:
 
 - `jackrabbit_students.csv` — required and must contain usable student rows
 - `jackrabbit_classes.csv` — required and must contain usable class rows
 - `jackrabbit_staff.csv` — optional data; a header-only file is valid
-- `jackrabbit_pairings.csv` — active enrollment links and archived teaching history;
+- `jackrabbit_pairings.csv` — active enrollment links and archived enrollment links;
   a header-only file is valid but provides no fixed swimmer groups
 
-The app validates the locked version-1 headers before changing the selected run
+The app validates the headers for the selected version before changing the selected run
 sources. It preserves quoted commas, doubled quotes, embedded line breaks, and
 leading zeroes in every external ID. Active enrollment links form fixed
 individuals or pairs. Repeated class rows with identical metadata are collapsed,
@@ -247,7 +333,7 @@ and existing instructors are retained for review. Before matching, choose
 requires complete profiles and valid qualifications/capacity. Source files stay
 unchanged. Multiple instructors on one group require correction or Reassign.
 Conflicting metadata or groups
-larger than two are rejected. Only archived links enter teaching history.
+larger than two are rejected. Archived links alone cannot establish lessons taught.
 
 After import, review every warning:
 
@@ -301,7 +387,7 @@ For the normal desktop workflow:
 3. In Aqua Essence, choose **Import bundle** and select
    `aqua_essence_jackrabbit_export.json`. The app validates the bundle, selects
    the run sources, adds missing instructors without replacing edited profiles,
-   and imports archived teaching history separately.
+   and stores archived enrollment separately.
 
 The bundle always contains all four version-1 CSV names. A header-only staff or
 pairing file is accepted, but does not establish the available instructors or
@@ -320,8 +406,8 @@ Before running a real session, verify:
   instructors as ready.
 - Swimmer types, colors, styles, qualifications and rankings are current.
 
-After generating, review flags, unassigned swimmers and low-confidence matches,
-then download the filled classes CSV and matching report.
+After generating, review flags, unassigned swimmers and weak individual matches,
+then choose the reviewed reports and audience in **Slot matching**.
 
 ## 7. Editing Swimmer Types, Colors, Styles, And Rankings
 
@@ -431,11 +517,17 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 
 | Flag code | Title | Severity | What it means | Recommended action |
 | --- | --- | --- | --- | --- |
-| `low_confidence_under_50` | Low confidence | `review` | Match confidence is below 50, so the assignment quality is weak | Consider reassignment |
 | `continuity_dispute` | Continuity dispute | `review` | More than one swimmer claimed the same continuity instructor, and this swimmer lost the tiebreak | Review the continuity tiebreak |
-| `match_confidence_below_70` | Confidence below review target | `info` | Match confidence is below 70, so staff should check it | Quick review of the assignment |
 | `compatibility_below_50` | Low compatibility | `review` | Legal assignments below 50/100 are included and flagged; exactly 50 does not trigger this flag | Consider reassignment |
 | `missing_required_information` | Missing information | `review` | A fixed group remains unassigned because required information is missing, or available instructor profiles are incomplete; see the specific reason | Optionally complete the information and run matching again |
+| `insufficient_teaching_history` | Insufficient teaching history | `review` | No comparable lesson count is available | Check the selected records and their evidence |
+| `continuity_displaced_for_coverage` | Continuity changed for coverage | `review` | Keeping the prior instructor would reduce coverage | Review the affected swimmers |
+| `continuity_displaced` | Continuity changed | `review` | The solver could not confirm the reason within its time limit | Review the slot |
+| `continuity_locked` | Instructor kept elsewhere | `review` | Another booking has a valid Keep | Check the Keep choice |
+| `continuity_excluded` | Instructor excluded | `review` | A swimmer excludes the previous instructor | Check the request |
+| `continuity_unavailable` | Previous instructor unavailable | `review` | The instructor is outside the eligible pool | Review availability |
+| `partial_continuity` | Partial continuity | `review` | One partner has the current relationship | Check both swimmers’ compatibility |
+| `weak_individual_compatibility` | Low individual compatibility | `review` | One partner scores below 50% | Review the individual fit |
 | `ambiguous_teaching_history` | Ambiguous teaching history | `review` | Different historical instructors have no reliable session order; continuity is skipped for the swimmer and compatibility matching continues | Optionally select an unambiguous teaching session and rerun |
 | `forced_assignment` | Only one legal option | `info` | Only one legal instructor remained after constraints were applied | Confirm there was no better legal option |
 | `uneven_pair_fit` | Uneven pair fit | `info` | One swimmer in a pair fits the instructor much better than the other | Review pair balance |

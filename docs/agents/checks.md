@@ -9,6 +9,19 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
 python start.py --no-browser --data-dir $scratch
 ```
 
+## Setup
+
+Python 3.14 and Node 24. Windows:
+[development guide](../development.md#windows-contributor-setup). Linux, with
+another venv folder if `.venv` is a Windows one:
+
+```sh
+python3.14 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+npm --prefix desktop ci --ignore-scripts
+```
+
 ## Verify the change
 
 - Run `python scripts/task.py TOPIC --test` with a [mapped topic](README.md).

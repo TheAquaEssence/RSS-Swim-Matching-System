@@ -32,6 +32,20 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
 python start.py --data-dir $scratch
 ```
 
+## Authorized operational pilots
+
+An explicitly authorized pilot may use real data locally for the agreed scope.
+Start with one 30-minute slot. The operator signs in and keeps control of
+authentication. Use a separate browser profile and a private, non-synced
+app-data and download location outside the repositories on an encrypted device.
+Keep the source system read-only. Confirm the selected scope before exporting
+and review proposals locally without changing live assignments.
+
+Share only aggregate counts and structural discrepancies. Keep records, notes,
+identifiers, screenshots and logs out of chat, development fixtures and version
+control. Apply the organization's retention rules to the extension buffer,
+downloads, temporary profiles and generated results as well as the database.
+
 ## What is stored
 
 | Location under the app-data directory | Contents | Current deletion behavior |
@@ -41,6 +55,7 @@ python start.py --data-dir $scratch
 | `data/imports/jackrabbit_<32 hex>/` | The [bundle importer](../backend/routers/jackrabbit_import.py) writes converted swimmer, class, instructor and historical pairing CSVs for the run. The original bundle stays in its own location. | Each import selects a fresh set of files. Earlier imports remain on disk until manually removed. A failed import can also leave files here. |
 | `data/imports/readiness-*/` | Temporary converted profiles and bookings for source checks | Removed after each check, including validation failures. A crash may leave a copy here for manual removal after closing the app. |
 | `data/run_edits/swimmers_<32 hex>.csv` | Each [swimmer editor](../backend/routers/swimmers.py) save writes a complete swimmer CSV and selects it for the next match. The source file and existing results stay unchanged. | Earlier copies remain until manually removed. A new import starts fresh without reusing edits. If saving the selection fails, the editor attempts to remove the new copy. |
+| Weekly previews and results in `jobs/job_*/` | Per-slot enrollments, selected profiles, settings inputs, warnings, summaries and solver outputs. The latest weekly job identifier is in `jobs/latest_week.txt`. | Same startup retention as other jobs. Changing weeks does not purge completed runs. User-downloaded CSVs are managed separately. |
 | `jobs/job_*/` | Per-run request, normalized/imported CSVs, solver results, reports, and `profiles.json` | Application-created jobs older than 30 days are removed at backend startup. These files can repeat the most sensitive swimmer data. |
 | `logs/<component>/*.jsonl` | Diagnostic events, request/job identifiers, errors, and limited subprocess output | Log files older than 14 days are removed when logging starts and during long-running sessions. Logs are not guaranteed to be free of personal data, so access must still be restricted. |
 | `resources/` | Writable copies of bundled demo/reference resources | Retained until deleted. Bundled demos are synthetic; do not replace them with operational exports. |

@@ -23,9 +23,9 @@ the [manual](../USER_MANUAL.md) for staff actions.
   inputs. Real exporter verification remains open in
   [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 - Block malformed files, duplicate membership and mixed slots.
-- **Known invalid pair: the whole run is rejected.** **HC-4** allows at most one
-  RSS level and two years of age difference. A known violation blocks generation
-  even when another field is missing. See
+- **Hold an invalid pair together.** **HC-4** allows at most one
+  RSS level and two years of age difference. A known violation prevents assignment of that pair
+  even when another field is missing. Other eligible bookings can proceed. See
   [roster validation](../backend/tests/test_roster_validation.py).
 - **Missing information: only that booking waits.** The affected booking stays
   visible and unassigned. For example, if the second swimmer lacks a current RSS level,
@@ -61,17 +61,23 @@ checks the combined proposal before success.
 1. **Keep or Reassign.** Show existing assignments first. Keep reserves valid
    assignments. Unsafe choices require correction or Reassign. Cancellation
    leaves the source untouched. See [review tests](../backend/tests/test_run_lifecycle.py).
-2. **Continuity.** Use only the selected CSV, selected database sessions or
-   no history. [Reduction](../backend/history_reduction.py) sums counts for the
-   same instructor across distinct sessions once per relationship and session.
-   Conflicting counts for one key require correction. Different instructors
-   without reliable order skip that swimmer's claim and flag
-   `ambiguous_teaching_history`. Individual claims go first by descending count.
-   Both members of a pair must share the previous instructor. Report the
-   smaller count. A pair losing to an individual claim receives a dispute flag.
-   Blocked groups remain eligible for other instructors.
-3. **Compatibility.** The [CP-SAT model](CP_SAT_specification.md) favors
-   swimmer coverage, then compatibility. The default assignment floor is zero.
+2. **Coverage.** Maximize assigned swimmers. Each intact pair counts twice.
+   A lost claim that would reduce coverage gets a review flag.
+3. **Continuity.** Use only [selected history](teaching-history.md). Either
+   partner may establish a claim. Compare the longest current relationship
+   per booking and instructor. At equal duration, only an explicitly private
+   booking has priority. Compare claims from strongest to weakest across
+   the entire slot. Never add partners’ counts.
+4. **Shortages.** Resolve equally entitled places by registration term and
+   stable class IDs. If a common term is unavailable, flag the provisional
+   ID-only order. See the [CP-SAT model](CP_SAT_specification.md).
+5. **Compatibility.** Weight each booking by assessed members. Use the
+   harmonic mean for two, the assessed member's score for one and no score
+   for neither. Unknown members still count for coverage and eligibility.
+   Within two points of the best slot average, maximize the weakest assessed
+   individual score. Then prefer familiar instructors within five points
+   of the best feasible score for that booking. The limits never stack.
+   The default assignment floor is zero.
    Legal matches strictly below 50 after bonuses get `compatibility_below_50`.
    Exactly 50 does not trigger the flag.
 
@@ -80,7 +86,7 @@ checks the combined proposal before success.
 Use full names and separate clauses with semicolons. `avoid`, `no` and
 `never` exclude the instructor for the whole booking, ignoring case.
 `prefer` and `always` use exact names. The strongest applicable bonus across
-both members applies once, capped at 100. An `always` request cannot force
+assessed members applies once, capped at 100. Exclusions apply to both members. An `always` request cannot force
 an assignment. See the [parser](../solvers/python_cpsat/engine/notes_parser.py)
 and [request tests](../solvers/python_cpsat/engine/tests/test_notes_integration.py).
 
@@ -94,9 +100,9 @@ members, exclusions and occupancy without changing the proposal.
 review need after assignment. Kept matches receive 65. Continuity has its own
 base. Compatibility uses score tiers and can deduct for a weaker pair member,
 a continuity dispute, or a single qualified instructor in the supplied pool.
-A dispute marks a pair whose previous instructor was claimed by an individual's
-continuity. The limited-choice check uses the first swimmer's qualifications
-for pairs. See
+A dispute marks a displaced claim when retaining it would still allow
+maximum coverage. Partial continuity uses compatibility confidence. The
+limited-choice check uses both swimmers' qualifications. See
 [confidence tests](../solvers/python_cpsat/engine/tests/test_explainability.py).
 
 Review confidence below 70 and all [flags](../core/flag_vocabulary.json).
