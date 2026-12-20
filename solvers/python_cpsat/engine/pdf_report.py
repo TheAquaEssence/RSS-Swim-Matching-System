@@ -2,7 +2,7 @@
 PDF Report Generator for CP-SAT Matching Results.
 
 Generates a printable PDF suitable for deck-side review by staff.
-Includes: summary statistics, match table (sorted by confidence ascending),
+Includes: summary statistics, match table (sorted by weakest measured score),
 and unassigned swimmers section.
 """
 import os
@@ -171,19 +171,24 @@ def generate_pdf_report(
         spaceAfter=6,
     )
     elements.append(Paragraph("Aqua Essence — Matching Report", title_style))
+    slots = {
+        tuple(getattr(booking, field, None) for field in ('day_of_week', 'start_time', 'end_time'))
+        for booking in classes.values()
+    }
+    if len(slots) == 1 and all(slot := next(iter(slots))):
+        day, start, end = slot
+        elements.append(_p(f"{day} {start} to {end}", styles['Heading3']))
     elements.append(Paragraph(
         f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         styles['Normal']
     ))
     elements.append(Spacer(1, 12))
 
+    from .booking_scores import individual_scores, display_score, score_summary
+    stats = score_summary(annotated_matches)
     # --- Summary Statistics ---
     total_swimmers = sum(
         2 if m['type'] == 'pair' else 1 for m in annotated_matches
-    )
-    avg_confidence = (
-        sum(m.get('confidence', 0) for m in annotated_matches) / len(annotated_matches)
-        if annotated_matches else 0
     )
 
     summary_data = [
@@ -193,7 +198,9 @@ def generate_pdf_report(
         ['Unassigned Swimmers', str(len(unassigned_swimmers))],
         ['Continuity Matches', str(continuity_count)],
         ['Compatibility Matches', str(compatibility_count)],
-        ['Average Confidence', f'{avg_confidence:.1f}%'],
+        ['Assessed swimmers', str(stats['assessed_swimmers'])],
+        ['Unassessed swimmers', str(stats['unassessed_swimmers'])],
+        ['Average compatibility', display_score(stats['average_compatibility'])],
     ]
 
     summary_table = Table(summary_data, colWidths=[2.5 * inch, 2 * inch])
@@ -263,15 +270,15 @@ def generate_pdf_report(
     # --- Match Table ---
     elements.append(Paragraph("Match Assignments", styles['Heading2']))
     elements.append(Paragraph(
-        "Sorted by confidence (lowest first — review these first)",
+        "Sorted by weakest individual compatibility (lowest first — review these first)",
         styles['Italic']
     ))
     elements.append(Spacer(1, 6))
 
-    # Sort by confidence ascending
-    sorted_matches = sorted(annotated_matches, key=lambda m: m.get('confidence', 0))
+    # Review weakest measured scores first
+    sorted_matches = sorted(annotated_matches, key=lambda m: min((v for v in individual_scores(m) if v is not None), default=101))
 
-    match_header = ['Instructor', 'Swimmer(s)', 'Type', 'Score', 'Confidence', 'Review', 'Reason']
+    match_header = ['Instructor', 'Swimmer(s)', 'Type', 'Score', 'Fit', 'Review', 'Reason', 'Class ID']
     match_rows = [match_header]
 
     for m in sorted_matches:
@@ -287,8 +294,7 @@ def generate_pdf_report(
 
         swimmer_names = _swimmer_names(m)
         match_type = m.get('match_type', '?')
-        score = f"{m.get('compatibility_score', 0):.1f}%" if m.get('match_type') == 'compatibility' else '\u2014'
-        confidence = f"{m.get('confidence', 0):.0f}%"
+        score = display_score(m.get("compatibility_score")) if "compatibility_score" in m else "—"
         reason = m.get('reason_summary', '')
         flag_codes = list(m.get('flag_codes', []))
         review = _flag_titles(flag_codes)
@@ -299,16 +305,17 @@ def generate_pdf_report(
             _p(instructor_name, small_cell),
             _p(swimmer_names, small_cell),
             match_type,
-            score,
-            confidence,
+            _p(score, small_cell),
+            _p(m.get('review_label', ''), small_cell),
             _p(review or '', small_cell),
             _p(reason, small_cell),
+            _p(m.get('class_id'), small_cell),
         ])
 
     # Calculate column widths for landscape
     match_table = Table(
         match_rows,
-        colWidths=[1.35 * inch, 1.75 * inch, 0.85 * inch, 0.75 * inch, 0.85 * inch, 1.45 * inch, 2.15 * inch],
+        colWidths=[1.25 * inch, 1.75 * inch, 0.9 * inch, 0.65 * inch, 0.9 * inch, 1.35 * inch, 2.1 * inch, 0.85 * inch],
         repeatRows=1,
     )
 
@@ -326,19 +333,7 @@ def generate_pdf_report(
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
     ]
 
-    # Color-code confidence cells
     for i, m in enumerate(sorted_matches, start=1):
-        conf = m.get('confidence', 0)
-        if conf >= 85:
-            bg = colors.HexColor('#d4edda')  # green
-        elif conf >= 70:
-            bg = colors.HexColor('#cce5ff')  # blue
-        elif conf >= 50:
-            bg = colors.HexColor('#fff3cd')  # yellow
-        else:
-            bg = colors.HexColor('#f8d7da')  # red
-        table_style.append(('BACKGROUND', (4, i), (4, i), bg))
-
         # Highlight dispute rows
         swimmer_id = m.get('swimmer_id') or m.get('swimmer_1_id')
         if swimmer_id and swimmer_id in disputed_ids:
@@ -357,16 +352,14 @@ def generate_pdf_report(
 
     # --- Unassigned Swimmers ---
     if unassigned_swimmers:
-        elements.append(Spacer(1, 18))
         elements.append(Paragraph("Unassigned Swimmers", styles['Heading2']))
         elements.append(Paragraph(
-            "These swimmers could not be matched and require manual assignment.",
-            styles['Italic']
+            "Review these bookings before assigning an instructor. Keep swimmers with the same class ID together.",
+            ParagraphStyle('UnassignedIntro', parent=styles['Italic'], keepWithNext=True, spaceAfter=6)
         ))
-        elements.append(Spacer(1, 6))
 
         diagnostics = unassigned_diagnostics or {}
-        unassigned_header = ['Name', 'Skill', 'Age', 'Special Needs', 'Reason / Review', 'Best Legal Match']
+        unassigned_header = ['Name', 'Skill', 'Age', 'Special Needs', 'Reason / Review', 'Best Legal Match', 'Class ID']
         unassigned_rows = [unassigned_header]
 
         for s in unassigned_swimmers:
@@ -392,11 +385,12 @@ def generate_pdf_report(
                 '?' if getattr(s, 'has_special_needs', None) is None else ('Yes' if s.has_special_needs else 'No'),
                 _p(reason, small_cell),
                 _p(best, small_cell),
+                _p(diagnostic.get('class_id'), small_cell),
             ])
 
         unassigned_table = Table(
             unassigned_rows,
-            colWidths=[1.7 * inch, 0.7 * inch, 0.55 * inch, 0.9 * inch, 2.4 * inch, 1.8 * inch],
+            colWidths=[1.7 * inch, 0.7 * inch, 0.55 * inch, 1.1 * inch, 2.65 * inch, 1.8 * inch, 0.95 * inch],
             repeatRows=1,
             splitInRow=1,
         )

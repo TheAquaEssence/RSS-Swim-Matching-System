@@ -126,11 +126,11 @@ def _review_swimmer(sid, row, number):
     )
 
 
-def _validate_pair(cid, first, second):
+def pair_problem(cid, first, second):
     # A missing field cannot hide a known violation of another constraint.
     for gap in pair_gaps(first, second, allow_missing=True):
         label = "RSS level" if gap.field == "skill_level" else "age in years"
-        raise InputValidationError(
+        return (
             f"Class {cid}: the difference in {label} between booked swimmers must be at most {gap.limit}"
         )
 
@@ -146,7 +146,7 @@ def _missing_information(reason, fields):
 
 
 def prepare_partial_roster(classes_path, swimmers_path, instructors_path, historical_path, job_dir,
-                           *, reference_paths, require_fixed_roster=False):
+                           *, reference_paths, require_fixed_roster=False, preview=False):
     result = PartialRoster(dict(classes=classes_path, swimmers=swimmers_path,
                                 instructors=instructors_path, history=historical_path))
     reader = DataLoader('')
@@ -174,6 +174,9 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
                 for number, (sid, row) in enumerate(by_id.items(), 2)}
     missing = {sid: [f for f in swimmer_fields if not str(row[f]).strip()]
                for sid, row in by_id.items()}
+    for sid, fields in missing.items():
+        if "skill_level" in fields and by_id[sid].get("level_review"):
+            fields.append(by_id[sid]["level_review"])
     trait_ids = instructor_trait_ids(*reference_paths)
     usable_instructors = []
     for row in instructors.to_dict('records'):
@@ -192,15 +195,23 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
         ids = [str(row.get(f, '')).strip() for f in ('swimmer_1_id', 'swimmer_2_id')]
         ids = [sid for sid in ids if sid]
         if len(ids) == 2 and all(sid in profiles for sid in ids):
-            _validate_pair(cid, profiles[ids[0]], profiles[ids[1]])
+            problem = pair_problem(cid, profiles[ids[0]], profiles[ids[1]])
+        else:
+            problem = None
         details = {sid: missing.get(sid, ['swimmer_record']) for sid in ids
                    if missing.get(sid, ['swimmer_record'])}
         if not ids:
             details = {'class': ['registered_swimmers']}
+        if problem:
+            details["class"] = ["pair_limits"]
         if details:
-            reason = 'Missing information: ' + '; '.join(
+            if not preview and row.get("instructor_id", "").strip():
+                raise InputValidationError("Cannot keep a held booking. Correct it or choose Reassign.")
+            reason = problem or 'Missing information: ' + '; '.join(
                 f'{sid}: {", ".join(fields)}' for sid, fields in details.items())
             diagnostic = {"class_id": cid, **_missing_information(reason, details)}
+            if problem:
+                diagnostic["reason_code"] = "pair_limits"
             result.groups[cid] = {'ids': ids, **diagnostic}
             for sid in ids:
                 blocked.add(sid)

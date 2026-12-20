@@ -5,7 +5,7 @@ All tunable scoring parameters live here. Never hardcode weights elsewhere.
 """
 
 # Bump when the scoring rules change. Older jobs have no version.
-SCORING_RULES_VERSION = 1
+SCORING_RULES_VERSION = 2
 
 # Primary:secondary weighting ratio (2:1)
 SCORING_WEIGHTS = {

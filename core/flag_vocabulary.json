@@ -1,5 +1,53 @@
 {
   "flag_codes": {
+    "continuity_displaced_for_coverage": {
+      "title": "Continuity changed for coverage",
+      "description": "Keeping the previous instructor would leave fewer swimmers assigned.",
+      "severity": "review",
+      "default_review_action": "review_continuity_tiebreak"
+    },
+    "continuity_displaced": {
+      "title": "Continuity changed",
+      "description": "The previous instructor was not retained. Review the slot allocation.",
+      "severity": "review",
+      "default_review_action": "review_continuity_tiebreak"
+    },
+    "continuity_locked": {
+      "title": "Instructor kept elsewhere",
+      "description": "A valid Keep reserves the previous instructor for another booking.",
+      "severity": "review",
+      "default_review_action": "review_continuity_tiebreak"
+    },
+    "continuity_excluded": {
+      "title": "Instructor excluded",
+      "description": "A swimmer exclusion prevents retaining the previous instructor.",
+      "severity": "review",
+      "default_review_action": "review_continuity_tiebreak"
+    },
+    "continuity_unavailable": {
+      "title": "Previous instructor unavailable",
+      "description": "The previous instructor is outside the eligible pool.",
+      "severity": "review",
+      "default_review_action": "review_continuity_tiebreak"
+    },
+    "partial_continuity": {
+      "title": "Partial continuity",
+      "description": "Only one member has a current relationship with this instructor.",
+      "severity": "review",
+      "default_review_action": "review_continuity_tiebreak"
+    },
+    "weak_individual_compatibility": {
+      "title": "Low individual compatibility",
+      "description": "One member scores below 50% with this instructor.",
+      "severity": "review",
+      "default_review_action": "consider_reassignment"
+    },
+    "insufficient_teaching_history": {
+      "title": "Insufficient teaching history",
+      "description": "The selected history does not establish comparable lesson counts. Continuity was skipped.",
+      "severity": "review",
+      "default_review_action": "review_teaching_history"
+    },
     "ambiguous_teaching_history": {
       "title": "Ambiguous teaching history",
       "description": "History names different instructors without reliable session order; continuity was skipped and compatibility matching continued",
@@ -68,7 +116,7 @@
     },
     "continuity_capacity_conflict": {
       "title": "Continuity capacity conflict",
-      "description": "Multiple swimmers claimed continuity with the same instructor but only one class slot was available",
+      "description": "Another eligible continuity claim took priority in the slot",
       "severity": "review",
       "default_review_action": "review_continuity_tiebreak"
     },

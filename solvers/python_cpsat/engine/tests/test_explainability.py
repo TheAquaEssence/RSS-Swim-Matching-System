@@ -1,7 +1,6 @@
 """Tests for Phase 3: Explainability Layer (v2)."""
 
 from dataclasses import replace
-from statistics import harmonic_mean
 
 import pytest
 from core.scoring import CompatibilityScorer
@@ -154,7 +153,7 @@ class TestFixedRosterConfidence:
         assert match['confidence'] == 80 - 10
         assert match['flag_codes'] == []
 
-    def test_fixed_pair_with_weaker_member(self, scorer):
+    def test_fixed_pair_with_unassessed_member(self, scorer):
         first = _make_swimmer("00101")
         second = _make_swimmer("00102", type_id=8)
         booking = Class("00201", "Monday", "16:00", "16:30", None, first.swimmer_id, second.swimmer_id)
@@ -168,11 +167,10 @@ class TestFixedRosterConfidence:
         assert (match['swimmer_1_id'], match['swimmer_2_id']) == ("00101", "00102")
         first_score, second_score = match['swimmer_1_score'], match['swimmer_2_score']
         pair_score = match['compatibility_score']
-        assert 50 <= pair_score < 75
-        assert first_score > pair_score > second_score
-        pair_penalty = (harmonic_mean((first_score, second_score)) - second_score) / 2
-        assert 0 <= match['confidence'] <= 100
-        assert match['confidence'] == pytest.approx(65 - pair_penalty)
+        assert pair_score == first_score
+        assert second_score is None
+        assert "One assessed member" in match["reason_summary"]
+        assert "weak_individual_compatibility" not in match["flag_codes"]
         assert match['flag_codes'] == ['non_response_swimmer_type']
 
     def test_individual_with_limited_choice(self, scorer):
@@ -195,7 +193,7 @@ class TestFixedRosterConfidence:
     def test_pair_disputed_by_individual_continuity(self, scorer):
         individual = _make_swimmer("00100")
         first, second = _make_swimmer("00101"), _make_swimmer("00102")
-        individual_booking = Class("00200", "Monday", "16:00", "16:30", None, individual.swimmer_id)
+        individual_booking = Class("00200", "Monday", "16:00", "16:30", None, individual.swimmer_id, booking_type="private")
         pair_booking = Class("00201", "Monday", "16:00", "16:30", None, first.swimmer_id, second.swimmer_id)
         instructors = [_make_instructor("00301"), _make_instructor("00302")]
         history = [
@@ -204,12 +202,13 @@ class TestFixedRosterConfidence:
         ]
         loader = MockDataLoader()
 
-        continuity, individuals, pairs, available, disputed, _ = continuity_pass_fixed_rosters(
-            [(individual_booking, individual)], [(pair_booking, first, second)], instructors, history
-        )
-        compatibility = compatibility_pass_fixed_rosters(individuals, pairs, available, scorer, loader)
+        individuals = [(individual_booking, individual)]
+        pairs = [(pair_booking, first, second)]
+        plan = continuity_pass_fixed_rosters(individuals, pairs, instructors, history)
+        optimized = compatibility_pass_fixed_rosters(individuals, pairs, instructors, scorer, loader, plan=plan)
+        disputed = plan.disputed
         matches = generate_explanations(
-            continuity + compatibility, instructors, [individual, first, second], scorer, loader,
+            optimized, instructors, [individual, first, second], scorer, loader,
             disputed_ids=disputed,
         )
 

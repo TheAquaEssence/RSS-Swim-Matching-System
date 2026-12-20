@@ -17,9 +17,10 @@ from core.flags import (
 )
 from core.swimmer_types import is_non_response_swimmer_type
 
+from .booking_scores import member_review, review_label, display_score, individual_scores, score_members, score_summary
 from .config import COMPATIBILITY_REVIEW_THRESHOLD, CONFIDENCE, REVIEW_THRESHOLDS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
-from .hard_constraints import instructor_is_qualified
+from .hard_constraints import individual_candidate_is_feasible, instructor_is_qualified
 
 
 def generate_explanations(
@@ -53,17 +54,46 @@ def generate_explanations(
     for match in all_matches:
         instructor = instructors_dict[match['instructor_id']]
 
-        confidence = _calculate_confidence(
-            match,
-            disputed_ids=disputed_ids,
-            all_instructors=instructors,
-        )
+        confidence = None
+        if "compatibility_score" not in match or match["compatibility_score"] is not None:
+            confidence = _calculate_confidence(match, disputed_ids=disputed_ids, all_instructors=instructors)
 
         explanation = _generate_match_explanation(
             match, instructor, instructors, scorer, style_lookup, data_loader
         )
 
         reason_summary = _generate_reason_summary(match, instructor)
+
+        values = individual_scores(match)
+        if "compatibility_score" in match and match["match_type"] != "compatibility":
+            reason_summary += " Compatibility " + display_score(match["compatibility_score"]) + "."
+        if "compatibility_score" in match and len(values) == 2:
+            label = "One assessed member" if values.count(None) == 1 else "Individual scores"
+            detail = label + " · " + " / ".join(map(display_score, values))
+            reason_summary += " " + detail
+            explanation += " " + detail
+        for decision in match.get("decision_reasons", []):
+            other = instructors_dict[decision["alternative_instructor_id"]].name
+            alternative = display_score(decision["alternative_score"])
+            if decision["code"] == "fairness":
+                message = (f"Fairness raised the lowest score from {decision['original_minimum']:g}% "
+                           f"to {decision['minimum']:g}%. Slot average {decision['maximum_average']:.1f}% "
+                           f"to {decision['average']:.1f}%. Alternative {other} ({alternative}).")
+            elif "best_score" in decision:
+                message = (f"Familiar instructor {instructor.name} had the best feasible score "
+                           f"({decision['score']:g}%, zero gap within {decision['threshold']} points). "
+                           f"Previous choice {other} ({alternative}).")
+            elif decision["code"] == "familiarity":
+                message = (f"Familiar instructor {instructor.name} ({decision['score']:g}%) within "
+                           f"{decision['threshold']} points of {other} ({alternative}), "
+                           f"gap {decision['gap']:g} points.")
+            else:
+                message = f"Accommodated familiarity elsewhere in the slot. Alternative {other} ({alternative})."
+            reason_summary += " " + message
+            explanation += " " + message
+        if "shortage" in match:
+            reason_summary += " " + match["shortage"]["message"]
+            explanation += " " + match["shortage"]["message"]
 
         # Merge per-swimmer blocked-continuity flags from Phase 1 into match flag_codes
         ids = [match.get(key) for key in ('swimmer_id', 'swimmer_1_id', 'swimmer_2_id')]
@@ -75,6 +105,15 @@ def generate_explanations(
         else:
             merged = list(match.get('flag_codes', []))
 
+        if "continuity_displaced_for_coverage" in merged:
+            message = "Keeping the previous instructor would leave fewer swimmers assigned."
+            explanation += " " + message
+            reason_summary += " " + message
+        elif "continuity_capacity_conflict" in merged:
+            explanation += " Another continuity claim took priority in this slot."
+            reason_summary += " Competing continuity claim."
+        if match["type"] == "pair" and any(v is not None and v < 50 for v in values):
+            merged.append("weak_individual_compatibility")
         compatibility_score = match.get('compatibility_score')
         if compatibility_score is not None and compatibility_score < COMPATIBILITY_REVIEW_THRESHOLD:
             if 'compatibility_below_50' not in merged:
@@ -82,15 +121,14 @@ def generate_explanations(
 
         # Limited choice — flag compatibility matches with only one eligible instructor
         if match['match_type'] == 'compatibility' and instructors:
-            swimmer = match.get('swimmer') or match.get('swimmer_1')
-            if swimmer and _count_eligible_instructors(swimmer, instructors) <= 1:
+            if _limited_choice(match, instructors):
                 if 'forced_assignment' not in merged:
                     merged.append('forced_assignment')
 
         # Adapted single legal instructor — pool-coverage signal, fires on all match types
         if instructors:
-            swimmer = match.get('swimmer') or match.get('swimmer_1')
-            if swimmer and swimmer.has_special_needs:
+            if any(s and s.has_special_needs for s in
+                   (match.get("swimmer"), match.get("swimmer_1"), match.get("swimmer_2"))):
                 adapted_count = sum(1 for instr in instructors if instr.can_teach_adapted)
                 if adapted_count == 1 and 'adapted_swimmer_single_legal_instructor' not in merged:
                     merged.append('adapted_swimmer_single_legal_instructor')
@@ -111,7 +149,18 @@ def generate_explanations(
             if flag_code not in merged:
                 merged.append(flag_code)
 
+        members_review = member_review(match)
+        for member in members_review:
+            member["flags"] = list(swimmer_flags.get(member["swimmer_id"], []))
+            detail = f"Swimmer {member['swimmer_id']} · {member['label']}"
+            if member["score"] is not None:
+                detail += " " + display_score(member["score"])
+            if member["action"]:
+                detail += " · " + member["action"]
+            reason_summary += " " + detail + "."
         annotated_matches.append({
+            "member_review": members_review,
+            "review_label": review_label(members_review),
             **match,
             'flag_codes': merged,
             'confidence': confidence,
@@ -144,7 +193,7 @@ def _calculate_confidence(
     # --- Signal 1: Base score ---
     if match['match_type'] == 'pre-assigned':
         return 65.0
-    if match['match_type'] == 'continuity':
+    if match['match_type'] == 'continuity' and 'partial_continuity' not in match.get('flag_codes', []):
         base = CONFIDENCE['continuity_base']
         pair_penalty = 0.0
     else:
@@ -159,7 +208,7 @@ def _calculate_confidence(
             base = CONFIDENCE['compat_base_low']
 
         # --- Signal 2: Pair penalty ---
-        if match['type'] == 'pair':
+        if match['type'] == 'pair' and None not in individual_scores(match):
             s1 = match.get('swimmer_1_score', score)
             s2 = match.get('swimmer_2_score', score)
             harmonic = (2 * s1 * s2) / (s1 + s2) if (s1 + s2) > 0 else 0
@@ -169,21 +218,26 @@ def _calculate_confidence(
             pair_penalty = 0.0
 
     # --- Signal 3: Dispute penalty ---
-    swimmer_id = match.get('swimmer_id') or match.get('swimmer_1_id')
-    is_disputed = swimmer_id in disputed_ids if swimmer_id else False
+    is_disputed = any(match.get(key) in disputed_ids
+                      for key in ("swimmer_id", "swimmer_1_id", "swimmer_2_id"))
     dispute_penalty = CONFIDENCE['dispute_penalty'] if is_disputed else 0
 
     # --- Signal 4: Limited-choice penalty ---
     forced_penalty = 0
     if match['match_type'] == 'compatibility' and all_instructors:
-        swimmer = match.get('swimmer') or match.get('swimmer_1')
-        if swimmer:
-            eligible_count = _count_eligible_instructors(swimmer, all_instructors)
-            if eligible_count <= 1:
-                forced_penalty = CONFIDENCE['forced_penalty']
+        if _limited_choice(match, all_instructors):
+            forced_penalty = CONFIDENCE['forced_penalty']
 
     confidence = base - pair_penalty - dispute_penalty - forced_penalty
     return max(0.0, min(100.0, confidence))
+
+
+def _limited_choice(match, instructors):
+    members = [match[k] for k in ("swimmer", "swimmer_1", "swimmer_2") if match.get(k)]
+    return bool(members) and sum(
+        all(instructor_is_qualified(member, instructor) for member in members)
+        for instructor in instructors
+    ) <= 1
 
 
 def _count_eligible_instructors(swimmer: Swimmer, instructors: List[Instructor]) -> int:
@@ -259,6 +313,8 @@ def _generate_match_explanation(
 
 
 def _generate_continuity_explanation(match: Dict, instructor: Instructor) -> str:
+    if "history_measure" in match:
+        return f"{_generate_reason_summary(match, instructor)} with {instructor.name}"
     num_sessions = match.get('num_sessions', 1)
 
     if match['type'] == 'pair':
@@ -301,6 +357,8 @@ def _generate_compatibility_explanation(
     data_loader: DataLoader
 ) -> str:
     """Generate rank-aware explanation for a compatibility match."""
+    if None in individual_scores(match):
+        return f"Assigned to {instructor.name}. Insufficient information for a complete compatibility score."
     score = match.get('compatibility_score', 0)
 
     if match['type'] == 'pair':
@@ -346,17 +404,16 @@ def _explain_individual(
     # Alternatives
     alternatives = []
     for alt_instr in instructors:
-        if alt_instr.instructor_id != instructor.instructor_id:
-            alt_score = scorer.score_match_value(swimmer, alt_instr, style_lookup)
+        if alt_instr.instructor_id != instructor.instructor_id and individual_candidate_is_feasible(swimmer, alt_instr):
+            alt_score, _ = score_members([swimmer], alt_instr, scorer, data_loader)
             alternatives.append((alt_instr, alt_score))
     alternatives.sort(key=lambda x: x[1], reverse=True)
 
     if alternatives:
-        explanation += "\nOther instructors considered:\n"
+        explanation += "\nOther qualified instructors (availability may differ):\n"
         for alt_instr, alt_score in alternatives[:3]:
             explanation += f"  * {alt_instr.name}: {alt_score:.1f}%\n"
 
-    explanation += f"\n-> {instructor.name} was the optimal choice among available instructors."
     return explanation
 
 
@@ -403,7 +460,6 @@ def _explain_pair(
         for signal in list(dict.fromkeys(all_negative))[:3]:
             explanation += f"  - {signal}\n"
 
-    explanation += f"\n-> {instructor.name} was the optimal choice among available instructors."
     return explanation
 
 
@@ -490,12 +546,17 @@ def _generate_reason_summary(match: Dict, instructor: Instructor) -> str:
     """Generate a short one-line reason summary for CSV output."""
     if match['match_type'] == 'continuity':
         num_sessions = match.get('num_sessions', 1)
+        if "history_measure" in match:
+            label = "Partial continuity" if "partial_continuity" in match.get("flag_codes", []) else "Continuity"
+            unit = {"reported": "reported lessons", "actual": "lessons taught",
+                    "scheduled": "scheduled slots"}[match["history_measure"]]
+            return f"{label}: strongest relationship {num_sessions} {unit}"
         return f"Continuity: {num_sessions} session(s) together"
     if match['match_type'] == 'pre-assigned':
         return "Pre-assigned: instructor already filled in class"
     else:
         score = match.get('compatibility_score', 0)
-        return f"Optimal compatibility match ({score:.1f}%)"
+        return f"Compatibility match ({display_score(score)})"
 
 
 # =============================================================================
@@ -507,30 +568,23 @@ def generate_summary_report(
     continuity_count: int,
     compatibility_count: int,
     preassigned_count: int = 0,
+    unassigned_count: int = 0,
 ) -> str:
     """Generate executive summary report of matching results."""
-    total_swimmers = sum(
+    assigned_swimmers = sum(
         2 if a['type'] == 'pair' else 1
         for a in all_assignments
     )
     total_instructors = len(set(a['instructor_id'] for a in all_assignments))
 
-    avg_confidence = (
-        sum(a['confidence'] for a in all_assignments) / len(all_assignments)
-        if all_assignments else 0
-    )
-
-    compat_matches = [a for a in all_assignments if a['match_type'] == 'compatibility']
-    avg_compatibility = (
-        sum(a.get('compatibility_score', 0) for a in compat_matches) / len(compat_matches)
-        if compat_matches else 0
-    )
+    summary = score_summary(all_assignments)
+    avg_compatibility = display_score(summary["average_compatibility"])
 
     semi_private_count = sum(1 for a in all_assignments if a['type'] == 'pair')
 
-    low_confidence = [
+    for_review = [
         a for a in all_assignments
-        if a['confidence'] < REVIEW_THRESHOLDS['good']
+        if a.get("flag_codes") or review_label(member_review(a)) != "Good match"
     ]
 
     total_entities = preassigned_count + continuity_count + compatibility_count
@@ -543,8 +597,10 @@ def generate_summary_report(
                     AQUA ESSENCE MATCHING SUMMARY (v2)
 ================================================================================
 
-Total Swimmers: {total_swimmers}
-Total Instructors: {total_instructors}
+Total Swimmers: {assigned_swimmers + unassigned_count}
+Assigned Swimmers: {assigned_swimmers}
+Unassigned Swimmers: {unassigned_count}
+Instructors Assigned: {total_instructors}
 
 --------------------------------------------------------------------------------
 
@@ -554,8 +610,10 @@ PHASE 1 - CONTINUITY MATCHING:
 
 PHASE 2 - COMPATIBILITY MATCHING (ranking-based):
   + {compatibility_count} entities ({compatibility_count}/{total_entities} = {compatibility_pct:.0f}%) matched via optimization
-  + Average compatibility score: {avg_compatibility:.1f}%
-  + {semi_private_count} semi-private classes formed
+  + Average compatibility score: {avg_compatibility}
+  + Assessed swimmers: {summary["assessed_swimmers"]}
+  + Unassessed swimmers: {summary["unassessed_swimmers"]}
+  + {semi_private_count} semi-private classes staffed
   + All hard constraints satisfied:
       - Instructor and class capacity [OK]
       - Adapted swimmers -> adapted-capable instructors [OK]
@@ -565,33 +623,37 @@ PHASE 2 - COMPATIBILITY MATCHING (ranking-based):
 
 --------------------------------------------------------------------------------
 
-MATCHES REQUIRING REVIEW (confidence < {REVIEW_THRESHOLDS['good']}%):
+MATCHES REQUIRING REVIEW:
 """
 
-    if low_confidence:
-        for assignment in low_confidence:
+    if for_review:
+        for assignment in for_review:
             if assignment['type'] == 'pair':
                 swimmer_name = f"{assignment['swimmer_1'].name} & {assignment['swimmer_2'].name}"
             else:
                 swimmer_name = assignment['swimmer'].name
 
             report += f"""
-  ! {swimmer_name} -> {assignment['instructor_name']} ({assignment['confidence']:.0f}%)
+  ! {swimmer_name} -> {assignment['instructor_name']}
     Reason: {assignment['reason_summary']}
 """
     else:
-        report += "  (None - all matches have confidence >= 70%)\n"
+        report += "  (None with a measured score)\n"
 
-    report += f"""
+    report += """
 --------------------------------------------------------------------------------
 
-OVERALL CONFIDENCE: {avg_confidence:.0f}% average across all matches
 
 Status: Ready for review
 
 ================================================================================
 """
 
+    decisions = [a for a in all_assignments if a.get("decision_reasons") or a.get("shortage")]
+    if decisions:
+        report += "\nSlot decisions\n" + "\n".join(
+            f"Booking {a['class_id']} · {a['reason_summary']}" for a in decisions
+        )
     return report
 
 
@@ -601,6 +663,7 @@ def generate_output_csv(
     output_path: str,
     disputed_ids: set = None,
     class_diagnostics: dict = None,
+    unassigned_names: dict | None = None,
 ) -> pd.DataFrame:
     """Generate completed classes.csv with swimmer assignments and annotations."""
     if disputed_ids is None:
@@ -641,6 +704,7 @@ def generate_output_csv(
     }
 
     output_rows = []
+    names = unassigned_names or {}
 
     for class_obj in classes.values():
         assignment = assignment_lookup_by_class_and_instructor.get(
@@ -672,15 +736,16 @@ def generate_output_csv(
                 swimmer_2_name = ''
                 is_disputed = assignment.get('swimmer_id') in disputed_ids
 
-            # Compatibility score: only present for compatibility matches
-            if assignment['match_type'] == 'compatibility':
-                compat_score = f"{assignment.get('compatibility_score', 0):.1f}%"
-            else:
-                compat_score = ''
+            compat_score = display_score(assignment.get("compatibility_score")) if "compatibility_score" in assignment else ""
 
             flag_codes = assignment.get('flag_codes', [])
             flag_severity = _get_highest_severity(flag_codes)
             flag_review_action = _get_primary_review_action(flag_codes)
+            if assignment.get("review_label") in ("Priority review", "Review suggested", "Insufficient information"):
+                if flag_severity in ("none", "info"):
+                    flag_severity = "review"
+                if not flag_review_action:
+                    flag_review_action = "consider_reassignment" if assignment["review_label"] == "Priority review" else "quick_review_assignment"
             # flag_summary: description of the highest-severity flag, or empty
             if flag_codes:
                 primary_code = next(
@@ -706,7 +771,7 @@ def generate_output_csv(
                 'swimmer_2_id': swimmer_2_id,
                 'match_type': assignment['match_type'],
                 'compatibility_score': compat_score,
-                'match_confidence': f"{assignment['confidence']:.1f}%",
+                'match_confidence': "",
                 'match_reason': assignment['reason_summary'],
                 'continuity_dispute': is_disputed,
                 'flag_codes': ','.join(flag_codes),
@@ -726,9 +791,9 @@ def generate_output_csv(
                 'instructor_name': '',
                 'instructor_id': class_obj.instructor_id or '',
                 'class_level': '',
-                'swimmer_1_name': '',
+                'swimmer_1_name': names.get(class_obj.swimmer_1_id, ''),
                 'swimmer_1_id': class_obj.swimmer_1_id or '',
-                'swimmer_2_name': '',
+                'swimmer_2_name': names.get(class_obj.swimmer_2_id, ''),
                 'swimmer_2_id': class_obj.swimmer_2_id or '',
                 'match_type': '',
                 'compatibility_score': '',
@@ -742,9 +807,6 @@ def generate_output_csv(
                 'match_reason_code': diagnostic.get('reason_code', ''),
             })
 
-    output_rows.sort(
-        key=lambda x: float(x['match_confidence'].rstrip('%')) if x['match_confidence'] else 100
-    )
 
     df = pd.DataFrame(output_rows)
     os.makedirs(os.path.dirname(output_path), exist_ok=True)

@@ -79,7 +79,9 @@ from core.aqua_logging import (
 from solvers.python_cpsat.engine.data_loader import DataLoader
 from solvers.python_cpsat.engine.phase1_continuity import continuity_pass
 from solvers.python_cpsat.engine.phase2_cpsat import compatibility_pass, diagnose_unassigned_swimmers
-from solvers.python_cpsat.engine.hard_constraints import instructor_is_qualified, validate_hard_constraints
+from solvers.python_cpsat.engine.hard_constraints import (
+    individual_candidate_is_feasible, instructor_is_qualified, validate_hard_constraints,
+)
 from solvers.python_cpsat.engine.qualifications import qualification_gaps
 from solvers.python_cpsat.engine.phase3_explainability import (
     generate_explanations,
@@ -212,6 +214,9 @@ def main(argv=None):
             logger.info("Resolved solver input paths", extra={"event": "wrapper_inputs_resolved"})
 
             from dataclasses import asdict, replace
+            from solvers.python_cpsat.engine.booking_scores import (
+                average_confidence, individual_scores, member_review, review_label, score_members, score_summary,
+            )
             from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
             partial = prepare_partial_roster(
                 classes_path, swimmers_path, instructors_path, historical_path, job_dir,
@@ -230,6 +235,9 @@ def main(argv=None):
                 historical_path=historical_path,
                 source_dir=source_dir,
             )
+
+            evidence_path = Path(job_dir) / "history_evidence.json"
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8")) if evidence_path.exists() else {}
 
             # Build scorer
             scorer = CompatibilityScorer(loader.color_rankings, loader.style_rankings)
@@ -252,6 +260,13 @@ def main(argv=None):
                     pair_classes,
                     instructors,
                 )
+                for kept_match in preassigned_matches:
+                    members = ([kept_match["swimmer"]] if kept_match["type"] == "individual" else
+                               [kept_match["swimmer_1"], kept_match["swimmer_2"]])
+                    total, values = score_members(members, loader.instructors[kept_match["instructor_id"]], scorer, loader)
+                    kept_match["compatibility_score"] = total
+                    if len(values) == 2:
+                        kept_match["swimmer_1_score"], kept_match["swimmer_2_score"] = values
                 kept = {m["class_id"] for m in preassigned_matches}
                 for booking in loader.classes.values():
                     if booking.instructor_id is not None and booking.class_id not in kept:
@@ -259,25 +274,28 @@ def main(argv=None):
                             f"Class {booking.class_id}: cannot keep this instructor. Check both swimmers' "
                             "exclusions, qualifications and instructor availability, or choose Reassign."
                         )
-                if enable_continuity:
-                    (
-                        continuity_matches,
-                        unmatched_individual_classes,
-                        unmatched_pair_classes,
-                        available_instructors,
-                        disputed_ids,
-                        swimmer_blocked_flags,
-                    ) = continuity_pass_fixed_rosters(
-                        unmatched_individual_classes,
-                        unmatched_pair_classes,
-                        available_instructors,
-                        loader.historical_pairings,
-                    )
-                    continuity_matches = preassigned_matches + continuity_matches
-                else:
-                    continuity_matches = preassigned_matches
-                    disputed_ids = set()
-                    swimmer_blocked_flags = {}
+                plan = continuity_pass_fixed_rosters(
+                    unmatched_individual_classes, unmatched_pair_classes, available_instructors,
+                    loader.historical_pairings if enable_continuity else [],
+                    evidence=evidence if enable_continuity else {},
+                    locked={m["instructor_id"] for m in preassigned_matches},
+                )
+                # Reoptimizing around a staff choice must not erase a competing
+                # continuity claim merely because the booking entered as fixed.
+                for match in preassigned_matches:
+                    for key in ("swimmer_id", "swimmer_1_id", "swimmer_2_id"):
+                        sid = match.get(key)
+                        previous = evidence.get(sid, {}).get("instructor_id")
+                        if not previous or previous == match["instructor_id"] or not enable_continuity:
+                            continue
+                        previous_staff = loader.instructors.get(previous)
+                        booked = [match[k] for k in ("swimmer", "swimmer_1", "swimmer_2") if match.get(k)]
+                        if previous_staff and all(individual_candidate_is_feasible(s, previous_staff) for s in booked):
+                            plan.displaced[sid] = dict(instructor_id=previous, reason="continuity_displaced")
+                            plan.flag(sid, "continuity_displaced")
+                            plan.disputed.add(sid)
+                disputed_ids = plan.disputed
+                swimmer_blocked_flags = plan.flags
             else:
                 if enable_continuity:
                     continuity_matches, unmatched_swimmers, available_instructors, disputed_ids, swimmer_blocked_flags = continuity_pass(
@@ -293,14 +311,16 @@ def main(argv=None):
 
             optimization_started = time.perf_counter()
             if use_fixed_class_rosters:
-                compatibility_matches = compatibility_pass_fixed_rosters(
+                optimized = compatibility_pass_fixed_rosters(
                     unmatched_individual_classes,
                     unmatched_pair_classes,
                     available_instructors,
                     scorer,
                     loader,
-                    config=config,
+                    config=config, plan=plan, kept=preassigned_matches,
                 )
+                continuity_matches = preassigned_matches + [m for m in optimized if m["match_type"] == "continuity"]
+                compatibility_matches = [m for m in optimized if m["match_type"] == "compatibility"]
             else:
                 compatibility_kwargs = {'config': config} if config else {}
                 compatibility_matches = compatibility_pass(
@@ -362,6 +382,18 @@ def main(argv=None):
                             scorer=scorer, loader=loader, config=config,
                         ),
                     }
+                    diagnostic["history_facts"] = {sid: evidence[sid] for sid in ids
+                                                   if evidence.get(sid, {}).get("counts")}
+                    diagnostic["continuity"] = {
+                        sid: plan.displaced[sid] for sid in ids if sid in plan.displaced
+                    }
+                    if cls.class_id in plan.shortage.get("open", ()):
+                        diagnostic["shortage"] = plan.shortage
+                        diagnostic["reason"] += " " + plan.shortage["message"]
+                    locked = [a["class_id"] for a in diagnostic.get("reason_details", {}).get("competing_assignments", [])
+                              if a["match_type"] == "pre-assigned"]
+                    if locked:
+                        diagnostic["reason"] += " Keep reserves eligible staff for " + ", ".join(locked) + "."
                     partial.groups[cls.class_id] = {"ids": ids, **diagnostic}
                     for sid in ids:
                         unassigned_diagnostics[sid] = diagnostic.copy()
@@ -370,10 +402,24 @@ def main(argv=None):
             if os.path.isfile(history_review_path):
                 with open(history_review_path, encoding='utf-8') as handle:
                     history_reviews = json.load(handle)
-                for sid in history_reviews:
-                    swimmer_blocked_flags.setdefault(sid, []).append('ambiguous_teaching_history')
-                    diagnostic = unassigned_diagnostics.setdefault(sid, {})
-                    diagnostic.setdefault('flag_codes', []).append('ambiguous_teaching_history')
+                for sid, review in history_reviews.items():
+                    history_flag = (
+                        "ambiguous_teaching_history" if review.startswith("Ambiguous")
+                        else "insufficient_teaching_history"
+                    )
+                    swimmer_blocked_flags.setdefault(sid, []).append(history_flag)
+
+            for sid, diagnostic in unassigned_diagnostics.items():
+                # Booking diagnostics may share a list with both swimmer rows.
+                diagnostic = dict(diagnostic, flag_codes=list(diagnostic.get("flag_codes", [])))
+                unassigned_diagnostics[sid] = diagnostic
+                for code in swimmer_blocked_flags.get(sid, []):
+                    for target in (diagnostic, partial.groups.get(diagnostic.get("class_id"), {})):
+                        flags = target.setdefault("flag_codes", [])
+                        if code not in flags:
+                            flags.append(code)
+                if use_fixed_class_rosters and sid in plan.displaced:
+                    diagnostic["displaced_continuity"] = plan.displaced[sid]
 
             explain_started = time.perf_counter()
             annotated_matches = generate_explanations(
@@ -388,12 +434,14 @@ def main(argv=None):
                 annotated_matches, loader.classes, output_csv_path,
                 disputed_ids=disputed_ids,
                 class_diagnostics=partial.groups,
+                unassigned_names={s.swimmer_id: s.name for s in truly_unassigned if s.name != s.swimmer_id},
             )
 
             report = generate_summary_report(
                 annotated_matches,
                 sum(1 for m in continuity_matches if m.get('match_type') == 'continuity'),
                 len(compatibility_matches),
+                unassigned_count=len(truly_unassigned),
                 preassigned_count=sum(1 for m in continuity_matches if m.get('match_type') == 'pre-assigned'),
             )
             report_path = os.path.join(job_dir, 'report.txt')
@@ -407,7 +455,11 @@ def main(argv=None):
                     f"Instructor {item['instructor_id']}: missing {', '.join(item['missing_fields'])}"
                     for item in partial.excluded_instructors
                 )
-            with open(report_path, 'w') as f:
+            if use_fixed_class_rosters:
+                report += "\n" + "\n".join(
+                    f"Open booking {cid} · {g['reason']}" for cid, g in partial.groups.items() if g.get("ids")
+                )
+            with open(report_path, 'w', encoding='utf-8') as f:
                 f.write(report)
 
             pdf_path = os.path.join(job_dir, 'matching_report.pdf')
@@ -446,19 +498,27 @@ def main(argv=None):
                 2 if m['type'] == 'pair' else 1
                 for m in annotated_matches
             )
-            avg_confidence = (
-                sum(m['confidence'] for m in annotated_matches) / len(annotated_matches)
-                if annotated_matches else 0
-            )
-
             summary = {
+                **score_summary(annotated_matches),
                 "classes": len(loader.classes),
                 "assigned_swimmers": total_assigned,
                 "unassigned_swimmers": len(truly_unassigned),
                 "empty_classes": max(len(loader.classes) - len(annotated_matches), 0),
-                "avg_confidence": round(avg_confidence, 2),
+                "avg_confidence": average_confidence(annotated_matches),
             }
 
+            if use_fixed_class_rosters:
+                summary["usable_instructors"] = len(instructors)
+                summary["assigned_bookings"] = len(annotated_matches)
+                summary["unassigned_bookings"] = sum(bool(g.get("ids")) for g in partial.groups.values())
+                summary["capacity_shortage"] = sum(
+                    g.get("reason_code") in ("capacity_shortage", "competing_assignment")
+                    for g in partial.groups.values()
+                )
+            if use_fixed_class_rosters and plan.quality:
+                summary["quality"] = plan.quality
+            if use_fixed_class_rosters and plan.shortage:
+                summary["shortage"] = plan.shortage
             booking_slots = {
                 cls.class_id: {
                     'day_of_week': cls.day_of_week,
@@ -472,6 +532,7 @@ def main(argv=None):
             for m in annotated_matches:
                 flag_codes = m.get('flag_codes', [])
                 class_id = _result_class_id(m, loader.classes)
+                members_review = m.get("member_review") or member_review(m)
                 entry = {
                     'class_id': class_id,
                     **booking_slots.get(class_id, {}),
@@ -479,11 +540,14 @@ def main(argv=None):
                     'instructor_id': m['instructor_id'],
                     'instructor_name': m.get('instructor_name', ''),
                     'confidence': m.get('confidence', 0),
-                    'compatibility_score': m.get('compatibility_score', 0),
+                    'compatibility_score': m.get('compatibility_score'),
+                    'assessed_count': sum(v is not None for v in individual_scores(m)),
                     'reason': m.get('reason_summary', ''),
                     'reason_summary': m.get('reason_summary', ''),
                     'match_type': m.get('match_type', 'compatibility'),
                     'explanation': m.get('explanation', ''),
+                    "member_review": members_review,
+                    "review_label": review_label(members_review),
                     'continuity_dispute': False,
                     'flag_codes': flag_codes,
                     'flags': expand_flag_codes(flag_codes),
@@ -491,6 +555,8 @@ def main(argv=None):
                     'review_action': get_primary_review_action(flag_codes),
                     'review_severity': get_highest_severity(flag_codes),
                 }
+                if entry["review_label"] != "Good match" and entry["review_severity"] in ("none", "info"):
+                    entry["review_severity"] = "review"
                 if m['type'] == 'pair':
                     entry['swimmer_1_id'] = m['swimmer_1_id']
                     entry['swimmer_2_id'] = m['swimmer_2_id']
@@ -504,6 +570,28 @@ def main(argv=None):
                     entry['swimmer_id'] = m['swimmer_id']
                     entry['swimmer_name'] = m['swimmer'].name if hasattr(m.get('swimmer'), 'name') else str(m['swimmer_id'])
                     entry['continuity_dispute'] = m.get('swimmer_id') in disputed_ids
+                members = [m['swimmer']] if m['type'] == 'individual' else [m['swimmer_1'], m['swimmer_2']]
+                familiar = {
+                    member.swimmer_id: [
+                        iid for iid in evidence[member.swimmer_id]["familiar"]
+                        if iid in loader.instructors and all(
+                            individual_candidate_is_feasible(s, loader.instructors[iid]) for s in members
+                        )
+                    ] for member in members if member.swimmer_id in evidence
+                }
+                if use_fixed_class_rosters:
+                    entry["history_facts"] = {s.swimmer_id: evidence[s.swimmer_id] for s in members
+                                              if evidence.get(s.swimmer_id, {}).get("counts")}
+                    displaced = {s.swimmer_id: plan.displaced[s.swimmer_id] for s in members
+                                 if s.swimmer_id in plan.displaced}
+                    if displaced:
+                        entry["displaced_continuity"] = displaced
+                    for key in ("decision_reasons", "shortage", "history_measure", "num_sessions", "returning_swimmers",
+                                "swimmer_1_score", "swimmer_2_score"):
+                        if key in m:
+                            entry[key] = m[key]
+                if familiar:
+                    entry["familiar_instructors"] = familiar
                 serialized_matches.append(entry)
 
             serialized_unassigned = []

@@ -32,6 +32,8 @@ CONFIDENCE = {
 # =============================================================================
 
 CPSAT = {
+    'fixed_num_workers': 1,         # Reproducible fixed-slot tie choices
+    'fixed_linearization_level': 2,
     'num_workers': 0,                # 0 = use all available cores
     'log_search_progress': False,    # Set True for debugging
     'score_scale_factor': 100,       # Multiply float scores by this for integer conversion

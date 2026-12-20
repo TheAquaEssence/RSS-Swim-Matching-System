@@ -35,11 +35,16 @@ def test_reduced_history_keeps_longer_relationship_first_in_continuity():
         '001,010,A,2\n002,010,A,4\n002,010,B,3\n')
     history = [SimpleNamespace(**{**row, 'num_sessions': int(row['num_sessions'])})
                for row in csv.DictReader(io.StringIO(reduced))]
-    groups = [(SimpleNamespace(class_id=sid), SimpleNamespace(
-        swimmer_id=sid, notes='', age=7, has_special_needs=False)) for sid in ('001', '002')]
+    groups = [(SimpleNamespace(class_id=sid, session="", swimmer_1_id=sid), SimpleNamespace(
+        swimmer_id=sid, swimmer_type_id="1", notes='', age=7, has_special_needs=False)) for sid in ('001', '002')]
     instructor = SimpleNamespace(instructor_id='010', can_teach_babies=False,
                                  can_teach_adults=False, can_teach_adapted=False)
-    matches, *_ = continuity_pass_fixed_rosters(groups, [], [instructor], history)
+    from solvers.python_cpsat.engine.fixed_class_workflow import compatibility_pass_fixed_rosters
+    instructor.first_name, instructor.last_name, instructor.name = "Synthetic", "Coach", "Synthetic Coach"
+    plan = continuity_pass_fixed_rosters(groups, [], [instructor], history)
+    matches = compatibility_pass_fixed_rosters(
+        groups, [], [instructor], SimpleNamespace(score_match_value=lambda *args: 80),
+        SimpleNamespace(get_style_code=None, swimmer_types={}), plan=plan)
     assert len(matches) == 1
     assert matches[0]['swimmer_id'] == '002'
     assert matches[0]['num_sessions'] == 7
@@ -120,3 +125,52 @@ def test_explanations_honor_case_insensitive_exclusions():
     swimmer = dict(age=7, skill_level=3, has_special_needs=False, swimmer_type_id=1, notes="never test coach")
     coach = dict(name="Test Coach", can_teach_babies=True, can_teach_adults=True, can_teach_adapted=True)
     assert engine.check_constraints(swimmer, coach) == ["excluded by swimmer notes"]
+
+
+def test_current_run_cover_and_confirmed_gaps():
+    from backend.history_reduction import history_csv
+
+    events = []
+
+    def add(iid, term, kind="actual", role="regular"):
+        from datetime import date, timedelta
+        stamp = date(2024, 1, 1) + timedelta(days=len(events))
+        events.append(dict(swimmer_id="01", instructor_id=iid, session=term, history_version="1",
+                           evidence=kind, slot_start=f"{stamp}T12:00", role=role))
+
+    def check(instructor, count=None):
+        details = {}
+        _, reviews = reduce_database_history(history_csv(reversed(events)), details=details)
+        assert not reviews
+        assert details["01"].get("instructor_id") == instructor
+        assert details["01"]["familiar"] == ["02", "03"]
+        if count:
+            assert details["01"]["counts"] == {"actual": count}
+
+    for _ in range(20):
+        add("02", "A")
+    for _ in range(4):
+        add("03", "B")
+    check("03", 4)
+    add("02", "B", role="cover")
+    add("03", "C", "missed")
+    check("03", 4)
+    add("03", "Z")
+    check("03", 5)
+    add("02", "F")
+    check("02", 1)
+    add("02", "G", "missed")
+    add("02", "H", "missed")
+    check(None)
+    add("02", "I")
+    check("02", 1)
+
+
+def test_unordered_familiar_alternatives_are_stable():
+    rows = ["01,02,A,20", "01,03,B,10", "01,04,C,5"]
+    for order in (rows, rows[::-1]):
+        details = {}
+        text, reviews = reduce_database_history(
+            "swimmer_id,instructor_id,session,num_sessions\n" + "\n".join(order), details=details)
+        assert "01" in reviews and len(text.splitlines()) == 1
+        assert details == {"01": {"familiar": ["02", "03", "04"]}}
