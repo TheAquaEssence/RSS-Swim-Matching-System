@@ -424,6 +424,8 @@ reproducible draw based on stable booking IDs. Never prefer lower IDs by
 default. Show the missing or conflicting term warning on every booking
 in the draw. Require staff to acknowledge the draw before finalization,
 separately from any unassigned booking. Allow bulk acknowledgement.
+Locking the winners and regenerating the same allocation preserves the
+draw and its review status.
 Keep uncertain slot grouping blocked until the dates and scope are clear.
 
 ## Compatibility and fairness

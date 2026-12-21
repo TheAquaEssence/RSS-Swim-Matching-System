@@ -379,6 +379,7 @@ def test_finalizing_one_slot_keeps_other_slot_undo_in_order(client):
         restored = apply(client, base, propose(client, base, "undo", {}))
         assert restored == [final[0], expected[1]]
 
+
 @pytest.mark.parametrize("terms", [("", "", ""), ("Fall", "Fall", "Spring")])
 def test_shortage_draw_requires_separate_acknowledgement(tmp_path, monkeypatch, terms):
     from backend.tests.test_slot_quality import generate as run
@@ -399,13 +400,19 @@ def test_shortage_draw_requires_separate_acknowledgement(tmp_path, monkeypatch, 
         assert response.status_code == 200
         return response.json()
 
-    def acknowledge(issue):
-        token = review("acknowledge", issue=issue)["token"]
+    def confirm(action, **options):
+        token = review(action, **options)["token"]
         return client.post(base + "/confirm", json=dict(token=token, apply=True)).json()
 
-    report = acknowledge("unassigned")
+    if not any(terms):
+        report = confirm("lock")
+        report = confirm("regenerate")
+        assert report["slots"][0]["score_summary"]["shortage"] == tie
+    report = confirm("acknowledge", issue="unassigned")
     assert not review("finalize")["eligible"]
-    report = acknowledge("shortage_draw")
+    report = confirm("acknowledge", issue="shortage_draw")
+    if not any(terms):
+        report = confirm("regenerate")
     assert review("finalize")["eligible"] == 3
     analysis = client.get(base + "/reports/analysis.csv", params=dict(version=report["version"]))
     rows = list(csv.DictReader(io.StringIO(analysis.text)))

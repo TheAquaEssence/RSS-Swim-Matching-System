@@ -13,7 +13,7 @@ from typing import Literal, NotRequired, TypedDict
 from backend.csv_import import SWIMMERS_INTERNAL_HEADERS
 from backend.history_reduction import history_csv, history_records
 from backend.services.assignment_choice import keep_validator
-from backend.services.booking_review import outstanding, reconcile
+from backend.services.booking_review import outstanding, reconcile, retain_draw
 from backend.services.generation_service import GenerationService
 from backend.services.slot_review import current_level, rows
 from backend.services.source_readiness import instructor_reference_paths, selected_path
@@ -261,6 +261,7 @@ def solve(root, settings, deps, slot):
             new["reason"] = new["reason"].replace(
                 "Pre-assigned: instructor already filled in class", prior["lock"]
             )
+        retain_draw(slot, result)
         result["review_changes"] = reconcile(slot["results"], result["results"])
         return result, (folder / "classes_filled.csv").read_bytes()
 

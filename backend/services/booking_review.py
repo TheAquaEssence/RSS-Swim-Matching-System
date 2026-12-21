@@ -13,6 +13,36 @@ ACTIONS = {
 }
 
 
+def draw_issue(instructor, shortage):
+    return dict(
+        code="shortage_draw",
+        level="required",
+        text="Missing or conflicting registration term. Review the reproducible booking ID draw before finalizing.",
+        facts=[instructor or None, shortage],
+        acknowledged=False,
+    )
+
+
+def retain_draw(before, after):
+    """Locks can remove the winners from a solve without changing who got a place."""
+    draw = before["score_summary"].get("shortage")
+    if not draw or draw["term"]:
+        return
+    results = after["results"]
+    if not any(results[cid]["lock"] for cid in draw["selected"]):
+        return
+    selected = {cid for cid in draw["affected"] if results[cid]["instructor"]}
+    current = after["score_summary"].get("shortage")
+    if selected != set(draw["selected"]) or (current and not set(current["affected"]) <= set(draw["affected"])):
+        return
+    after["score_summary"]["shortage"] = draw
+    for cid in draw["affected"]:
+        booking = results[cid]
+        booking["tied"] = True
+        booking["issues"] = [i for i in booking["issues"] if i["code"] != "shortage_draw"]
+        booking["issues"].append(draw_issue(booking["instructor"], draw))
+
+
 def issues_for(match):
     issues = []
     iid = match.get("instructor_id")
@@ -35,12 +65,7 @@ def issues_for(match):
         )
     shortage = match.get("shortage")
     if shortage and not shortage["term"]:
-        add(
-            "shortage_draw",
-            "Missing or conflicting registration term. Review the reproducible booking ID draw before finalizing.",
-            "required",
-            shortage,
-        )
+        issues.append(draw_issue(iid, shortage))
     for member in match.get("member_review", []):
         if member["action"]:
             score = member["score"]
