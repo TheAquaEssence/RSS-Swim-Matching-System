@@ -264,6 +264,45 @@ def _claim_tiers(slot, plan, edges):
     return [sum(tiers[rank]) for rank in sorted(tiers, reverse=True)]
 
 
+def _conflicting_groups(probe, solver, solve, groups):
+    """Connect overlapping conflicts before discarding any incomparable claims."""
+    def feasible(indices):
+        probe.clear_assumptions()
+        probe.add_assumptions([probe.get_bool_var_from_proto_index(i) for i in sorted(indices)])
+        status = solve(probe)
+        if status == cp_model.INFEASIBLE:
+            return False
+        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            raise RuntimeError("Could not verify simultaneous continuity claims")
+        return True
+
+    pending = [frozenset(groups)]
+    visited = set()
+    conflicts = []
+    while pending:
+        candidates = pending.pop()
+        if candidates in visited or any(candidates <= group for group in conflicts):
+            continue
+        visited.add(candidates)
+        if feasible(candidates):
+            continue
+        core = set(solver.sufficient_assumptions_for_infeasibility())
+        # A sufficient set may include unrelated claims. Remove those first.
+        for i in sorted(core):
+            if len(core) > 1 and not feasible(core - {i}):
+                core.remove(i)
+        if not core:
+            raise RuntimeError("Could not identify competing continuity claims")
+        # Any other minimal conflict must omit at least one member of this one.
+        pending.extend(candidates - {i} for i in sorted(core))
+        for prior in conflicts.copy():
+            if not prior.isdisjoint(core):
+                conflicts.remove(prior)
+                core.update(prior)
+        conflicts.append(core)
+    return conflicts
+
+
 def _compare_indirect_claims(slot, solver, solve, plan):
     """At fixed coverage, test whether each group's best claims can coexist.
 
@@ -291,36 +330,21 @@ def _compare_indirect_claims(slot, solver, solve, plan):
                     optimum = solver.Value(tier)
                     local.Add(tier == optimum)
                     goals[key].append((tier, optimum))
-            active = probe.NewBoolVar("preserve_claims")
-            groups[active.index] = component
-            probe.add_assumption(active)
-            for tier, optimum in goals[key]:
-                probe.Add(tier == optimum).OnlyEnforceIf(active)
-        status = solve(probe)
-        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            if goals[key]:
+                active = probe.NewBoolVar("preserve_claims")
+                groups[active.index] = component
+                for tier, optimum in goals[key]:
+                    probe.Add(tier == optimum).OnlyEnforceIf(active)
+        conflicts = _conflicting_groups(probe, solver, solve, groups)
+        if not conflicts:
             return
-        if status != cp_model.INFEASIBLE:
-            raise RuntimeError("Could not verify simultaneous continuity claims")
-        conflict = solver.sufficient_assumptions_for_infeasibility()
-        # Shrink the sufficient set so unrelated claims keep their own evidence.
-        for index in list(conflict):
-            if len(conflict) == 1:
-                break
-            probe.clear_assumptions()
-            probe.add_assumptions([probe.get_bool_var_from_proto_index(i) for i in conflict if i != index])
-            status = solve(probe)
-            if status == cp_model.INFEASIBLE:
-                conflict.remove(index)
-            elif status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-                raise RuntimeError("Could not isolate competing continuity claims")
-        if len(conflict) == 1 and len(groups[conflict[0]]) == 1:
-            goals[frozenset(groups[conflict[0]])] = []
-            continue
-        if len(conflict) < 2:
-            raise RuntimeError("Could not identify competing continuity claims")
-        merged = set().union(*(groups[i] for i in conflict))
-        plan.components = [group for group in plan.components if group.isdisjoint(merged)]
-        _rank_component(plan, merged)
+        for conflict in conflicts:
+            merged = set().union(*(groups[i] for i in conflict))
+            if len(merged) == 1:
+                goals[frozenset(merged)] = []
+                continue
+            plan.components = [group for group in plan.components if group.isdisjoint(merged)]
+            _rank_component(plan, merged)
         # A changed rank can invalidate the shortage shortcut for identical bookings.
         slot.equivalents = {(cid,): {cid} for cid in slot.assigned}
 

@@ -172,3 +172,23 @@ def test_coverage_forced_loss_does_not_change_an_independent_measure():
     assert len(result) == 3
     assert plan.measures == {("1", "A"): "actual", ("2", "B"): "scheduled"}
     assert plan.flags == {"1": ["continuity_displaced_for_coverage"]}
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_overlapping_conflicts_compare_all_three_claims_before_dropping_any(reverse):
+    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "12345"]
+    for _, swimmer in singles[3:]:
+        swimmer.has_special_needs = True
+    staff = list(map(_make_instructor, "ABCDE"))
+    for instructor in staff[3:]:
+        instructor.can_teach_adapted = False
+    history = [HistoricalPairing(s, i, "Term", 2) for s, i in zip("123", "ABC")]
+    evidence = {"1": {"counts": {"actual": 2}}, "2": {"counts": {"scheduled": 2}}}
+    if reverse:
+        singles.reverse()
+        staff.reverse()
+    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
+    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
+    assert len(result) == 5
+    assert not plan.ranks
+    assert plan.flags == {sid: ["insufficient_teaching_history"] for sid in "123"}
