@@ -360,3 +360,21 @@ def test_corrected_history_and_continuity_cannot_be_approved_by_lock(client):
     assert not propose(client, base, "finalize", scope)["eligible"]
     apply(client, base, propose(client, base, "acknowledge", scope, issue="continuity"))
     assert propose(client, base, "finalize", scope)["eligible"] == 1
+
+
+def test_finalizing_one_slot_keeps_other_slot_undo_in_order(client):
+    bundle = json.loads(roster([1, 1]))
+    bundle["files"][PAIRINGS_FILE] = bundle["files"][PAIRINGS_FILE].replace("01001000", "01000000")
+    base, slots = preview(client, json.dumps(bundle))
+    before = generate(client, base, selection(slots, [0, 1]))
+    scope = {str(i): list(s["results"]) for i, s in enumerate(before)}
+    locked = apply(client, base, propose(client, base, "lock", {"1": scope["1"]}))
+    corrected = apply(client, base, propose(
+        client, base, "correct", scope, swimmer="01000000", field="age", value="9"
+    ))
+    apply(client, base, propose(client, base, "regenerate", scope))
+    final = apply(client, base, propose(client, base, "finalize", {"0": scope["0"]}))
+    assert final[0]["finalized"]
+    for expected in (corrected, locked, before):
+        restored = apply(client, base, propose(client, base, "undo", {}))
+        assert restored == [final[0], expected[1]]

@@ -421,3 +421,36 @@ def test_selected_booking_never_expands(client, tmp_path):
     assert not rows and "Held" not in text
     apply(client, base, propose(client, base, "export", {"0": ["000001"]}))
     assert client.get(url, params=params).status_code == 409
+
+
+def test_recovered_finalized_reports_verify_staged_profiles(client, tmp_path):
+    base, slots = preview(client, roster([1, 1]))
+    done = generate(client, base, selection(slots, [0]))
+    apply(client, base, propose(client, base, "finalize", {"0": list(done[0]["results"])}))
+    report = client.get("/api/weekly").json()
+
+    def restart():
+        fresh = TestClient(server.create_app(_test_services(tmp_path)))
+        return fresh
+
+    reopened = restart()
+    assert reopened.get("/api/weekly").json()["readonly"]
+    reopen(reopened, tmp_path, report, finalized=True)
+    root = tmp_path / "jobs" / report["id"]
+    path = root / "slot_0" / "confirmed.csv"
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        header, student = csv.reader(stream)
+    student[header.index("age")] = "1"  # Nobody in the synthetic pool can teach babies.
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream).writerows([header, student])
+    for app in (client, reopened):
+        assert app.get(base + "/summary.csv").status_code == 409
+        assert app.get(base + "/finalized.csv").status_code == 409
+        for ext in ("csv", "pdf"):
+            response = app.get(base + "/reports/assignment." + ext,
+                               params=dict(version=report["version"], finalized=True))
+            assert response.status_code == 409
+    assert client.post(base + "/choices", json=selection(slots, [1])).status_code == 409
+    changed = restart()
+    assert changed.get("/api/weekly").json() == {}
+    assert changed.get(base + "/finalized.csv").status_code == 404

@@ -59,19 +59,42 @@ def personality_types(settings):
     return [dict(id=row["swimmer_type_id"], name=row["swimmer_type_name"]) for row in rows(path)]
 
 
-def fingerprint(root, settings, slots):
-    digest = hashlib.sha256()
-    paths = [Path(selected_path(settings, key)) for key in REFERENCE_KEYS if selected_path(settings, key)]
-    paths.append(root / "history.csv")
+def fingerprint(root, slots, profiles=None, *, preview=False):
+    """Use only known local paths, including when reopening a checkpoint."""
+    def digest(paths):
+        result = hashlib.sha256()
+        for path in paths:
+            if path.resolve() != path.absolute():
+                raise ValueError("Invalid staged input path")
+            result.update(hashlib.sha256(path.read_bytes()).digest() if path.exists() else b"-")
+        return result.hexdigest()
+
+    shared = [root / (key + ".csv") for key in REFERENCE_KEYS]
+    inputs = {"shared": digest([*shared, root / "history.csv"])}
+    if profiles is not None:
+        inputs["profiles"] = hashlib.sha256(profiles.encode("utf-8")).hexdigest()
     for slot in slots:
         if "membership" in slot:
-            students = "confirmed.csv" if slot.get("results") else "swimmers.csv"
-            paths.extend(
+            confirmed = "results" in slot or (preview and slot["status"] == "ready")
+            students = "confirmed.csv" if confirmed else "swimmers.csv"
+            inputs[str(slot["index"])] = digest(
                 slot_folder(root, slot) / name for name in (students, "classes.csv", "instructors.csv")
             )
-    for path in paths:
-        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.exists() else b"-")
-    return digest.digest()
+    return inputs
+
+
+def checkpoint(current, report):
+    root = current["root"]
+    stored = dict(report, input_digests=current["inputs"]) if report.get("shared") else report
+    temp = root / "week.tmp"
+    temp.write_text(json.dumps(stored), encoding="utf-8")
+    temp.replace(root / "week.json")
+
+
+def remaining_undo(undo, protected):
+    """Preserve the chronological snapshots of every still-editable slot."""
+    steps = [{i: slot for i, slot in step.items() if i not in protected} for step in undo]
+    return [step for step in steps if step]
 
 
 def corrected_students(folder, slot):
@@ -458,11 +481,9 @@ def confirm(current, pending, deps):
     if preview["action"] == "undo":
         undo.pop()
     elif preview["action"] == "finalize":
-        undo = [entry for entry in undo if entry.keys().isdisjoint(updates)]
+        undo = remaining_undo(undo, updates)
     else:
         undo.append(previous)
     report.update(version=secrets.token_hex(16), can_undo=bool(undo))
-    temp = root / "week.tmp"
-    temp.write_text(json.dumps(report), encoding="utf-8")
-    temp.replace(root / "week.json")
+    checkpoint(current, report)
     current.update(report=report, undo=undo)

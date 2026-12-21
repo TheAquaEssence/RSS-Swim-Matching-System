@@ -92,4 +92,4 @@ def from_job(job, root, settings):
         phase="finished",
         version=secrets.token_hex(16),
     )
-    return dict(root=root, report=report, settings=settings, inputs=fingerprint(root, settings, [slot]))
+    return dict(root=root, report=report, settings=settings, inputs=fingerprint(root, [slot]))

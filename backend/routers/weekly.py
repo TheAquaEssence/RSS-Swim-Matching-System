@@ -1,7 +1,6 @@
 """One private weekly workspace per application. Publish progress between slots."""
 
 import csv
-import hashlib
 import io
 import json
 import re
@@ -45,11 +44,10 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
     def error(message, status=400):
         return JSONResponse({"error": message}, status_code=status, headers=headers)
 
-    def checkpoint():
-        root = current["root"]
-        temp = root / "week.tmp"
-        temp.write_text(json.dumps(current["report"]), encoding="utf-8")
-        temp.replace(root / "week.json")
+    def inputs_match(batch):
+        report = batch["report"]
+        profiles = services.repository.export_instructors_solver_csv() if report["saved"] else None
+        return review_actions.fingerprint(batch["root"], report["slots"], profiles) == batch.get("inputs")
 
     def recover():
         # Restore only reviewed outputs. A fresh preview is needed to run again
@@ -85,8 +83,11 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                     slot["messages"].append("Interrupted. Preview the inputs again to match this slot.")
             report.pop("active", None)
             report["phase"] = "finished"
-            current.update(root=root, report=report)
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            stored = dict(root=root, report=report, inputs=report.pop("input_digests", None))
+            if report.get("shared") and not inputs_match(stored):
+                return
+            current.update(stored)
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, sqlite3.Error):
             return
 
     def response():
@@ -138,7 +139,7 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 for key in REFERENCE_KEYS:
                     if value := selected_path(settings, key):
                         reference = resolve(value)
-                        dest = root / (key + reference.suffix)
+                        dest = root / (key + (".csv" if monday is None else reference.suffix))
                         shutil.copyfile(reference, dest)
                         settings["last_selected_files"][key] = str(dest)
             report = dict(id=root.name, pool=pool, shared=monday is None, monday=monday.isoformat() if monday else "selection", choice=choice, slots=slots,
@@ -149,7 +150,8 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 report["staff"] = staff_names(resolved_rows[iid] for iid in pool)
             if source == "database":
                 settings["weekly_session_ids"] = ids
-            return dict(root=root, report=report, settings=settings, profiles=profiles, sessions=sessions)
+            digests = review_actions.fingerprint(root, slots, profiles) if monday is None else None
+            return dict(root=root, report=report, settings=settings, profiles=profiles, sessions=sessions, inputs=digests)
         except Exception:
             shutil.rmtree(root, ignore_errors=True)
             raise
@@ -212,7 +214,7 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
     def process():
         root, report = current["root"], current["report"]
         try:
-            checkpoint()
+            review_actions.checkpoint(current, report)
             pointer = jobs / "latest_week.tmp"
             pointer.write_text(root.name, encoding="ascii")
             pointer.replace(jobs / "latest_week.txt")
@@ -243,11 +245,13 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                     result = dict(slot, status="review", messages=["Slot failed. Check inputs and retry."])
                 with lock:
                     report["slots"][index] = result
-                    if result.get("results"):
+                    if "results" in result:
                         # An earlier correction undo may not erase a subsequently generated slot.
-                        current["undo"] = [step for step in current.get("undo", []) if index not in step]
+                        current["undo"] = review_actions.remaining_undo(current.get("undo", []), {index})
+                        # Promote only the inputs confirmed before this run. Never re-baseline retained slots.
+                        current["inputs"][str(index)] = current["fingerprint"][str(index)]
                         report["can_undo"] = bool(current["undo"])
-                checkpoint()
+                review_actions.checkpoint(current, report)
         except Exception:
             with lock:
                 report["error"] = "Weekly processing stopped. Check local storage and resume the remaining slots."
@@ -255,23 +259,10 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
             with lock:
                 if report.get("shared"):
                     report["version"] = secrets.token_hex(16)
-                    try:
-                        current["inputs"] = review_actions.fingerprint(root, current["settings"], report["slots"])
-                    except OSError:
-                        report["error"] = "Cannot verify the staged inputs. Import again."
-                        current["inputs"] = None
                 report.pop("active", None)
                 pending = any(row["status"] == "ready" for row in report["slots"])
                 report["phase"] = "paused" if pending else "finished"
                 state.finish_generation()
-
-    def fingerprint():
-        digest = hashlib.sha256()
-        for slot in current["report"]["slots"]:
-            if slot["status"] == "ready":
-                for name in ("classes.csv", "confirmed.csv", "instructors.csv"):
-                    digest.update(hashlib.sha256((slot_folder(current["root"], slot) / name).read_bytes()).digest())
-        return digest.digest()
 
     @router.post("/{batch_id}/choices")
     async def choices(batch_id: str, request: Request):
@@ -290,14 +281,18 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
             report.pop("revision", None)
             slots = deepcopy(report["slots"])
             try:
+                if not inputs_match(current):
+                    return error("Inputs changed. Preview the import again.", 409)
                 refs = instructor_reference_paths(current["settings"], create_service().deps.resolve_from_root)
                 totals = review_selection(current["root"], slots, body["slots"], refs)
                 report.update(slots=slots, totals=totals, phase="preview", version=secrets.token_hex(16))
-                current["fingerprint"] = fingerprint()
+                current["fingerprint"] = review_actions.fingerprint(
+                    current["root"], slots, current["profiles"], preview=True
+                )
                 report["revision"] = secrets.token_hex(16)
             except (ValueError, csv.Error) as exc:
                 return error(str(exc))
-            except OSError:
+            except (OSError, sqlite3.Error):
                 return error("Check local storage and preview again.", 409)
             return response()
 
@@ -316,10 +311,11 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                         or report["totals"]["blocked"]):
                     return error("Review choices, resolve blocked Keeps and confirm the pool.", 409)
                 try:
-                    if (fingerprint() != current["fingerprint"] or
-                            (report["saved"] and current["profiles"] != services.repository.export_instructors_solver_csv())):
+                    if not inputs_match(current) or review_actions.fingerprint(
+                        current["root"], report["slots"], current["profiles"], preview=True
+                    ) != current["fingerprint"]:
                         return error("Profiles or inputs changed. Preview again.", 409)
-                except OSError:
+                except (OSError, ValueError, sqlite3.Error):
                     return error("Inputs changed. Preview again.", 409)
             if not any(s["status"] == "ready" for s in report["slots"]):
                 return error("No slots are ready. Review the input files.")
@@ -399,8 +395,7 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 if not allowed:
                     return error(f"Generation is busy. Try again in {delay} seconds.", 429)
             try:
-                if (review_actions.fingerprint(current["root"], current["settings"], report["slots"]) != current["inputs"]
-                        or report["saved"] and current["profiles"] != services.repository.export_instructors_solver_csv()):
+                if not inputs_match(current):
                     return error("Inputs changed. Preview the import again.", 409)
                 if confirming:
                     if pending[0]["action"] == "export":
@@ -427,10 +422,7 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 report.get("source_job") and report["source_job"] != Path(state.last_job_dir or "").name):
             return error("Refresh the current review before downloading.", 409)
         try:
-            if "inputs" in batch and (
-                review_actions.fingerprint(batch["root"], batch["settings"], report["slots"]) != batch["inputs"]
-                or report["saved"] and batch["profiles"] != services.repository.export_instructors_solver_csv()
-            ):
+            if not inputs_match(batch):
                 return error("Inputs changed. Preview the import again.", 409)
             slots = [s for s in report["slots"] if s["index"] in indices]
             if not slots or len(slots) != len(indices):
@@ -554,6 +546,11 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 return Response(output.getvalue(), media_type="text/csv",
                                 headers={**headers, "Content-Disposition": f'attachment; filename="{name}"'})
             if item == "summary":
+                try:
+                    if report.get("shared") and not inputs_match(current):
+                        return error("Inputs changed. Preview the import again.", 409)
+                except (OSError, ValueError, sqlite3.Error):
+                    return error("Could not verify the reviewed roster. Preview the inputs again.", 409)
                 output = io.StringIO(newline="")
                 summary_fields = SUMMARY_FIELDS + (("weekday", "term", "through", "held", "shortage", "other_unassigned", "review_state") if report.get("shared") else ())
                 summary_writer = csv.DictWriter(output, fieldnames=summary_fields, extrasaction="ignore")

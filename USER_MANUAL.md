@@ -223,7 +223,9 @@ Choose **Review bookings and preview alternatives** on a generated result,
 or **Review bookings** for a generated slot in Slot matching. A review uses
 the captured inputs. Standalone Results and its original files stay unchanged.
 Download reviewed reports from Slot matching. Finish a review before changing
-imports or closing the app. Recovered batch outputs are read-only.
+imports or closing the app. Recovered batch outputs are read-only. If the
+app cannot verify the captured inputs after a restart, import the files
+again and review the new results before distribution.
 
 A swimmer below 50% needs priority review. From 50% to below 70% review is
 suggested. A score of 70% or higher is a good match. Check each swimmer even
@@ -249,7 +251,8 @@ This temporary fallback does not establish registration order.
 - Finalize whole slots. Correct invalid inputs and regenerate outdated slots
   first. Resolve or acknowledge unassigned bookings, continuity disputes and
   individual scores below 50%. Use **Download finalized slots** for delivery.
-  Open bookings remain in the CSV.
+  Open bookings remain in the CSV. Undo preserves finalized slots and steps
+  back through changes in the remaining slots in reverse order.
 
 In **Explainability**, choose **All decisions** to search by name or ID.
 Select a decision and use **Previous** and **Next** to follow the current
