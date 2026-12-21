@@ -50,9 +50,14 @@ async function installPickerResponses(application, inputs) {
   }, Object.fromEntries(Object.entries(inputs).map(([name, { filePath }]) => [name, filePath])));
 }
 
-async function saveRendererExport(application, page, buttonSelector, urlPath, destination) {
-  const filename = path.basename(urlPath);
-  const extension = path.extname(filename).slice(1);
+async function saveRendererExport(application, page, destination) {
+  const extension = path.extname(destination).slice(1);
+  const filename = "management-assignment." + extension;
+  await page.getByRole("button", { name: "Review bookings and preview alternatives" }).click();
+  const button = page.locator(`#reviewReports [data-format="${extension}"]`);
+  await button.waitFor({ state: "visible" });
+  const urlPath = await button.evaluate(link => new URL(link.href).pathname);
+  assert.match(urlPath, /^\/api\/weekly\/job_[0-9a-f]{32}\/reports\/assignment\.(csv|pdf)$/);
   await application.evaluate(({ dialog, BrowserWindow, session }, expected) => {
     const original = dialog.showSaveDialog;
     let dialogMatched = false;
@@ -86,9 +91,10 @@ async function saveRendererExport(application, page, buttonSelector, urlPath, de
       }
     };
   }, { urlPath, filename, extension, destination });
-  await page.locator(buttonSelector).click();
+  await button.click();
   const failure = await application.evaluate(({ dialog }) => dialog.showSaveDialog.finishSmokeDownload());
   assert(!failure, `${extension} save through the download bridge failed: ${failure}`);
+  await page.locator("#resultsNavLink").click();
   return fs.readFileSync(destination);
 }
 
@@ -297,7 +303,7 @@ async function exerciseAssignmentWorkflow(application, page, { inputs, appDataPa
         "generation is missing a local filled-classes CSV export URL");
       await page.locator("#results-section").waitFor({ state: "visible" });
       const csvPath = path.join(artifactsPath, label ? `classes_filled_${choice}.csv` : "classes_filled.csv");
-      const csvBytes = await saveRendererExport(application, page, "#downloadFilledClassesButton", exportPath, csvPath);
+      const csvBytes = await saveRendererExport(application, page, csvPath);
       const bookings = label ? existingBookings : readClassCsv(inputs[roster].bytes, "source");
       if (!label) assert([...bookings.values()].every((row) => !row.instructor_id && !row.instructor_name),
         "the blank-assignment fixture has existing assignments");
@@ -314,7 +320,6 @@ async function exerciseAssignmentWorkflow(application, page, { inputs, appDataPa
         matchCount: rendered.length,
         assignedCount: assigned.reduce((sum, row) => sum + row.members.length, 0),
         csvBytes: csvBytes.length,
-        pdfUrl: exportPath.replace(/classes_filled\.csv$/, "matching_report.pdf"),
       };
       record(`${label || "Blank assignments generated without review"}. Verified roster, response, renderer rows and CSV export`);
     }
@@ -488,7 +493,7 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
 
     await page.locator("#resultsNavLink").click();
     await page.locator("#results-section").waitFor({ state: "visible" });
-    const pdfBytes = await saveRendererExport(electronApplication, page, "#reopenPdfButton", assignment.pdfUrl, pdfPath);
+    const pdfBytes = await saveRendererExport(electronApplication, page, pdfPath);
     report.exportBytes.pdf = pdfBytes.length;
     if (!pdfBytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
       throw new Error("renderer PDF export does not have a PDF signature");

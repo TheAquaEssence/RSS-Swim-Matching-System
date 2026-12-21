@@ -69,13 +69,13 @@ def read_source_text(path, key):
     return text
 
 
-def read_history(path):
+def read_history(path, *, details=None, booked=None):
     try:
         text = read_source_text(path, "historical pairings") if path else "swimmer_id,instructor_id,session,num_sessions\n"
     except UnicodeError as exc:
         raise InputValidationError("Check the history file's UTF-8 encoding.") from exc
     try:
-        return reduce_database_history(text)
+        return reduce_database_history(text, details=details, booked=booked)
     except ValueError as exc:
         # Only the reducer's validation messages describe operator corrections.
         raise InputValidationError(str(exc)) from exc
@@ -152,7 +152,7 @@ def _check_slot(paths, settings, resolve, repository, directory):
     pool = _preview_pool(paths["instructors"], using_db, repository, directory)
     partial = prepare_partial_roster(
         classes, swimmers, pool, None, directory,
-        reference_paths=instructor_reference_paths(settings, resolve), require_fixed_roster=True,
+        reference_paths=instructor_reference_paths(settings, resolve), require_fixed_roster=True, preview=True,
     )
     usable = len(reader._read_csv(partial.paths["instructors"], "instructors"))
     excluded = len(partial.excluded_instructors)

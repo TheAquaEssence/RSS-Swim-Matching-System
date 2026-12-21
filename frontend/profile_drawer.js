@@ -182,8 +182,8 @@
         ["Swimmer(s)", matchSwimmerNames(item)],
         ["Class Type", item.type || "?"],
         ["Match Type", item.match_type || "?"],
-        ["Compatibility", formatPercent(item.compatibility_score)],
-        ["Confidence", formatPercent(item.confidence, 0)],
+        ["Compatibility", item.assessed_count === 0 ? "Insufficient information" : formatPercent(item.compatibility_score)],
+        ["Individual fit", item.review_label || "Check assessment"],
         ["Reason", item.reason || item.reason_summary || ""],
       ]);
       if (item.explanation) {

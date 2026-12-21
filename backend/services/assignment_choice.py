@@ -7,11 +7,14 @@ from solvers.python_cpsat.engine.config import DATA_VALIDATION
 from solvers.python_cpsat.engine.data_loader import (
     DataLoader, _coerce_bool, _require_columns, _required_float, _required_id,
 )
-from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids, missing_instructor_fields
+from solvers.python_cpsat.engine.notes_parser import notes_exclude_instructor
+from solvers.python_cpsat.engine.partial_roster import (
+    _review_swimmer, instructor_trait_ids, missing_instructor_fields, pair_problem,
+)
 from solvers.python_cpsat.engine.qualifications import qualification_gaps
 
 
-def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
+def keep_validator(swimmers_path, instructors_path, reference_paths):
     reader = DataLoader('')
 
     def profiles(path, label, key):
@@ -28,15 +31,11 @@ def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
     swimmers = profiles(swimmers_path, "swimmers", "swimmer_id")
     instructors = profiles(instructors_path, "instructors", "instructor_id")
     trait_ids = instructor_trait_ids(*reference_paths)
-    occupied = set()
-    for row in frame.to_dict('records'):
-        iid = row.get('instructor_id', '').strip()
-        if not iid:
-            continue
+
+    def check(row, iid):
         instructor_row, instructor = instructors.get(iid, (None, None))
-        if not instructor or iid in occupied:
+        if not instructor:
             raise InputValidationError(f'Cannot keep instructor {iid}: absent from the pool or assigned to more than one group')
-        occupied.add(iid)
         if missing_instructor_fields(instructor, trait_ids):
             raise InputValidationError(f'Cannot keep instructor {iid}: complete their profile first, or choose Reassign')
         can_teach_babies = _coerce_bool(instructor['can_teach_babies'], 'can_teach_babies', instructor_row)
@@ -45,10 +44,15 @@ def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
         ids = [row.get(k, '').strip() for k in ('swimmer_1_id', 'swimmer_2_id') if row.get(k, '').strip()]
         if not ids:
             raise InputValidationError('Keeping an assignment requires explicit swimmer group membership')
+        members = []
         for sid in ids:
             swimmer_row, swimmer = swimmers.get(sid, (None, None))
             if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name', 'age', 'skill_level', 'has_special_needs')):
                 raise InputValidationError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
+            members.append(_review_swimmer(sid, swimmer, swimmer_row))
+            name = f"{instructor['first_name']} {instructor['last_name']}".strip()
+            if notes_exclude_instructor(swimmer.get("notes", ""), name):
+                raise InputValidationError("Swimmer exclusion prevents Keep. Choose Reassign.")
             age = _required_float(swimmer['age'], 'age', swimmer_row,
                                   minimum=DATA_VALIDATION['min_age'], maximum=DATA_VALIDATION['max_age'])
             if qualification_gaps(
@@ -59,6 +63,22 @@ def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
                 can_teach_adapted=can_teach_adapted,
             ):
                 raise InputValidationError(f'Cannot keep instructor {iid} for swimmer {sid}: required teaching qualification is missing')
+
+        if len(members) == 2 and (problem := pair_problem(row["class_id"], *members)):
+            raise InputValidationError(problem)
+
+    return check
+
+
+def validate_kept(frame, swimmers_path, instructors_path, reference_paths):
+    check = keep_validator(swimmers_path, instructors_path, reference_paths)
+    occupied = set()
+    for row in frame.to_dict("records"):
+        if iid := row.get("instructor_id", "").strip():
+            if iid in occupied:
+                raise InputValidationError(f"Cannot keep instructor {iid}: assigned to more than one group")
+            check(row, iid)
+            occupied.add(iid)
 
 
 def existing_assignments(rows):
@@ -87,7 +107,8 @@ def existing_assignments(rows):
 def apply_choice(frame, assignments, choice):
     for assignment in assignments:
         index = frame.index[frame['class_id'] == assignment['class_id']]
-        if choice == 'keep':
+        decision = choice[assignment["class_id"]] if isinstance(choice, dict) else choice
+        if decision == 'keep':
             if len(assignment['instructors']) != 1 or len(index) != 1:
                 raise InputValidationError(f"Class {assignment['class_id']} has multiple existing instructors; correct the input or choose Reassign")
             iid, name = assignment['instructors'][0]

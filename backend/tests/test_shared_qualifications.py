@@ -103,9 +103,9 @@ def test_pair_qualification_decisions(
         assert bool(solver.ObjectiveValue()) is eligible
 
     history = [HistoricalPairing(member.swimmer_id, instructor.instructor_id, "Prior", 2) for member in members]
-    continuity, _, unmatched_pairs, _, _, flags = continuity_pass_fixed_rosters([], [pair], [instructor], history)
-    assert bool(continuity) is eligible
-    assert unmatched_pairs == ([] if eligible else [pair])
+    plan = continuity_pass_fixed_rosters([], [pair], [instructor], history)
+    assert bool(plan.ranks) is eligible
+    flags = plan.flags
     assert _continuity_hc_check(swimmer, instructor) == (eligible, flags.get("001", []))
     if expected_age_gap:
         assert flags == {"001": [f"continuity_blocked_by_{age_requirement}_capability"]}

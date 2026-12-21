@@ -3,6 +3,47 @@
 This file records current decisions transferred from dated audits and plans.
 Change a decision here only with an explicit reviewed rationale.
 
+## Consolidated matching target — 20 December 2026
+
+Use the [matching specification](matching-spec.md) for the next build.
+The [implementation gap analysis](matching-implementation-gaps.md)
+identifies where the current software differs. Earlier entries remain
+as a record of their original scope. The owner selected the following
+changes to support a single workflow and make disputed results reviewable.
+
+- Use one confirmed pool across selected slots. The dated availability
+  file belongs to the existing pilot.
+- Preserve mandatory eligibility and valid locks. Maximize swimmer
+  coverage before continuity. Compare the strongest relationships first
+  and use private booking priority only on tied claims.
+- Apply the approved fairness and familiarity limits. Exclude unknown
+  assessments from scoring. Replace visible numerical confidence with
+  compatibility, reasons and review flags.
+- For equally entitled bookings without a common registration term, use
+  a reproducible draw based on stable booking IDs. The owner approved
+  a visible warning and required acknowledgement before finalization to
+  avoid consistently favoring lower IDs. Keep the term-based draw when
+  the term is known.
+- Isolate identifiable invalid bookings without relaxing pair rules.
+  Finalize independent slots. Defer saved draft management and built-in
+  comparison. Complete both required migrations after functionality.
+
+These are owner decisions. Operational follow-ups with the aquatics
+manager remain separate from implementation status.
+
+## Workflow first — 19 December 2026
+
+The owner prioritised a working Jackrabbit import, valid assignment and clear
+export for staff. Use the [comparison checklist and three manager questions](workflow-review.md)
+for the next pilot. The longer register below preserves future work.
+The manager supplies the available instructors. The app does not need to
+discover availability in Jackrabbit.
+
+After that baseline, the owner prioritised the frontend redesign and replacing
+CP-SAT with minimum-cost flow. This updates the earlier exploratory direction
+in D5 and D6. CP-SAT remains the running solver pending implementation and
+comparison. No change to eligibility or scoring policy is implied.
+
 ## Colour and style scoring — 18 December 2026
 
 The owner approved bounding each compatibility component to 0–100. Scores for
@@ -334,7 +375,8 @@ See [#95](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/95).
 
 ### Needs aquatics manager or organisation confirmation
 
-These recommendations await confirmation. Use the **Questions for the aquatics
+For the current pilot, use the [shortlist](workflow-review.md#three-questions-for-the-manager).
+The remaining proposals are recorded for later review. Use the **Questions for the aquatics
 manager** process to record operational questions and what each answer unblocks.
 See [triage labels](agents/triage-labels.md).
 
@@ -383,8 +425,9 @@ See [triage labels](agents/triage-labels.md).
 
 **Day and week matching**
 
-- [B1] Start with an explicitly confirmed shared instructor pool and per-slot
-  overrides. Add availability ranges only if suitable source data is confirmed.
+- [B1] For the weekly pilot, the product owner selected a separate dated
+  availability file with start and end times. Staff identities and existing
+  assignments are insufficient evidence. See the [pilot guide](jackrabbit-exporter.md#weekly-pilot-with-dated-availability).
 - [B5, B6, B7] Offer batch Keep/Reassign with slot and booking overrides. Preview
   field-specific swimmer corrections and revalidate affected bookings. Share
   the selected history within a compatible batch with explicit exceptions.

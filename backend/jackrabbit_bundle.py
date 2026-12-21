@@ -10,7 +10,7 @@ from datetime import datetime
 
 
 BUNDLE_FORMAT = "aqua-essence-jackrabbit-export"
-BUNDLE_FORMAT_VERSION = 1
+SUPPORTED_FORMAT_VERSIONS = (1, 2)
 EXPORTER_NAME = "Jackrabbit Exporter"
 EXPECTED_EXPORTER_VERSION = "1.1.0"
 EXPECTED_BUNDLE_FILENAME = "aqua_essence_jackrabbit_export.json"
@@ -38,6 +38,8 @@ FILE_HEADERS: dict[str, tuple[str, ...]] = {
         "status",
     ),
 }
+CAPTURE_FIELDS = ("Notes", "Special Needs")
+CAPTURE_STATUSES = frozenset({"captured", "blank", "failed", "not_captured"})
 KNOWN_FILES = frozenset(FILE_HEADERS)
 REQUIRED_DATA_FILES = frozenset({STUDENTS_FILE, CLASSES_FILE})
 
@@ -46,6 +48,7 @@ REQUIRED_DATA_FILES = frozenset({STUDENTS_FILE, CLASSES_FILE})
 class JackrabbitBundle:
     """Validated bundle payload with CSV contents indexed by contract filename."""
 
+    format_version: int
     exporter_name: str
     exporter_version: str
     exported_at: str
@@ -71,7 +74,7 @@ def _validate_exported_at(value: object) -> str:
     return exported_at
 
 
-def _validate_csv(filename: str, csv_text: str, *, require_rows: bool) -> int:
+def _validate_csv(filename: str, csv_text: str, *, version: int, require_rows: bool) -> int:
     if "\x00" in csv_text:
         raise ValueError(f"{filename} contains invalid null bytes")
 
@@ -79,9 +82,12 @@ def _validate_csv(filename: str, csv_text: str, *, require_rows: bool) -> int:
         rows = csv.reader(io.StringIO(csv_text, newline=""), strict=True)
         header = next(rows, None)
         expected_header = list(FILE_HEADERS[filename])
+        check_capture = filename == STUDENTS_FILE and version == 2
+        if check_capture:
+            expected_header.extend(f"{field} Capture Status" for field in CAPTURE_FIELDS)
         if header != expected_header:
             raise ValueError(
-                f"{filename} header does not match format version 1; "
+                f"{filename} header does not match format version {version}; "
                 f"expected {expected_header!r}, received {header!r}"
             )
 
@@ -92,6 +98,15 @@ def _validate_csv(filename: str, csv_text: str, *, require_rows: bool) -> int:
                     f"{filename} row {row_number} has {len(row)} fields; "
                     f"expected {len(expected_header)}"
                 )
+            if check_capture:
+                student = dict(zip(expected_header, row, strict=True))
+                for field in CAPTURE_FIELDS:
+                    status = student[f"{field} Capture Status"]
+                    if status not in CAPTURE_STATUSES or (status == "captured") != bool(student[field].strip()):
+                        raise ValueError(
+                            f"{filename} row {row_number}: invalid or inconsistent {field} capture status. "
+                            "Recapture student details and export again."
+                        )
             if any(value.strip() for value in row):
                 row_count += 1
     except csv.Error as exc:
@@ -103,7 +118,7 @@ def _validate_csv(filename: str, csv_text: str, *, require_rows: bool) -> int:
 
 
 def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
-    """Decode and strictly validate one format-version-1 exporter bundle."""
+    """Decode and strictly validate one supported exporter bundle."""
 
     if not raw:
         raise ValueError("The Jackrabbit export is empty")
@@ -123,10 +138,10 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
             f"expected {BUNDLE_FORMAT!r}"
         )
     version = payload.get("format_version")
-    if isinstance(version, bool) or version != BUNDLE_FORMAT_VERSION:
+    if type(version) is not int or version not in SUPPORTED_FORMAT_VERSIONS:
         raise ValueError(
             f"Unsupported Jackrabbit export version {version!r}; "
-            f"this app supports version {BUNDLE_FORMAT_VERSION}"
+            "this app supports versions 1 and 2"
         )
 
     exported_at = _validate_exported_at(payload.get("exported_at"))
@@ -173,6 +188,7 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
         row_counts[filename] = _validate_csv(
             filename,
             value,
+            version=version,
             require_rows=filename in REQUIRED_DATA_FILES,
         )
         if not row_counts[filename] and filename == STAFF_FILE:
@@ -186,6 +202,7 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
             )
 
     return JackrabbitBundle(
+        format_version=version,
         exporter_name=exporter_name,
         exporter_version=exporter_version,
         exported_at=exported_at,

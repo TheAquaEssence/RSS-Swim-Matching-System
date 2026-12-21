@@ -135,6 +135,7 @@ class GenerationService:
         if failure:
             return failure
 
+        booked = set()
         try:
             if selected_path(settings_snapshot, 'classes'):
                 from solvers.python_cpsat.engine.data_loader import DataLoader
@@ -145,6 +146,7 @@ class GenerationService:
                 if 'class_id' in frame:
                     frame['class_id'] = frame['class_id'].str.strip()
                 rows = frame.to_dict('records')
+                booked = {row.get(key, "").strip() for row in rows for key in ("swimmer_1_id", "swimmer_2_id")}
                 validate_single_slot(rows)
                 from backend.services.assignment_choice import existing_assignments, apply_choice
                 assignments = existing_assignments(rows)
@@ -157,13 +159,15 @@ class GenerationService:
                 previous = settings_snapshot.get('assignment_fingerprint')
                 if previous and previous != fingerprint:
                     choice = None
-                if assignments and choice not in ('keep', 'reassign'):
+                mixed = (isinstance(choice, dict) and set(choice) == {a["class_id"] for a in assignments}
+                         and all(v in ("keep", "reassign") for v in choice.values()))
+                if assignments and not mixed and choice not in ('keep', 'reassign'):
                     return GenerationResult({'ok': False, 'error_kind': 'assignment_choice_required',
                         'error': 'Existing instructors were found. Keep these assignments or reassign them?',
                         'existing_assignments': assignments, 'assignment_fingerprint': fingerprint}, status_code=409, job_id=job_id)
                 if assignments:
                     apply_choice(frame, assignments, choice)
-                    if choice == 'keep':
+                    if choice == 'keep' or (isinstance(choice, dict) and 'keep' in choice.values()):
                         from backend.services.assignment_choice import validate_kept
                         validate_kept(frame,
                             self.deps.resolve_from_root(selected_path(settings_snapshot, 'swimmers')),
@@ -184,6 +188,7 @@ class GenerationService:
             job_dir,
             warnings,
             job_id,
+            booked,
         )
         if failure:
             return failure
@@ -428,10 +433,16 @@ class GenerationService:
         job_dir: Path,
         warnings: list[str],
         job_id: str,
+        booked: set[str],
     ) -> GenerationResult | None:
         try:
             selected = selected_path(settings_snapshot, "historical_pairings")
-            csv_text, reviews = read_history(self.deps.resolve_from_root(selected) if selected else None)
+            details: dict[str, dict] = {}
+            csv_text, reviews = read_history(self.deps.resolve_from_root(selected) if selected else None,
+                                             details=details, booked=booked)
+            (job_dir / "history_evidence.json").write_text(json.dumps(details), encoding="utf-8")
+            if booked and not details and not settings_snapshot.get("history_notice_shown"):
+                warnings.append("No teaching history available. Continuity matching is unavailable.")
             path = job_dir / 'historical_pairings_current.csv'
             path.write_text(csv_text, encoding='utf-8')
             (job_dir / 'history_review.json').write_text(json.dumps(reviews), encoding='utf-8')

@@ -16,8 +16,10 @@ The app's history path runs in this order:
    No-history runs read neither source.
 2. Dispatch: [`solver_wrapper.py`](../../solvers/python_cpsat/solver_wrapper.py)
    takes the `use_fixed_class_rosters` branch.
-3. Matching: `continuity_pass_fixed_rosters` in
-   [`fixed_class_workflow.py`](../../solvers/python_cpsat/engine/fixed_class_workflow.py).
+3. Matching: `continuity_pass_fixed_rosters` collects claims. The fixed
+   [CP-SAT workflow](../../solvers/python_cpsat/engine/fixed_class_workflow.py)
+   fixes coverage and claim priorities before scoring. See the
+   [history contract](../teaching-history.md) and [priority tests](../../solvers/python_cpsat/engine/tests/test_slot_continuity.py).
 4. Priority test: `test_reduced_history_keeps_longer_relationship_first_in_continuity`
    in [`test_matching_trust.py`](../../backend/tests/test_matching_trust.py).
 

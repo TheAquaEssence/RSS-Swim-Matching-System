@@ -54,7 +54,7 @@ applyDashboardTheme(loadDashboardTheme());
 
 // ==================== CHART DEFAULTS ====================
 const escapeHtml = window.AquaUi.escapeHtml;
-const normalizeConfidence = window.AquaUi.normalizeConfidence;
+
 const FLAG_TITLE_OVERRIDES = {
   non_response_swimmer_type: 'Default swimmer type used',
   default_instructor_profile: 'Default instructor profile used',
@@ -121,8 +121,14 @@ function destroyChart(key) {
   if (charts[key]) { charts[key].destroy(); delete charts[key]; }
 }
 
-function confidenceColor(conf) {
-  if (conf >= 75) return '#4ade80';
+function weakestScore(match) {
+  const scores = match?.member_review?.map(m => m.score).filter(Number.isFinite);
+  return scores?.length ? Math.min(...scores) : match?.compatibility_score;
+}
+
+function compatibilityColor(conf) {
+  if (conf == null) return '#cbd5e1';
+  if (conf >= 70) return '#4ade80';
   if (conf >= 50) return '#fbbf24';
   return '#ef4444';
 }
@@ -148,8 +154,7 @@ function hasReviewFlags(match) {
   if (Array.isArray(match.flag_codes) && match.flag_codes.length > 0) return true;
   const severity = String(match.review_severity || '').toLowerCase();
   if (severity && severity !== 'none') return true;
-  const conf = normalizeConfidence(match.confidence);
-  return (conf != null && conf < 50) || Boolean(match.continuity_dispute);
+  return (match.review_label && match.review_label !== 'Good match') || Boolean(match.continuity_dispute);
 }
 
 function getReviewFlags(match) {
@@ -182,8 +187,7 @@ function getReviewFlags(match) {
 
 function getFlagReasonText(match) {
   const reasons = [];
-  const conf = normalizeConfidence(match?.confidence);
-  if (conf != null && conf < 50) reasons.push('Low confidence');
+  if (match?.review_label && match.review_label !== 'Good match') reasons.push(match.review_label);
   if (match?.continuity_dispute) reasons.push('Continuity dispute');
   getReviewFlags(match).forEach(flag => {
     if (flag.title && !reasons.includes(flag.title)) reasons.push(flag.title);
@@ -201,12 +205,12 @@ function collectFlaggedMatches(matches, fallbackFlagged = []) {
 
   matches.forEach((match, idx) => {
     if (!hasReviewFlags(match)) return;
-    const conf = normalizeConfidence(match.confidence);
+
     byIdx.set(idx, {
       idx,
       swimmer_name: getSwimmerLabel(match),
       instructor_name: match.instructor_name || match.instructor_id || '—',
-      confidence: conf != null ? Number(conf.toFixed(1)) : 0,
+      review_label: match.review_label,
       flag_reason: getFlagReasonText(match) || 'Review flag',
       review_severity: String(match.review_severity || '').toLowerCase() || 'review',
     });
@@ -221,6 +225,12 @@ function renderDetailFlags(match) {
   if (!flagsSection || !flagsList) return;
 
   const flags = getReviewFlags(match);
+  for (const member of match?.member_review || []) {
+    if (!member.action) continue;
+    flags.push({title: member.swimmer_id + ' · ' + member.label, severity: 'review',
+      description: member.score == null ? 'No measured compatibility' : member.score.toFixed(1) + '% compatibility',
+      reviewAction: member.action});
+  }
   flagsList.innerHTML = '';
   if (flags.length === 0) {
     flagsSection.classList.add('hidden');
@@ -471,54 +481,24 @@ function _renderOverview(data) {
   document.getElementById('stat-assigned').textContent = s.assigned_swimmers ?? '—';
   document.getElementById('stat-unassigned').textContent = s.unassigned_swimmers ?? '—';
   document.getElementById('stat-confidence').textContent =
-    s.avg_confidence != null ? Number(s.avg_confidence).toFixed(1) + '%' : '—';
+    s.assessed_swimmers == null ? '—' : s.assessed_swimmers + ' / ' + s.assigned_swimmers;
+  const scores = document.getElementById('stat-compatibility');
+  scores.hidden = s.assessed_swimmers == null;
+  scores.textContent = scores.hidden ? '' : [
+    s.average_compatibility == null ? 'Insufficient information' : 'Average compatibility ' + s.average_compatibility.toFixed(1) + '%',
+    s.assessed_swimmers + ' assessed', s.unassessed_swimmers + ' unassessed',
+  ].join(' · ');
+  const shortage = document.getElementById('stat-shortage');
+  shortage.hidden = !s.shortage;
+  shortage.textContent = s.shortage
+    ? s.shortage.message + ' Selected ' + s.shortage.selected.join(', ') + '. Open ' + s.shortage.open.join(', ') + '.'
+    : '';
   document.getElementById('stat-classes').textContent = s.classes ?? '—';
 
-  // Confidence histogram
-  buildConfidenceChart(data.confidence_distribution);
+
 
   // Type breakdown doughnut
   buildTypeChart(data.type_breakdown);
-}
-
-function buildConfidenceChart(dist) {
-  if (!dist) return;
-  const ctx = document.getElementById('chart-confidence');
-  destroyChart('confidence');
-
-  // Filter to non-empty buckets only — avoids ghost zero-bars
-  const filtered = dist.buckets
-    .map((label, i) => ({ label, count: dist.counts[i] }))
-    .filter(b => b.count > 0);
-
-  const bucketColor = (label) => {
-    const lower = parseInt(label.split('-')[0], 10);
-    if (lower < 50) return '#ef4444';   // 0-49: red
-    if (lower < 70) return '#fbbf24';   // 50-69: yellow
-    return '#4ade80';                    // 70-100: green
-  };
-
-  charts.confidence = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: filtered.map(b => b.label),
-      datasets: [{
-        label: 'Matches',
-        data: filtered.map(b => b.count),
-        backgroundColor: filtered.map(b => bucketColor(b.label)),
-        borderRadius: 4,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { title: { display: true, text: 'Confidence Range' } },
-        y: { title: { display: true, text: 'Count' }, beginAtZero: true, ticks: { precision: 0 } }
-      }
-    }
-  });
 }
 
 function buildTypeChart(breakdown) {
@@ -605,11 +585,11 @@ function buildFlaggedTable(flagged) {
         openDetailPanel(f.idx, order);
       }
     };
-    const conf = f.confidence;
+
     tr.innerHTML = `
       <td>${escapeHtml(f.swimmer_name)}</td>
       <td>${escapeHtml(f.instructor_name)}</td>
-      <td><span class="conf-pill" style="background:${confidenceColor(conf)}">${conf.toFixed(1)}</span></td>
+      <td>${escapeHtml(f.review_label || '—')}</td>
       <td>${escapeHtml(f.flag_reason)}</td>
     `;
     tbody.appendChild(tr);
@@ -721,7 +701,7 @@ function getFilteredMatches() {
       case 'swimmer': va = getSwimmerLabel(a); vb = getSwimmerLabel(b); break;
       case 'instructor': va = a.instructor_name || ''; vb = b.instructor_name || ''; break;
       case 'type': va = a.match_type || ''; vb = b.match_type || ''; break;
-      case 'confidence': va = normalizeConfidence(a.confidence) || 0; vb = normalizeConfidence(b.confidence) || 0; break;
+
       default: va = a._idx; vb = b._idx;
     }
     if (typeof va === 'string') { va = va.toLowerCase(); vb = vb.toLowerCase(); }
@@ -790,7 +770,6 @@ function renderExplorerTable(matches) {
       }
     };
 
-    const conf = normalizeConfidence(m.confidence);
     const matchType = m.match_type || 'compatibility';
     const typeBadgeClass = matchType === 'continuity'
       ? 'badge-continuity'
@@ -801,7 +780,7 @@ function renderExplorerTable(matches) {
       <td>${escapeHtml(getSwimmerLabel(m))}</td>
       <td>${escapeHtml(m.instructor_name || m.instructor_id || '—')}</td>
       <td><span class="type-badge ${escapeHtml(typeBadgeClass)}">${escapeHtml(matchType)}</span></td>
-      <td><span class="conf-pill" style="background:${confidenceColor(conf || 0)}">${conf != null ? conf.toFixed(1) : '—'}</span></td>
+      <td>${escapeHtml(m.review_label || '—')}</td>
       <td class="reason-cell">${escapeHtml(m.reason_summary || m.reason || '—')}</td>
     `;
     tbody.appendChild(tr);
@@ -813,9 +792,9 @@ function renderExplorerCards(matches) {
   container.innerHTML = '';
 
   matches.forEach(m => {
-    const conf = normalizeConfidence(m.confidence) || 0;
+    const conf = weakestScore(m);
     const matchType = m.match_type || 'compatibility';
-    const borderColor = confidenceColor(conf);
+    const borderColor = compatibilityColor(conf);
 
     const card = document.createElement('div');
     card.className = 'match-card';
@@ -833,7 +812,7 @@ function renderExplorerCards(matches) {
 
     card.innerHTML = `
       <div class="card-header">
-        <span class="conf-pill" style="background:${borderColor}">${conf.toFixed(1)}</span>
+        <span class="conf-pill" style="background:${borderColor}">${escapeHtml(m.review_label || '—')}</span>
         <span class="type-badge badge-${escapeHtml(matchType)}">${escapeHtml(matchType)}</span>
       </div>
       <div class="card-body">
@@ -867,12 +846,12 @@ function resetMatchDetail(match) {
 
 function renderMatchSummary(match) {
   document.getElementById('detail-summary').hidden = !match;
-  const conf = normalizeConfidence(match?.confidence);
+  const conf = weakestScore(match);
   const matchType = match?.match_type || 'compatibility';
 
   const badge = document.getElementById('detail-confidence');
-  badge.textContent = conf == null ? '—' : conf.toFixed(1);
-  badge.style.background = conf == null ? '' : confidenceColor(conf);
+  badge.textContent = match?.review_label || '—';
+  badge.style.background = compatibilityColor(conf);
 
   const typeBadge = document.getElementById('detail-type-badge');
   typeBadge.textContent = match ? matchType : '';
@@ -888,7 +867,8 @@ function renderMatchSummary(match) {
   document.getElementById('detail-explanation').style.display = explanation ? '' : 'none';
   renderDetailFlags(match);
 
-  const recordedScore = matchType === 'compatibility' && Number.isFinite(match?.compatibility_score)
+  const recordedScore = (matchType === 'compatibility' || match?.assessed_count > 0)
+    && Number.isFinite(match?.compatibility_score)
     ? match.compatibility_score.toFixed(2)
     : null;
   const matchScore = document.getElementById('detail-match-score');
@@ -926,7 +906,13 @@ async function loadMatchDetail(idx) {
     // Layer 2: Scoring breakdown
     const breakdownCanvas = document.getElementById('chart-breakdown');
     const recalculation = document.getElementById('detail-recalculation');
-    if (breakdown && !breakdown.profile_missing) {
+    if (breakdown && !breakdown.profile_missing && breakdown.score == null) {
+      destroyChart('breakdown');
+      breakdownCanvas.style.display = 'none';
+      recalculation.hidden = true;
+      document.querySelector('#breakdown-table tbody').innerHTML =
+        '<tr><td>Insufficient information</td></tr>';
+    } else if (breakdown && !breakdown.profile_missing) {
       const calculatedScore = breakdown.score.toFixed(2);
       recalculation.hidden = !detailData.legacy_scoring && recordedScore !== null;
       const label = detailData.legacy_scoring
@@ -957,8 +943,9 @@ async function loadMatchDetail(idx) {
     // Layer 3: Alternatives
     const alternativesCanvas = document.getElementById('chart-alternatives');
     if (altData.ok && !altData.current.profile_missing) {
-      alternativesCanvas.style.display = '';
-      buildAlternativesChart(altData.current, altData.alternatives || []);
+      alternativesCanvas.style.display = altData.current.score == null ? 'none' : '';
+      if (altData.current.score == null) destroyChart('alternatives');
+      else buildAlternativesChart(altData.current, altData.alternatives || []);
       buildAlternativesList(altData.current, altData.alternatives || []);
     } else {
       destroyChart('alternatives');
@@ -1019,9 +1006,9 @@ function buildBreakdownTable(breakdown, labels) {
   const rows = [];
   if (breakdown.member_scores) {
     breakdown.member_scores.forEach((member, i) => {
-      rows.push([escapeHtml(labels[i]), member.score.toFixed(1)]);
+      rows.push([escapeHtml(labels[i]), member.score == null ? 'Insufficient information' : member.score.toFixed(1)]);
     });
-    rows.push(['Pair harmonic mean', breakdown.base_score.toFixed(1)]);
+    rows.push([breakdown.assessed_count === 1 ? 'One assessed member' : 'Pair harmonic mean', breakdown.base_score.toFixed(1)]);
   } else {
     for (const [label, score] of [['Colour', breakdown.color_score], ['Style', breakdown.style_score]]) {
       const quality = qualitativeLabel(score);
@@ -1088,12 +1075,17 @@ function buildAuditTables(current, alternatives, labels) {
   let html = '<p>Scores in this comparison use the current scoring rules.</p>';
 
   if (current.member_scores) {
-    html += '<p>Pair compatibility uses the harmonic mean of both swimmers’ scores before any request bonus.</p>';
+    if (current.assessed_count === 1) html += '<p>Only one member has an assessment.</p>';
+    else html += '<p>Pair compatibility uses the harmonic mean of both swimmers’ scores before any request bonus.</p>';
   } else {
     html += buildSwimmerPrefsCard(current);
   }
   labels.forEach((label, i) => {
     const scores = allScores.map(s => s.member_scores ? s.member_scores[i] : s);
+    if (scores[0].score == null) {
+      html += `<p>${escapeHtml(label)} · Insufficient information</p>`;
+      return;
+    }
     if (current.member_scores) {
       html += `<h3>${escapeHtml(label)} · ${scores[0].score.toFixed(1)} / 100 with the matched instructor</h3>`;
     }
@@ -1230,7 +1222,7 @@ function buildSwimmerPrefsCard(current) {
 function buildCombinedPills(allScores) {
   let html = '<div class="combined-pills">';
   allScores.forEach((s, i) => {
-    const val  = (s.score || 0).toFixed(1);
+    const val = s.score == null ? 'Insufficient information' : s.score.toFixed(1);
     const isCurrent = i === 0;
     const cls  = s.score >= 70 ? 'ps-green' : s.score >= 40 ? 'ps-amber' : 'ps-red';
     const badge = isCurrent
@@ -1332,19 +1324,20 @@ function buildAlternativesList(current, alternatives) {
   }
 
   alternatives.forEach(alt => {
-    const delta = alt.score - current.score;
+    const delta = alt.score == null || current.score == null ? null : alt.score - current.score;
     const deltaClass = delta >= 0 ? 'delta-positive' : 'delta-negative';
-    const deltaStr = delta >= 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1);
+    const deltaStr = delta == null ? '' : delta >= 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1);
 
     const div = document.createElement('div');
     div.className = 'alt-card';
     div.innerHTML = `
       <div class="alt-header">
         <strong>${escapeHtml(alt.instructor_name)}</strong>
-        <span class="conf-pill" style="background:${confidenceColor(alt.score)}">${alt.score.toFixed(1)}</span>
+        <span class="conf-pill" style="background:${alt.score == null ? 'transparent' : compatibilityColor(alt.score)}">${alt.score == null ? 'Insufficient information' : alt.score.toFixed(1)}</span>
         <span class="${deltaClass}">${deltaStr}</span>
       </div>
       <div class="alt-reason">${escapeHtml(alt.why_not || '')}</div>
+      ${alt.aggregation === 'one_assessed_member' ? '<div class="alt-reason">One assessed member.</div>' : ''}
       ${alt.aggregation === 'harmonic_mean' ? '<div class="alt-reason">Pair compatibility: harmonic mean of both swimmers.</div>' : ''}
     `;
     container.appendChild(div);

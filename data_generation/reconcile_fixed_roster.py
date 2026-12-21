@@ -235,7 +235,7 @@ def reconcile(root: Path, job: Path, *, classes="classes.csv", payload=None):
         )
         if match["match_type"] == "continuity":
             _check(
-                all(history.get(sid, {}).get("instructor_id") == iid for sid in group),
+                any(history.get(sid, {}).get("instructor_id") == iid for sid in group),
                 "Continuity differs from supplied history",
             )
         elif match["match_type"] == "pre-assigned":

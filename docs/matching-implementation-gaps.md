@@ -1,0 +1,122 @@
+# Matching implementation gap analysis
+
+20 December 2026 · Local working tree based on `5c10f83`
+
+The [consolidated specification](matching-spec.md) defines the target. This
+review includes uncommitted changes and the untracked weekly pilot. It
+describes source behavior, with a separate test record below. It makes
+no claim about a packaged Windows build or live Jackrabbit records.
+
+This is the pre-implementation baseline. For Phase 2 changes see
+[teaching history](teaching-history.md) and the [fixed-slot model](CP_SAT_specification.md).
+
+## What blocks a trustworthy result
+
+1. **Slot selection and availability.** Staff cannot yet take an arbitrary
+   set of slots from one export and confirm a single pool in one workflow.
+2. **History evidence.** A registration label can stand in for a lesson
+   count in the import path. A longer relationship cannot reliably win
+   when its duration was lost before solving.
+3. **Allocation order.** The solver reserves continuity before maximizing
+   coverage. It can leave an adapted swimmer open even when moving one
+   returning swimmer would staff both.
+4. **Review and delivery.** Generated results, alternatives and downloads
+   exist. They do not yet form a review that can apply and undo changes,
+   protect locks, finalize individual slots and produce audience-specific
+   reports.
+
+## Source findings and acceptance checks
+
+“Partial” means an existing path covers some cases. “Change” means current
+behavior conflicts with the target. “Add” means the reviewed paths lack
+the required end-to-end behavior. “Verify” requires evidence outside the
+reviewed source. The final column describes checks to add or extend.
+
+### Import and selection
+
+| Target | Evidence in the working tree | Required difference and acceptance check |
+| --- | --- | --- |
+| Primary workflow, 30–31 · Change | [Weekly partitioning](../backend/weekly_pilot.py#L67) requires a Monday, dates, one location and timed availability. [Staging](../backend/services/weekly_matching.py#L16) marks overlaps for review. [Weekly UI](../frontend/weekly.js) is separate from the single-slot path. | Reuse slot staging with a confirmed shared pool, no mandatory availability CSV. Select arbitrary slots, recompute overlap against selected and retained results. Test consecutive slots, a staggered conflict, a different term on the same weekday, and standalone parity. |
+| Stable bookings and RSS, 26, 29 · Partial | [Roster assembly](../backend/jackrabbit_roster.py) and [student conversion](../backend/csv_import.py#L345) consume supplied membership and explicit level columns. A single exported number cannot prove how Skills/Levels was resolved. | Preserve string IDs, active membership, program and booking type. Verify exporter evidence for one active level, completed-only records, duplicates, missing data and conflicting classes. Hold ambiguous or unsupported bookings visibly. A vacant semi-private place cannot establish private priority. |
+| Keep and Reassign, 21, 32, 34 · Partial | [Assignment choices](../backend/services/assignment_choice.py#L14) validate kept assignments and apply a common choice. The [weekly runner](../backend/routers/weekly.py#L152) passes a batch choice. | Add preview and per-slot and per-booking overrides. Test a valid Keep, duplicate instructor conflict, ineligible second member and Reassign returning the same person without a lock. |
+| History selection, 9–10, 33 · Change | [Bundle conversion](../backend/routers/jackrabbit_import.py#L181) writes a count of one per distinct swimmer, instructor and session label into the generated history CSV. [Database reduction](../backend/history_reduction.py#L51) sums supplied counts for one instructor and skips ambiguous instructors. Weekly staging offers CSV or none. | Trace CSV and database routes separately. Make all three sources selectable across the batch. Verify that three distinct lessons in one term count as three, a duplicate lesson counts once and a proposal never becomes history. Unordered instructors remain familiar without gaining continuity. |
+| Failure isolation, 26 · Change | [Partial roster preparation](../solvers/python_cpsat/engine/partial_roster.py#L129) handles missing profiles but raises on known pair gaps. The [weekly service](../backend/services/weekly_matching.py#L38) catches some failures at slot scope. | Quarantine an identifiable invalid pair before strict solving. Preserve the pair and reason in outputs. Keep strict validation for every assigned group. Demonstrate that unrelated bookings still match and a corrupt file with unknowable membership still blocks import. |
+
+### Assignment engine
+
+| Target | Evidence in the working tree | Required difference and acceptance check |
+| --- | --- | --- |
+| Invariants · Partial | [Eligibility](../solvers/python_cpsat/engine/hard_constraints.py), [Keep validation](../backend/services/assignment_choice.py) and [combined validation](../solvers/python_cpsat/engine/fixed_class_workflow.py#L430) provide checks to retain. | Reuse the same rules for previews, manual application, regeneration and finalization. Reject a violation by either partner, a double booking or an exclusion in every path. |
+| Coverage and continuity, 1–8, 16 · Change | [Solver orchestration](../solvers/python_cpsat/solver_wrapper.py#L250) reserves Keep, then continuity, then solves the remainder. [Continuity](../solvers/python_cpsat/engine/fixed_class_workflow.py#L94) processes individuals first and requires shared history for pairs. | Reserve valid locks and optimize other claims across the slot. Use the spec's adapted coverage counterexample, five approved claim examples and 20 versus 19 plus 18. Reverse input and partner order. Verify lost claims and reasons. |
+| Scoring and missing assessments, 12–13, 17 · Change | [Pair scoring](../core/scoring/compatibility_scorer.py#L273) already uses a harmonic mean. The [fixed model](../solvers/python_cpsat/engine/fixed_class_workflow.py#L409) doubles coverage for pairs but counts their compatibility once. [Unknown type](../core/swimmer_types.py#L9) has real preference rankings. | Weight compatibility by assessed members only. Check both known, one missing, both missing, a measured zero and an entirely unassessed slot. Verify that the solver, alternatives, summary and reports agree. |
+| Fairness and familiarity, 11, 14, 16 · Add | The [model objective](../solvers/python_cpsat/engine/fixed_class_workflow.py#L409) combines remaining coverage and aggregate score. No subsequent minimum-score or familiarity stage appears there. | Freeze higher priorities. Compare unrounded averages against one maximum, maximize the weakest assessed score and only then prefer qualifying familiarity. Test inclusive gaps of 2 and 5, just outside both limits, and no stacking. Explain each changed choice. |
+| Shortages, 18–19 · Change | [Unassigned diagnostics](../solvers/python_cpsat/engine/unassigned_reasons.py) explain constraints. The remaining-roster objective can use compatibility to decide who sits out. | Choose equally entitled bookings before score optimization. Verify stable results after reordering, restart and removing an assessment. Explain the term-based decision and distinguish no eligible staff from no free eligible staff. |
+
+### Review and reporting
+
+| Target | Evidence in the working tree | Required difference and acceptance check |
+| --- | --- | --- |
+| Warnings, 15, 17 · Change | [Explanation flags](../solvers/python_cpsat/engine/phase3_explainability.py#L78) check the match score for the below-50 flag. The [dashboard](../frontend/xai_dashboard/templates/index.html#L114) and [PDF](../solvers/python_cpsat/engine/pdf_report.py#L191) display numerical confidence. | Remove visible confidence numbers. Show per-member scores and simultaneous warnings. Verify 95 and 45 gives 61.1 with priority review, 50 and 70 boundaries, and missing information alongside a weak partner. |
+| Manual changes and locks, 20–21 · Add | [Alternatives](../frontend/xai_dashboard/what_if.py#L117) and the [review API](../backend/xai_router.py#L171) provide inspection. A preview alone does not apply or undo a reviewed result. | Preview affected bookings, reject invalid or stale changes, revalidate the entire proposal and apply or undo together. Confirm only staff-selected assignments lock automatically. Check a three-booking change and an alternative that would require unlocking. |
+| Corrections, 23, 27–28 · Partial | [Current swimmer editor](../backend/routers/swimmers.py#L66) and [frontend](../frontend/swimmer_editor.js) support current-run corrections. | Add cross-slot field previews, explicit conflict selection and an outdated indicator. Test 30 changes in 12 slots, delayed regeneration, failed retry and preservation of unrelated acknowledgements. |
+| Review lifecycle, 22–25 · Add | [Weekly workspace](../backend/routers/weekly.py) previews, runs, pauses and recovers outputs. These operations do not implement acceptance, selective acknowledgement or slot finalization. | Keep lock, issue severity, acknowledgement, freshness and finalization distinct. Test filtered bulk scope across pages, cancellation, renewed review after a score change and independent finalization of three eligible slots out of five. |
+| Reports · Partial | [Single-slot downloads](../frontend/app.js#L161) and [weekly CSV endpoints](../backend/routers/weekly.py#L208) offer existing outputs. The combined CSV depends on generated slot files. | Build assignment, analysis and unassigned reports in CSV and PDF from the same reviewed results. Test both assignment layouts, leading zeroes, held and failed slots, draft and final labels, and reconciliation with on-screen totals. Verify an instructor receives only their own assignments and no restricted fields. |
+
+## Implementation dependencies
+
+1. Establish the import and slot boundary first. Preserve original inputs,
+   selected scope, booking identity, pool, source history and per-booking
+   choices through the existing isolated worker. Do not require a new
+   persistence model for unfinished reviews.
+2. Turn the approved examples into synthetic acceptance cases. Keep tests
+   for unchanged invariants. Update conflicting baseline expectations only
+   alongside their replacement behavior. Compare decisions and reasons,
+   not just total matches.
+3. Deliver the matching rules and structured results before integrating
+   editing, review, finalization and all report formats. A correction
+   must invalidate the affected results before they can be approved.
+4. Complete **both required migrations** after functionality is in place.
+   Exercise the redesigned frontend through the desktop bridge. Compare
+   minimum-cost flow and CP-SAT on identical synthetic inputs. A single
+   sum of edge costs does not by itself enforce the slot-wide fairness
+   bound and history ordering. Verify those constraints explicitly before
+   switching. Measure time, memory and maintainability rather than assuming
+   a speedup. Preserve loopback authentication, worker isolation, migrations
+   and storage guarantees.
+
+## Evidence still needed
+
+- Verify export pagination, membership, booking type, active level evidence,
+  lesson identity and chronology across the exporter and both import paths.
+  A class date range cannot establish attendance. Use only synthetic data
+  unless a separate [authorized pilot](privacy-and-data-retention.md#authorized-operational-pilots)
+  is approved. Record structural findings and aggregate counts only.
+- If term identity is missing or ambiguous, the stable shortage tie-break
+  needs a documented fallback. Do not infer chronology from file order.
+  Check the actual source before defining that fallback.
+- Ask the aquatics manager about unresolved level records, ambiguous needs text and
+  permitted teaching accommodations. Keep accommodation exports disabled
+  until confirmed. Substitutions, staggered starts and the grace period
+  remain operational follow-ups.
+- Comparison tooling, draft management and ZIP packaging are outside this
+  milestone. A manual evaluation of one completed slot remains possible.
+
+## Verification record
+
+On Python 3.14.10 under Linux, 239 focused synthetic tests passed with no
+skips and one Starlette TestClient deprecation warning about httpx. These
+cover baseline behavior, including the dated weekly pilot. They do not
+establish acceptance of the target changes. The full suite, desktop UI,
+packaged Windows build and live data paths were not exercised.
+
+Reproduce from the repository root in Bash with the project environment active.
+
+```bash
+export AQUA_APP_DATA_DIR="$(mktemp -d)"
+python -m pytest -q -rs \
+  backend/tests/test_{weekly_pilot,weekly_workspace,jackrabbit_bundle,jackrabbit_roster}.py \
+  backend/tests/test_{history_sources,matching_trust,partial_run,synthetic_acceptance}.py \
+  backend/tests/test_{swimmer_editor,generate_non_response_flag,run_lifecycle}.py \
+  core/scoring/tests \
+  solvers/python_cpsat/engine/tests/test_{pdf_report,hard_constraints,age_boundaries}.py
+```

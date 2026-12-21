@@ -2,6 +2,11 @@
 
 ## Current documentation
 
+- [Matching specification and acceptance examples](matching-spec.md)
+- [Teaching history and versioned lesson evidence](teaching-history.md)
+- [Implementation gaps and verification record](matching-implementation-gaps.md)
+- [Draft pilot checklist and manager questions](workflow-review.md)
+
 - [Product contract and archive/release reconciliation](product-contract.md)
 
 - [Run the application](RUN_APP.md)

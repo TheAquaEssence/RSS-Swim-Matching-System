@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
+from data_generation.reconcile_fixed_roster import _pdf_cells
 from backend.jackrabbit_bundle import CLASSES_FILE, STAFF_FILE, STUDENTS_FILE
 from backend.tests.roster_support import (
     _csv_text, _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
@@ -34,11 +35,26 @@ def test_missing_member_keeps_pair_unassigned_but_matches_other_group(tmp_path, 
     assert rows['00201']['instructor_id'] == ''
     assert rows['00201']['swimmer_1_id'] == '00101'
     assert rows['00201']['swimmer_2_id'] == '00102'
+    assert rows['00201']['swimmer_1_name'] == 'Ada, Jr. Example'
+    assert rows['00201']['swimmer_2_name'] == 'Second Synthetic Example'
+    downloads = result['result_files']
+    for key, filename in [('classes_filled', 'classes_filled.csv'), ('pdf', 'matching_report.pdf'), ('report', 'report.txt')]:
+        download = client.get(downloads[key])
+        assert download.status_code == 200
+        assert download.content == (job / filename).read_bytes()
+    report = (job / 'report.txt').read_text()
+    assert 'Total Swimmers: 3' in report
+    assert 'Assigned Swimmers: 1' in report
+    assert 'Unassigned Swimmers: 2' in report
     assert rows['00201']['review_severity'] == 'review'
     assert 'Missing information' in rows['00201']['match_reason']
     profiles = json.loads((job / 'profiles.json').read_text(encoding='utf-8'))
     assert profiles['swimmers']['00101']['age' if missing == 'age' else 'skill_level' if missing == 'level' else 'has_special_needs'] is None
-    assert (job / 'matching_report.pdf').exists()
+    pdf = _pdf_cells(job / 'matching_report.pdf')
+    assert 'Monday 16:00 to 16:30' in pdf
+    assert pdf.count('Class ID') == 2
+    assert pdf.count('00201') == 2
+    assert pdf.count('00202') == 1
 
 
 def test_old_database_instructor_cannot_join_new_import_pool(tmp_path):
@@ -125,6 +141,10 @@ def test_nameless_student_retains_pair_constraints(tmp_path):
     client = TestClient(server.create_app(_test_services(tmp_path)))
     assert _post_bundle(client, make_bundle(files=files)).is_success
     report = client.get("/api/settings").json()["source_readiness"]
-    assert not report["can_generate"] and "age" in report["error"]
+    assert report["can_generate"] and report["status"] == "partial"
+    pair = next(g for g in report["incomplete_groups"] if g["class_id"] == "00201")
+    assert "age" in pair["reason"] and pair["ids"] == ["00101", "00102"]
     response = client.post("/api/generate", json={"assignment_choice": "reassign"})
-    assert response.status_code == 400 and "age" in response.json()["error"]
+    assert response.is_success, response.text
+    held = next(g for g in response.json()["unassigned_groups"] if g["class_id"] == "00201")
+    assert held["ids"] == pair["ids"] and "age" in held["reason"]

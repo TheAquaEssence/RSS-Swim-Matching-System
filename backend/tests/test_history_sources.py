@@ -38,7 +38,8 @@ def test_upgrade_preserves_solver_origin(tmp_path):
         )
     db.init_db(path)
     assert db.list_sessions_with_counts()[0]["sources"] == ["solver"]
-    assert db.load_historical_pairings_csv() == HEADER + "01,02,Old,1\n"
+    assert "proposal" in db.load_historical_pairings_csv()
+    assert db.history_snapshot([1])[0] == HEADER
 
 
 def test_import_restart_retry_and_conflict_are_lossless(tmp_path):
@@ -302,3 +303,94 @@ def test_session_order_survives_review_and_recovery(tmp_path, monkeypatch):
     del payload["unassigned"]
     path.write_text(json.dumps(payload), encoding="utf-8")
     assert reopen() == {"ok": True, "has_result": False}
+
+
+def test_versioned_evidence_round_trip(tmp_path, monkeypatch):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    path = Path(__file__).parent / "fixtures/teaching_history_v1.csv"
+    services.state.settings["last_selected_files"]["historical_pairings"] = str(path)
+    for attempt in range(2):
+        result = store(client, path.read_text()).json()
+        assert result["imported"] == (2 if not attempt else 0)
+    for source in ("csv", "database", "none"):
+        response = client.post("/api/generate", json=dict(
+            history_source=source, selected_session_ids=result["ids"], assignment_choice="reassign"))
+        assert response.status_code == 200, response.text
+        job = Path(services.state.last_job_dir)
+        details = json.loads((job / "history_evidence.json").read_text())
+        if source == "none":
+            assert not details
+            assert any("unavailable" in w for w in response.json()["warnings"])
+        else:
+            assert details["00101"]["counts"] == {"actual": 3}
+            assert response.json()["matches"][0]["match_type"] == "continuity"
+
+
+@pytest.mark.parametrize("kind", ["enrollment", "unsupported"])
+def test_unverified_history_is_flagged(tmp_path, monkeypatch, kind):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    path = tmp_path / "history.csv"
+    path.write_text("swimmer_id,instructor_id,session,history_version,evidence\n"
+                    f"00101,00302,A,1,{kind}\n")
+    services.state.settings["last_selected_files"]["historical_pairings"] = str(path)
+    result = client.post("/api/generate", json={"assignment_choice": "reassign", "history_source": "csv"})
+    match, = result.json()["matches"]
+    assert "insufficient_teaching_history" in match["flag_codes"]
+    assert match["match_type"] == "compatibility"
+
+
+def test_stored_events_across_incremental_imports_and_renames(tmp_path):
+    from backend.history_reduction import reduce_database_history
+
+    db.init_db(tmp_path / "events.db")
+    source = (Path(__file__).parent / "fixtures/teaching_history_v1.csv").read_text().splitlines()
+    for event in source[1:]:
+        db.import_history_csv(source[0] + "\n" + event + "\n")
+    session, = db.list_sessions()
+    db.rename_session(session["id"], "Renamed")
+    text, _ = db.history_snapshot([session["id"]])
+    details = {}
+    _, reviews = reduce_database_history(text, details=details)
+    assert not reviews and details["00101"]["counts"] == {"actual": 3}
+    assert {row["session"] for row in csv.DictReader(io.StringIO(text))} == {"Renamed"}
+
+
+def test_unordered_history_across_sources_retains_alternatives(tmp_path, monkeypatch):
+    services, client, _ = ready_run(tmp_path, monkeypatch)
+    path = tmp_path / "prior.csv"
+    text = HEADER + "00101,00302,Fall,20\n00101,00301,Spring,4\n"
+    path.write_text(text)
+    ids = store(client, text).json()["ids"]
+    services.state.settings["last_selected_files"]["historical_pairings"] = str(path)
+    for source in ("csv", "database"):
+        response = client.post("/api/generate", json=dict(
+            history_source=source, selected_session_ids=ids, assignment_choice="reassign"))
+        assert response.status_code == 200, response.text
+        match, = response.json()["matches"]
+        assert match["match_type"] == "compatibility"
+        assert "ambiguous_teaching_history" in match["flag_codes"]
+        assert match["familiar_instructors"]["00101"] == ["00301", "00302"]
+
+
+def test_v7_upgrade_preserves_counts_and_distinguishes_legacy_origins(tmp_path):
+    path = tmp_path / "v7.db"
+    with sqlite3.connect(path) as con:
+        for step in db._MIGRATIONS[:7]:
+            step(con)
+        con.execute("PRAGMA user_version=7")
+        con.execute("INSERT INTO sessions(id,label,imported_at) VALUES(1,'Prior','synthetic')")
+        con.executemany(
+            "INSERT INTO pairings(session_id,swimmer_id,instructor_id,num_sessions,source) "
+            "VALUES(1,?,'003',?,?)",
+            [("01", 7, "history_csv"), ("02", 1, "jackrabbit_import"), ("03", 1, "solver")],
+        )
+    db.init_db(path)
+    db.init_db(path)
+    text, _ = db.history_snapshot([1])
+    rows = {row["swimmer_id"]: row for row in csv.DictReader(io.StringIO(text))}
+    assert set(rows) == {"01", "02"}
+    assert rows["01"]["num_sessions"] == "7" and rows["01"]["evidence"] == "reported"
+    assert rows["02"]["num_sessions"] == "" and rows["02"]["evidence"] == "enrollment"
+    with sqlite3.connect(path) as con:
+        assert con.execute("SELECT count(*) FROM pairings").fetchone()[0] == 3
+        assert con.execute("PRAGMA foreign_key_check").fetchall() == []

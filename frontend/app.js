@@ -27,6 +27,7 @@ function setResultsAvailable(isAvailable) {
 
 const WORKSPACE_VIEW_CONFIG = Object.freeze({
   matching: { hash: "#matchingView", eyebrow: "Operator workspace", title: "Swimmer matching", documentTitle: "Matching | Aqua Essence", navId: "matchingNavLink" },
+  weekly: { hash: "#weeklyView", eyebrow: "Operator workspace", title: "Slot matching", documentTitle: "Slot matching | Aqua Essence", navId: "weeklyNavLink" },
   results: { hash: "#results-section", eyebrow: "Latest matching run", title: "Matching results", documentTitle: "Results | Aqua Essence", navId: "resultsNavLink" },
   data: { hash: "#advancedSection", eyebrow: "Operator workspace", title: "Data & settings", documentTitle: "Data & settings | Aqua Essence", navId: "dataSettingsNavLink" },
 });
@@ -101,11 +102,16 @@ function syncWorkspaceViewFromHash() {
     }
     return;
   }
+  if (hash === "#weeklyView") return showWorkspaceView("weekly", { updateHash: false, focusHeading: false });
   if (hash === "#results-section" && showWorkspaceView("results", { updateHash: false, focusHeading: false })) return;
   showWorkspaceView("matching", { updateHash: false, focusHeading: false });
 }
 
 function wireProductNavigation() {
+  document.getElementById("weeklyNavLink")?.addEventListener("click", event => {
+    event.preventDefault();
+    showWorkspaceView("weekly");
+  });
   const explainabilityLink = document.getElementById("explainabilityNavLink");
   if (explainabilityLink) {
     explainabilityLink.addEventListener("click", (event) => {

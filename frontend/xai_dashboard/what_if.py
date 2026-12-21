@@ -10,11 +10,13 @@ import pandas as pd
 from core.reference_values import reference_label
 from core.entity_ids import EntityId
 from core.roster_scope import InputValidationError
-from core.scoring.compatibility_scorer import CompatibilityScorer, aggregate_pair_score
+from core.scoring.compatibility_scorer import CompatibilityScorer
 from core.scoring.ranking_loader import RankingLoader
 from core.scoring.config import SCORING_WEIGHTS
 from frontend.xai_dashboard.data_manager import match_swimmer_ids
-from solvers.python_cpsat.engine.notes_parser import apply_request_bonus, notes_exclude_instructor, parse_notes
+from core.swimmer_types import find_non_response_swimmer_type_id
+from solvers.python_cpsat.engine.booking_scores import combine
+from solvers.python_cpsat.engine.notes_parser import notes_exclude_instructor
 from solvers.python_cpsat.engine.qualifications import qualification_gaps
 
 
@@ -70,6 +72,9 @@ class WhatIfEngine:
         self._style_rankings = style_rankings
         self._swimmer_type_ids = {type_id for type_id, _ in color_rankings}
 
+        types = pd.read_csv(Path(source_dir) / "swimmer_types.csv", dtype=str, keep_default_na=False)
+        self._unknown = find_non_response_swimmer_type_id(dict(zip(
+            types["swimmer_type_id"].str.strip(), types["swimmer_type_name"].str.strip())))
         colors = pd.read_csv(Path(source_dir) / "personality_colors.csv", dtype=str, keep_default_na=False)
         self._color_labels = {row["color_id"].strip(): reference_label(row, "color_name") for row in colors.to_dict("records")}
         styles = pd.read_csv(Path(source_dir) / "instructor_styles.csv", dtype=str, keep_default_na=False)
@@ -90,18 +95,15 @@ class WhatIfEngine:
 
     def score_group(self, profiles, instructor, scorer=None):
         """Compare a fixed booking using the same objective as compatibility matching."""
-        if any(not profile or profile.get("swimmer_type_id") is None for profile in profiles):
-            return {"score": 0, "detail": {}, "profile_missing": True}
+        if any(not profile for profile in profiles):
+            return {"score": None, "detail": {}, "profile_missing": True}
         members = [self.score_swimmer_instructor(profile, instructor, scorer) for profile in profiles]
+        result = combine([m["score"] for m in members], [p.get("notes") for p in profiles],
+                         instructor.get("name", ""))
         if len(members) == 1:
-            result = members[0]
-            base = result["score"]
-        else:
-            base = aggregate_pair_score(members[0]["score"], members[1]["score"])
-            result = {"detail": {}, "member_scores": members, "aggregation": "harmonic_mean"}
-        requests = [parse_notes(profile.get("notes") or "") for profile in profiles]
-        score = apply_request_bonus(base, instructor.get("name", ""), *requests)
-        return {**result, "base_score": base, "request_bonus": round(score - base, 2), "score": score}
+            return {**members[0], **result}
+        aggregation = ("insufficient_information", "one_assessed_member", "harmonic_mean")[result["assessed_count"]]
+        return {**result, "detail": {}, "member_scores": members, "aggregation": aggregation}
 
     def replacement_blocks(self, profiles, instructor):
         blocked = []
@@ -132,17 +134,21 @@ class WhatIfEngine:
                 else "Available qualified replacement (compatibility comparison)"
             )
             alternatives.append(scores)
-        alternatives.sort(key=lambda item: item["score"], reverse=True)
+        alternatives.sort(key=lambda item: item["score"] or 0, reverse=True)
         return alternatives
 
     def score_swimmer_instructor(self, swimmer_profile: Dict, instructor_profile: Dict,
                                    scorer: Optional[CompatibilityScorer] = None) -> Dict:
         """Score a swimmer-instructor pair and return breakdown."""
+        if swimmer_profile.get("swimmer_type_id") is None:
+            return {"score": None, "detail": {}}
         s = scorer or self._default_scorer
         frozen = self._has_frozen_references
         type_id = _profile_reference_id(
             swimmer_profile["swimmer_type_id"], self._swimmer_type_ids, "swimmer type", frozen=frozen,
         )
+        if type_id == self._unknown:
+            return {"score": None, "detail": {}}
         pc_id = _profile_reference_id(instructor_profile["primary_color_id"], self._color_labels, "colour", frozen=frozen)
         sc_id = _profile_reference_id(instructor_profile["secondary_color_id"], self._color_labels, "colour", frozen=frozen)
         ps_id = _profile_reference_id(instructor_profile["primary_style_id"], self._style_labels, "style", frozen=frozen)
@@ -220,7 +226,8 @@ class WhatIfEngine:
 
         alternatives = self.ranked_replacements(profiles, current_instructor_id)
         for scores in alternatives:
-            scores["delta"] = round(scores["score"] - current_scores.get("score", 0), 2)
+            scores["delta"] = (round(scores["score"] - current_scores["score"], 2)
+                               if None not in (scores["score"], current_scores.get("score")) else None)
         return {"current": current_scores, "alternatives": alternatives}
 
     def tune_weights(self, weights: Dict) -> List[Dict]:
@@ -245,7 +252,7 @@ class WhatIfEngine:
                 "instructor_name": match.get("instructor_name", ""),
                 "original_score": original["score"],
                 "tuned_score": tuned["score"],
-                "delta": round(tuned["score"] - original["score"], 2),
+                "delta": round(tuned["score"] - original["score"], 2) if original["score"] is not None else None,
             })
         return results
 
@@ -269,7 +276,7 @@ class WhatIfEngine:
                 "remaining_blockers": [reason for reason in blocked if reason != constraint],
             })
 
-        affected.sort(key=lambda item: item["score"], reverse=True)
+        affected.sort(key=lambda item: item["score"] or 0, reverse=True)
         return {
             "hypothetical": True,
             "swimmer_id": swimmer_id,

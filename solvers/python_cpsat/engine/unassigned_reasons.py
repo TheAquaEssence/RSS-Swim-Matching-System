@@ -49,6 +49,9 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         details["blocking_swimmer_ids"] = [str(s.swimmer_id) for s in members if str(s.swimmer_id) in blocked_ids]
 
     diagnostic = {"reason_details": details, "flag_codes": []}
+    if not instructors:
+        return {**diagnostic, "reason_code": "capacity_shortage",
+                "reason": "No usable instructors are available for this slot."}
     if not qualified:
         missing_labels = ", ".join(
             f"{item['qualification']} (swimmer {item['swimmer_id']})" for item in details["requirements"]
@@ -97,7 +100,7 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         entity = (booking, *members)
         individuals, pairs = ([entity], []) if len(members) == 1 else ([], [entity])
         scores, _ = _compute_class_scores(individuals, pairs, idle, scorer, loader)
-        if max(scores.values()) < threshold:
+        if all(score is not None and score < threshold for score in scores.values()):
             details["min_auto_assign_score"] = threshold
             return {
                 **diagnostic,

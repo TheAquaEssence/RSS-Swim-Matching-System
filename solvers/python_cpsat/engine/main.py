@@ -229,7 +229,8 @@ def main(data_dir: str | None = None, output_dir: str | None = None) -> None:
     report = generate_summary_report(
         annotated_matches,
         len(continuity_matches),
-        len(compatibility_matches)
+        len(compatibility_matches),
+        unassigned_count=len(truly_unassigned),
     )
 
     report_path = os.path.join(output_dir, 'matching_report.txt')

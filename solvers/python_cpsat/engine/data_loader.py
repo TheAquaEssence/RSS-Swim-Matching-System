@@ -304,6 +304,8 @@ class Class:
     instructor_id: Optional[EntityId]
     swimmer_1_id: Optional[EntityId] = None
     swimmer_2_id: Optional[EntityId] = None
+    booking_type: str = ""
+    session: str = ""
 
 
 @dataclass
@@ -660,6 +662,8 @@ class DataLoader:
                     _required_text(row['end_time'], 'end_time', row_number)
                 ),
                 instructor_id=instructor_id,
+                session=_optional_text(row.get("session")) or "",
+                booking_type=str(row.get("booking_type", "")).strip().casefold(),
                 swimmer_1_id=_optional_id(
                     row.get('swimmer_1_id'), 'swimmer_1_id', row_number
                 ),

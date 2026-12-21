@@ -25,33 +25,36 @@ def validate_csv_shape(source, description):
         raise InputValidationError(f"Failed to parse {description} CSV. Check quoting and field sizes.") from exc
 
 
-def validate_single_slot(rows):
-    slots = set()
+def slot_key(row):
+    """Validate a class and return its normalized weekday and minute bounds."""
     days = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
-    for row in rows:
-        cid = str(row.get('class_id', '')).strip()
-        if not cid.isascii() or not cid.isdigit():
-            raise InputValidationError("Supply a numeric class_id for every booked group")
-        day_text = str(row.get('day_of_week', '')).strip().casefold()
-        day = next((d for d in days if day_text in (d.casefold(), d[:3].casefold())), None)
-        if day is None:
-            raise InputValidationError(f'Class {cid}: supply one valid day of week')
-        times = []
-        for field in ('start_time', 'end_time'):
-            value = str(row.get(field, '')).strip().upper()
-            parsed = None
-            for pattern in ('%H:%M', '%I:%M %p'):
-                try:
-                    parsed = datetime.strptime(value, pattern)
-                    break
-                except ValueError:
-                    pass
-            if parsed is None:
-                raise InputValidationError(f'Class {cid}: missing or invalid {field}')
-            times.append(parsed.hour * 60 + parsed.minute)
-        if times[1] - times[0] != 30:
-            raise InputValidationError(f'Class {cid}: the supported time slot must last 30 minutes')
-        slots.add((day, *times))
+    cid = str(row.get('class_id', '')).strip()
+    if not cid.isascii() or not cid.isdigit():
+        raise InputValidationError("Supply a numeric class_id for every booked group")
+    day_text = str(row.get('day_of_week', '')).strip().casefold()
+    day = next((d for d in days if day_text in (d.casefold(), d[:3].casefold())), None)
+    if day is None:
+        raise InputValidationError(f'Class {cid}: supply one valid day of week')
+    times = []
+    for field in ('start_time', 'end_time'):
+        value = str(row.get(field, '')).strip().upper()
+        parsed = None
+        for pattern in ('%H:%M', '%I:%M %p'):
+            try:
+                parsed = datetime.strptime(value, pattern)
+                break
+            except ValueError:
+                pass
+        if parsed is None:
+            raise InputValidationError(f'Class {cid}: missing or invalid {field}')
+        times.append(parsed.hour * 60 + parsed.minute)
+    if times[1] - times[0] != 30:
+        raise InputValidationError(f'Class {cid}: the supported time slot must last 30 minutes')
+    return day, times[0], times[1]
+
+
+def validate_single_slot(rows):
+    slots = {slot_key(row) for row in rows}
     if not slots:
         raise InputValidationError("Supply at least one booked class in a single 30-minute slot")
     if len(slots) > 1:

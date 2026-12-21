@@ -17,7 +17,7 @@ from backend.jackrabbit_bundle import (
     parse_jackrabbit_bundle,
 )
 from backend.tests.roster_support import (
-    _complete_files, _csv_text, _post_bundle, _selected_csv, _test_services, make_bundle,
+    _complete_files, _csv_text, _post_bundle, _selected_csv, _test_services, _v2_students, complete_profile, make_bundle, pair_files,
 )
 
 
@@ -66,7 +66,7 @@ def test_students_and_classes_require_data_rows():
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"version": 2}, "Unsupported Jackrabbit export version"),
+        ({"version": 3}, "Unsupported Jackrabbit export version"),
         ({"version": True}, "Unsupported Jackrabbit export version"),
         ({"bundle_format": "something-else"}, "Unsupported Jackrabbit export format"),
         ({"exported_at": "not-a-date"}, "ISO-8601"),
@@ -279,15 +279,19 @@ def test_panel_capabilities_survive_bundle_reimport_and_database_reopen(tmp_path
     assert all(instructor[key] == value for key, value in profile.items())
 
 
-def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_path):
+@pytest.mark.parametrize("version", [1, 2])
+def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_path, version):
     files = _complete_files()
-    student_rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE], newline="")))
-    student_rows[1][-1] = "Use visual cues"
-    files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, student_rows[1:])
+    if version == 2:
+        files[STUDENTS_FILE] = _v2_students("captured", "captured", needs="Use visual cues")
+    else:
+        student_rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE], newline="")))
+        student_rows[1][-1] = "Use visual cues"
+        files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, student_rows[1:])
 
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
-    imported = _post_bundle(client, make_bundle(files=files))
+    imported = _post_bundle(client, make_bundle(version=version, files=files))
     assert imported.status_code == 200, imported.text
 
     for instructor_id in ("00301", "00302"):
@@ -322,3 +326,67 @@ def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_p
     profiles = json.loads((job_dir / "profiles.json").read_text(encoding="utf-8"))
     assert profiles["swimmers"]["00101"]["swimmer_id"] == "00101"
     assert profiles["instructors"]["00301"]["instructor_id"] == "00301"
+
+
+@pytest.mark.parametrize(("status", "expected"), [
+    ("captured", "True"), ("blank", "False"), ("failed", ""), ("not_captured", ""),
+])
+def test_v2_needs_evidence_is_independent_of_missing_notes(tmp_path, status, expected):
+    files = _complete_files()
+    details = "Synthetic support\r\nrequest" if status == "captured" else ""
+    files[STUDENTS_FILE] = _v2_students("failed", status, needs=details, notes="")
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    response = _post_bundle(client, make_bundle(version=2, files=files))
+    assert response.status_code == 200
+    assert response.json()["format_version"] == 2
+    assert any("Notes unavailable" in warning for warning in response.json()["warnings"])
+    student, = _selected_csv(services, "swimmers")
+    assert student["has_special_needs"] == expected
+    assert student["special_needs_details"] == details
+
+
+@pytest.mark.parametrize(("status", "value"), [
+    ("blank", "stale"), ("failed", "stale"), ("captured", ""), ("other", ""),
+])
+def test_v2_rejects_invalid_capture_without_disclosing_text(status, value):
+    files = _complete_files()
+    files[STUDENTS_FILE] = _v2_students("captured", status, needs=value)
+    with pytest.raises(ValueError, match="Special Needs capture status") as error:
+        parse_jackrabbit_bundle(make_bundle(version=2, files=files))
+    assert "stale" not in str(error.value)
+
+
+def test_student_headers_cannot_be_relabelled_between_versions():
+    with pytest.raises(ValueError, match="header does not match format version 2"):
+        parse_jackrabbit_bundle(make_bundle(version=2))
+    files = _complete_files()
+    files[STUDENTS_FILE] = _v2_students("captured", "blank")
+    with pytest.raises(ValueError, match="header does not match format version 1"):
+        parse_jackrabbit_bundle(make_bundle(files=files))
+
+
+def test_v2_second_swimmers_adapted_requirement_controls_fixed_pair_export(tmp_path):
+    files = pair_files()
+    header, first, second = csv.reader(io.StringIO(files[STUDENTS_FILE], newline=""))
+    second[-1] = "Synthetic support"
+    text = io.StringIO(newline="")
+    writer = csv.writer(text)
+    writer.writerow([*header, "Notes Capture Status", "Special Needs Capture Status"])
+    writer.writerow([*first, "captured", "blank"])
+    writer.writerow([*second, "captured", "captured"])
+    files[STUDENTS_FILE] = text.getvalue()
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    imported = _post_bundle(client, make_bundle(version=2, files=files))
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["roster_counts"] == {"bookings": 1, "swimmers": 2, "empty_classes": 0}
+    complete_profile(client, "00301", adapted=0)
+    complete_profile(client, "00302", adapted=1)
+    result = client.post("/api/generate", json={"selected_session_ids": [], "assignment_choice": "reassign"})
+    assert result.status_code == 200, result.text
+    with (Path(services.state.last_job_dir) / "classes_filled.csv").open(encoding="utf-8", newline="") as file:
+        booking, = csv.DictReader(file)
+    assert booking["class_id"] == "00201"
+    assert (booking["swimmer_1_id"], booking["swimmer_2_id"]) == ("00101", "00102")
+    assert booking["instructor_id"] == "00302"

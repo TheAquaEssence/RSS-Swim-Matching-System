@@ -8,7 +8,7 @@ validation, continuity, review and export behavior.
 ## Decision variables
 
 The [worker](../solvers/python_cpsat/solver_wrapper.py) partitions incomplete
-bookings, validates kept assignments and reserves eligible continuity matches.
+bookings and reserves validated Keep assignments.
 Only remaining groups and free instructors enter
 [`_build_fixed_class_model`](../solvers/python_cpsat/engine/fixed_class_workflow.py).
 There is one Boolean per class and instructor combination. Individual and
@@ -16,23 +16,59 @@ pair variables share instructor capacity. A pair always occupies one seat.
 
 Each class and instructor has an upper bound of one assignment. An equality
 would make understaffed slots infeasible. Qualification failures, exclusions,
-invalid pairs and scores below an explicit assignment floor force the
-corresponding variables to zero.
+and invalid pairs force the corresponding variables to zero. An explicit
+compatibility floor applies to new matches. The default floor is zero.
 
 ## Objective
 
-Maximize `W × assigned swimmers + sum of selected scaled scores`.
-An individual contributes one swimmer and a pair contributes two. Each
-booking contributes one score. The model uses one plus the sum of all
-candidate scaled scores for W. With nonnegative scores, even the largest
-possible compatibility improvement cannot outweigh one extra swimmer.
+Maximize the assigned swimmer count, counting a fixed pair twice. Fix that
+optimum. For each claim strength and confirmed private tie-break, in descending
+order, maximize the number of selected booking-instructor edges of that rank.
+Fix each optimum before considering the next rank. This compares the sorted
+lists lexicographically, including when one is a prefix of the other. Even
+two weaker claims cannot displace a stronger one. Keep the longest current
+individual relationship on each edge.
 
-This lets the solver trade off competing assignments across the remaining
-pool. Kept assignments and eligible continuity claims have already consumed
-capacity. Compatibility optimality therefore applies only to this subproblem.
-The [solver configuration](../solvers/python_cpsat/engine/config.py) controls
-scaling and search. A time-limited feasible solution can be returned without
-proof of optimality. Other than feasible or optimal, status is a failure.
+When claim groups use different measures, test whether their best outcomes
+can coexist at maximum coverage. For example, a third booking may need one
+of two regular instructors. Identify the conflicting groups, compare their
+claims on a shared measure and repeat. If no common measure exists, flag
+those relationships for review and omit their continuity priority. Independent
+groups retain their own measures.
+
+With coverage and claim ranks fixed, probe for bookings whose inclusion
+can still change. Among those bookings, prefer inclusion in ascending
+SHA-256 order of the UTF-8 registration term, a zero byte and the string
+class ID. The slot importer supplies the class Session field. This never
+uses a history label or the run date. For missing or conflicting terms,
+use the empty term with the same separator and string class ID. This draw
+is reproducible across restarts and input ordering. All participating bookings
+require staff acknowledgement of the missing common term before finalization.
+The selection is fixed before optimizing compatibility.
+
+The [quality stages](../solvers/python_cpsat/engine/slot_quality.py) use
+score hundredths. A booking contributes its score times its assessed member
+count. Two known partners use the harmonic mean, one uses that swimmer's
+score and zero contribute nothing. A measured zero still counts. Include
+assessed Keep assignments in the total, denominator and minimum. With
+no assessments, skip score comparisons.
+
+1. Prove the maximum total M. With N assessed swimmers, require every
+   subsequent total to be at least M − 200N. Never round a slot average
+   to decide eligibility.
+2. Maximize the minimum individual score under that bound, then fix it.
+3. For each booking with former familiarity, find its best feasible
+   booking score under those same constraints. Maximize the number of
+   familiar bookings within 500 hundredths of their respective best.
+   Missing scores have no numerical preference. A verified continuity
+   edge already has its own higher priority.
+4. Retain the greatest weighted total among residual ties. Canonical input
+   ordering and single-worker search make the remaining choice reproducible
+   with the pinned solver. Record changed choices and alternatives.
+
+A timeout without proof of a required optimum fails the solve. For a lost
+claim, test the forced edge against the maximum coverage model before
+attributing the loss to coverage.
 
 ## Why these scores
 
@@ -64,9 +100,8 @@ Current settings, from [config.py](../solvers/python_cpsat/engine/config.py)
 and `_resolve_time_limit_seconds` in
 [phase2_cpsat.py](../solvers/python_cpsat/engine/phase2_cpsat.py):
 
-- **Workers:** `num_workers` is `0`, meaning all cores.
-- **Seed:** not set, so the OR-Tools default `random_seed` of 1 applies. It does
-  not make parallel search repeatable.
+- Fixed slots use one worker, canonical variable order and the default seed.
+  The legacy solver keeps its own worker configuration.
 - **Time limit:** by the number of groups and instructors left to optimize:
   20 s up to 75 of each, 30 s up to 250, 45 s up to 450, otherwise 60 s. A
   positive `config.max_time_seconds` in `request.json` overrides it; the app
@@ -88,14 +123,8 @@ Replay skips the backend steps (assignment choice, history and pool
 preparation). For changes there, generate both jobs through the app with the
 same selections.
 
-Results may differ without a code change when:
-
-- Several assignments tie on the objective. Any of them can be returned, and
-  which one can change between runs or machines. Equal `assigned_swimmers` and
-  an equal total `compatibility_score` mean equally good results.
-- CP-SAT hits the time limit. It returns the best found so far, which depends on
-  machine speed and load. The result does not record this; check
-  `optimization_ms` in the `solver.python_cpsat` [log](development.md#environment-variables).
-  Well below the limit means the solve finished and the result is optimal.
-- Inputs differ: class row order, history selection, saved instructor profiles,
-  reference tables or the OR-Tools version.
+Compare the selected booking IDs, continuity claims, assessed counts,
+maximum and final averages, minimum individual score and decision reasons.
+Use the same references, term, history, pool and solver version. Row order
+and removal of an assessment must leave equally entitled shortage selections
+unchanged. Instructor choices may change with assessment data.

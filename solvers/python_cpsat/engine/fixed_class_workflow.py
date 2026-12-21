@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import dataclass, field
+from hashlib import sha256
+from time import monotonic
 from typing import Dict, List, Set, Tuple
 
 from ortools.sat.python import cp_model
@@ -15,7 +19,8 @@ from .hard_constraints import (
     pair_satisfies_constraints,
     swimmer_excludes_instructor as _notes_block_instructor,
 )
-from .notes_parser import apply_request_bonus, parse_notes
+from .booking_scores import score_members
+from .slot_quality import optimize_quality
 from .phase1_continuity import _continuity_hc_check
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
@@ -23,7 +28,6 @@ from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_se
 IndividualClass = Tuple[Class, Swimmer]
 PairClass = Tuple[Class, Swimmer, Swimmer]
 ClassInstructorKey = Tuple[EntityId, EntityId]
-ClassScoreKey = Tuple[str, EntityId, EntityId]
 
 
 def preassigned_pass_fixed_rosters(
@@ -91,143 +95,302 @@ def preassigned_pass_fixed_rosters(
     )
 
 
+@dataclass
+class ContinuityPlan:
+    # One edge per booking and instructor, regardless of returning member count.
+    ranks: dict = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)
+    private: set = field(default_factory=set)
+    components: list = field(default_factory=list)
+    members: dict = field(default_factory=dict)
+    measures: dict = field(default_factory=dict)
+    disputed: set = field(default_factory=set)
+    flags: dict = field(default_factory=dict)
+    familiar: set = field(default_factory=set)
+    quality: dict = field(default_factory=dict)
+    reasons: dict = field(default_factory=dict)
+    shortage: dict = field(default_factory=dict)
+    displaced: dict = field(default_factory=dict)
+
+    def flag(self, sid, code):
+        codes = self.flags.setdefault(sid, [])
+        if code not in codes:
+            codes.append(code)
+
+
 def continuity_pass_fixed_rosters(
     individual_classes: List[IndividualClass],
     pair_classes: List[PairClass],
     instructors: List[Instructor],
     historical_pairings: List[HistoricalPairing],
-) -> Tuple[
-    List[Dict], List[IndividualClass], List[PairClass], List[Instructor], Set[EntityId], Dict[EntityId, List[str]]
-]:
-    continuity_matches: List[Dict] = []
-    unmatched_individual_classes: List[IndividualClass] = []
-    unmatched_pair_classes: List[PairClass] = []
-    disputed_swimmer_ids: Set[EntityId] = set()
-    swimmer_blocked_flags: Dict[EntityId, List[str]] = {}
-
-    instructor_capacity: Dict[EntityId, int] = {
-        instructor.instructor_id: 1 for instructor in instructors
-    }
-    individual_claimants: Set[EntityId] = set()
-    history_lookup = {pairing.swimmer_id: pairing for pairing in historical_pairings}
-    instructor_lookup = {instructor.instructor_id: instructor for instructor in instructors}
-
-    individuals_with_history: List[Tuple[Class, Swimmer, HistoricalPairing]] = []
-    for class_obj, swimmer in individual_classes:
-        history = history_lookup.get(swimmer.swimmer_id)
-        if history is None:
-            unmatched_individual_classes.append((class_obj, swimmer))
-            continue
-        individuals_with_history.append((class_obj, swimmer, history))
-
-    individuals_with_history.sort(key=lambda item: item[2].num_sessions, reverse=True)
-
-    for class_obj, swimmer, history in individuals_with_history:
-        instructor = instructor_lookup.get(history.instructor_id)
-        if instructor and _notes_block_instructor(swimmer, instructor):
-            unmatched_individual_classes.append((class_obj, swimmer))
-            continue
-
-        match_flags: List[str] = []
-        if instructor:
-            allowed, hc_flags = _continuity_hc_check(swimmer, instructor)
-            if not allowed:
-                if hc_flags:
-                    swimmer_blocked_flags[swimmer.swimmer_id] = hc_flags
-                unmatched_individual_classes.append((class_obj, swimmer))
+    *, evidence=None, locked=(),
+) -> ContinuityPlan:
+    """Collect eligible claims without reserving any instructor."""
+    plan = ContinuityPlan()
+    history = {h.swimmer_id: h for h in historical_pairings}
+    pool = {i.instructor_id: i for i in instructors}
+    counts, private = plan.counts, plan.private
+    for booking, *members in [*individual_classes, *pair_classes]:
+        cid = booking.class_id
+        if len(members) == 1 and getattr(booking, "booking_type", "") == "private":
+            private.add(cid)
+        for member in members:
+            sid = member.swimmer_id
+            record = history.get(sid)
+            info = (evidence or {}).get(sid, {})
+            plan.familiar.update((cid, iid) for iid in info.get("familiar", ()))
+            if not record:
+                if info.get("instructor_id"):
+                    plan.flag(sid, "continuity_unavailable")
                 continue
-            match_flags = hc_flags
+            iid = record.instructor_id
+            if iid not in pool:
+                plan.flag(sid, "continuity_locked" if iid in locked else "continuity_unavailable")
+                continue
+            instructor = pool[iid]
+            if any(_notes_block_instructor(s, instructor) for s in members):
+                plan.flag(sid, "continuity_excluded")
+                continue
+            blocked = False
+            for partner in members:
+                allowed, flags = _continuity_hc_check(partner, instructor)
+                if not allowed:
+                    blocked = True
+                    for code in flags:
+                        plan.flag(partner.swimmer_id, code)
+            if blocked or (len(members) == 2 and not pair_satisfies_constraints(*members)):
+                continue
+            edge = cid, iid
+            counts[sid] = info.get("counts", {"reported": record.num_sessions})
+            plan.members.setdefault(edge, []).append(sid)
 
-        if instructor_capacity.get(history.instructor_id, 0) > 0:
-            continuity_matches.append({
-                "class_id": class_obj.class_id,
-                "type": "individual",
-                "swimmer_id": swimmer.swimmer_id,
-                "swimmer": swimmer,
-                "instructor_id": history.instructor_id,
-                "match_type": "continuity",
-                "num_sessions": history.num_sessions,
-                "flag_codes": match_flags,
-            })
-            instructor_capacity[history.instructor_id] = 0
-            individual_claimants.add(history.instructor_id)
+    # Claims sharing a booking or instructor must use the same evidence unit.
+    connected = defaultdict(set)
+    for edge in plan.members:
+        cid, iid = edge
+        connected["class", cid].add(edge)
+        connected["staff", iid].add(edge)
+    pending = set(plan.members)
+    while pending:
+        component = set()
+        frontier = [pending.pop()]
+        while frontier:
+            edge = frontier.pop()
+            component.add(edge)
+            cid, iid = edge
+            adjacent = (connected["class", cid] | connected["staff", iid]) & pending
+            pending.difference_update(adjacent)
+            frontier.extend(adjacent)
+        _rank_component(plan, component)
+    return plan
+
+
+def _rank_component(plan, component):
+    ids = [sid for edge in component for sid in plan.members[edge]]
+    measure = next((unit for unit in ("actual", "scheduled", "reported")
+                    if all(unit in plan.counts[sid] for sid in ids)), None)
+    if not measure:
+        for sid in ids:
+            plan.flag(sid, "insufficient_teaching_history")
+        for edge in component:
+            plan.ranks.pop(edge, None)
+            plan.measures.pop(edge, None)
+        return
+    for edge in component:
+        strength = max(plan.counts[sid][measure] for sid in plan.members[edge])
+        plan.ranks[edge] = strength, edge[0] in plan.private
+        plan.measures[edge] = measure
+    plan.components.append(component)
+
+
+@dataclass
+class FixedSlot:
+    model: cp_model.CpModel
+    variables: dict[ClassInstructorKey, cp_model.IntVar]
+    coverage: cp_model.LinearExpr | int
+    scores: dict[ClassInstructorKey, tuple[int | None, list[int]]]
+    assigned: dict[EntityId, cp_model.IntVar]
+    equivalents: dict[tuple, set[EntityId]]
+
+
+def _select_bookings(slot, solver, solve, fix_best, plan, terms):
+    """Find exactly the bookings whose membership varies at the frozen priorities."""
+    assigned = slot.assigned
+    initial = {cid for cid, var in assigned.items() if solver.Value(var)}
+    if len(initial) == len(assigned):
+        return initial
+    # With equal size, eligible staff and claim ranks, swapping an assigned
+    # booking with an open one preserves every higher priority.
+    remaining = set(assigned)
+    for group in slot.equivalents.values():
+        if group & initial and group - initial:
+            remaining -= group
+    while remaining:
+        # Probe for changes in batches. A zero optimum proves the rest are forced.
+        probe = slot.model.clone()
+        probe.Maximize(sum(1 - assigned[c] if c in initial else assigned[c] for c in sorted(remaining)))
+        if solve(probe) != cp_model.OPTIMAL:
+            raise RuntimeError("Could not verify tied shortage bookings")
+        changed = {c for c in remaining if bool(solver.Value(assigned[c])) != (c in initial)}
+        if not changed:
+            break
+        for group in slot.equivalents.values():
+            if group & changed:
+                remaining -= group
+    tied = set(assigned) - remaining
+    if not tied:
+        return initial
+    term = next(iter(terms)) if len(terms) == 1 else ""
+    # An empty term keeps the same reproducible draw without favoring low IDs.
+    order = sorted(tied, key=lambda cid: (sha256(f"{term}\0{cid}".encode()).digest(), cid))
+    # Exact lexicographic inclusion, keeping each objective inside int64.
+    for start in range(0, len(order), 40):
+        chunk = order[start:start + 40]
+        fix_best(sum(assigned[c] * (1 << i) for i, c in enumerate(reversed(chunk))))
+    selected = {c for c, expr in assigned.items() if solver.Value(expr)}
+    basis = (f"Registration term {term} and stable booking IDs" if term else
+             "Missing or conflicting registration term. A reproducible draw using stable booking IDs")
+    plan.shortage = dict(term=term or None, affected=order, selected=sorted(tied & selected),
+                         open=sorted(tied - selected),
+                         message=f"Insufficient capacity. {basis} determined the provisional selection "
+                                 "among equal-priority bookings. Review alternatives.")
+    return selected
+
+
+def _claim_tiers(slot, plan, edges):
+    tiers = defaultdict(list)
+    for edge in sorted(edges):
+        tiers[plan.ranks[edge]].append(slot.variables[edge])
+    return [sum(tiers[rank]) for rank in sorted(tiers, reverse=True)]
+
+
+def _conflicting_groups(probe, solver, solve, groups):
+    """Connect overlapping conflicts before discarding any incomparable claims."""
+    def feasible(indices):
+        probe.clear_assumptions()
+        probe.add_assumptions([probe.get_bool_var_from_proto_index(i) for i in sorted(indices)])
+        status = solve(probe)
+        if status == cp_model.INFEASIBLE:
+            return False
+        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            raise RuntimeError("Could not verify simultaneous continuity claims")
+        return True
+
+    pending = [frozenset(groups)]
+    visited = set()
+    conflicts = []
+    while pending:
+        candidates = pending.pop()
+        if candidates in visited or any(candidates <= group for group in conflicts):
+            continue
+        visited.add(candidates)
+        if feasible(candidates):
+            continue
+        core = set(solver.sufficient_assumptions_for_infeasibility())
+        # A sufficient set may include unrelated claims. Remove those first.
+        for i in sorted(core):
+            if len(core) > 1 and not feasible(core - {i}):
+                core.remove(i)
+        if not core:
+            raise RuntimeError("Could not identify competing continuity claims")
+        # Any other minimal conflict must omit at least one member of this one.
+        pending.extend(candidates - {i} for i in sorted(core))
+        for prior in conflicts.copy():
+            if not prior.isdisjoint(core):
+                conflicts.remove(prior)
+                core.update(prior)
+        conflicts.append(core)
+    return conflicts
+
+
+def _compare_indirect_claims(slot, solver, solve, plan):
+    """At fixed coverage, test whether each group's best claims can coexist.
+
+    An adapted booking, for example, can require one of two different regular
+    instructors. Only groups in conflict need a common lesson measure.
+    """
+    goals = {}
+    while len(set(plan.measures.values())) > 1:
+        probe = slot.model.clone()
+        probe.clear_objective()
+        groups = {}
+        for component in sorted(plan.components, key=min):
+            key = frozenset(component)
+            # Try all single claims together. A singleton conflict proves
+            # that coverage alone forces the loss of that claim.
+            if key not in goals and len(component) == 1:
+                goals[key] = [(slot.variables[min(component)], 1)]
+            if key not in goals:
+                local = slot.model.clone()
+                goals[key] = []
+                for tier in _claim_tiers(slot, plan, component):
+                    local.Maximize(tier)
+                    if solve(local) != cp_model.OPTIMAL:
+                        raise RuntimeError("Could not verify competing continuity claims")
+                    optimum = solver.Value(tier)
+                    local.Add(tier == optimum)
+                    goals[key].append((tier, optimum))
+            if goals[key]:
+                active = probe.NewBoolVar("preserve_claims")
+                groups[active.index] = component
+                for tier, optimum in goals[key]:
+                    probe.Add(tier == optimum).OnlyEnforceIf(active)
+        conflicts = _conflicting_groups(probe, solver, solve, groups)
+        if not conflicts:
+            return
+        for conflict in conflicts:
+            merged = set().union(*(groups[i] for i in conflict))
+            if len(merged) == 1:
+                goals[frozenset(merged)] = []
+                continue
+            plan.components = [group for group in plan.components if group.isdisjoint(merged)]
+            _rank_component(plan, merged)
+        # A changed rank can invalidate the shortage shortcut for identical bookings.
+        slot.equivalents = {(cid,): {cid} for cid in slot.assigned}
+
+
+def _solve_priorities(slot, solver, plan, terms, kept):
+    """Fix each optimal histogram bin before comparing the next weaker rank."""
+    model, variables = slot.model, slot.variables
+    deadline = monotonic() + solver.parameters.max_time_in_seconds
+
+    def solve(target):
+        solver.parameters.max_time_in_seconds = max(0.001, deadline - monotonic())
+        return solver.Solve(target)
+
+    def fix_best(expression):
+        model.Maximize(expression)
+        if solve(model) != cp_model.OPTIMAL:
+            raise RuntimeError("Could not prove fixed-roster coverage or continuity priority")
+        model.Add(expression == solver.Value(expression))
+
+    fix_best(slot.coverage)
+    coverage_model = model.clone() if plan.ranks else None
+    _compare_indirect_claims(slot, solver, solve, plan)
+    for tier in _claim_tiers(slot, plan, plan.ranks):
+        fix_best(tier)
+    if coverage_model is not None and not plan.ranks:
+        # A feasibility probe may have been the last solve.
+        fix_best(slot.coverage)
+    selected = _select_bookings(slot, solver, solve, fix_best, plan, terms)
+    chosen = optimize_quality(slot, solver, solve, selected, plan, kept)
+    for edge in plan.ranks.keys() - chosen:
+        # A lost edge is coverage-critical only if forcing it is infeasible
+        # before any continuity or score objectives have been fixed.
+        coverage_model.clear_assumptions()
+        coverage_model.add_assumption(variables[edge])
+        status = solve(coverage_model)
+        if status == cp_model.INFEASIBLE:
+            code = "continuity_displaced_for_coverage"
+        elif status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            code = "continuity_capacity_conflict"
+            plan.disputed.update(plan.members[edge])
         else:
-            if history.instructor_id in instructor_capacity:
-                swimmer_blocked_flags[swimmer.swimmer_id] = ["continuity_capacity_conflict"]
-            unmatched_individual_classes.append((class_obj, swimmer))
-
-    for class_obj, swimmer1, swimmer2 in pair_classes:
-        if not pair_satisfies_constraints(swimmer1, swimmer2):
-            unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
-            continue
-
-        history1 = history_lookup.get(swimmer1.swimmer_id)
-        history2 = history_lookup.get(swimmer2.swimmer_id)
-        if not history1 or not history2 or history1.instructor_id != history2.instructor_id:
-            unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
-            continue
-
-        instructor_id = history1.instructor_id
-        instructor = instructor_lookup.get(instructor_id)
-        pair_flags: List[str] = []
-        if instructor and any(_notes_block_instructor(s, instructor) for s in (swimmer1, swimmer2)):
-            unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
-            continue
-        if instructor:
-            allowed1, flags1 = _continuity_hc_check(swimmer1, instructor)
-            allowed2, flags2 = _continuity_hc_check(swimmer2, instructor)
-            if not (allowed1 and allowed2):
-                if not allowed1 and flags1:
-                    swimmer_blocked_flags[swimmer1.swimmer_id] = flags1
-                if not allowed2 and flags2:
-                    swimmer_blocked_flags[swimmer2.swimmer_id] = flags2
-                unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
-                continue
-            seen: Set[str] = set()
-            for flag in flags1 + flags2:
-                if flag not in seen:
-                    seen.add(flag)
-                    pair_flags.append(flag)
-
-        if instructor_capacity.get(instructor_id, 0) > 0:
-            continuity_matches.append({
-                "class_id": class_obj.class_id,
-                "type": "pair",
-                "swimmer_1_id": swimmer1.swimmer_id,
-                "swimmer_2_id": swimmer2.swimmer_id,
-                "swimmer_1": swimmer1,
-                "swimmer_2": swimmer2,
-                "instructor_id": instructor_id,
-                "match_type": "continuity",
-                "num_sessions": min(history1.num_sessions, history2.num_sessions),
-                "flag_codes": pair_flags,
-            })
-            instructor_capacity[instructor_id] = 0
-            continue
-
-        if instructor_id in individual_claimants:
-            disputed_swimmer_ids.add(swimmer1.swimmer_id)
-            disputed_swimmer_ids.add(swimmer2.swimmer_id)
-        if instructor_id in instructor_capacity:
-            conflict_flags = ["continuity_capacity_conflict"]
-            if instructor_id in individual_claimants:
-                conflict_flags.append("continuity_pairing_conflict")
-            swimmer_blocked_flags[swimmer1.swimmer_id] = list(conflict_flags)
-            swimmer_blocked_flags[swimmer2.swimmer_id] = list(conflict_flags)
-        unmatched_pair_classes.append((class_obj, swimmer1, swimmer2))
-
-    available_instructors = [
-        instructor for instructor in instructors
-        if instructor_capacity.get(instructor.instructor_id, 0) > 0
-    ]
-    return (
-        continuity_matches,
-        unmatched_individual_classes,
-        unmatched_pair_classes,
-        available_instructors,
-        disputed_swimmer_ids,
-        swimmer_blocked_flags,
-    )
+            code = "continuity_displaced"
+        for sid in plan.members[edge]:
+            plan.flag(sid, code)
+            plan.displaced[sid] = dict(instructor_id=edge[1], reason=code)
+    return chosen
 
 
 def compatibility_pass_fixed_rosters(
@@ -237,10 +400,15 @@ def compatibility_pass_fixed_rosters(
     scorer: CompatibilityScorer,
     data_loader: DataLoader,
     config: Dict | None = None,
+    *, plan: ContinuityPlan | None = None, kept=(),
 ) -> List[Dict]:
     if (not unmatched_individual_classes and not unmatched_pair_classes) or not available_instructors:
         return []
 
+    # Canonical variable order makes residual ties reproducible across restarts.
+    unmatched_individual_classes = sorted(unmatched_individual_classes, key=lambda row: row[0].class_id)
+    unmatched_pair_classes = sorted(unmatched_pair_classes, key=lambda row: row[0].class_id)
+    available_instructors = sorted(available_instructors, key=lambda i: i.instructor_id)
     compatibility_scores, pair_details = _compute_class_scores(
         unmatched_individual_classes,
         unmatched_pair_classes,
@@ -248,13 +416,13 @@ def compatibility_pass_fixed_rosters(
         scorer,
         data_loader,
     )
-    min_auto_assign_score = _resolve_min_auto_assign_score(config)
-    model, x, y = _build_fixed_class_model(
+    plan = plan or ContinuityPlan()
+    slot = _build_fixed_class_model(
         unmatched_individual_classes,
         unmatched_pair_classes,
         available_instructors,
         compatibility_scores,
-        min_auto_assign_score,
+        pair_details, _resolve_min_auto_assign_score(config), plan.ranks,
     )
 
     solver = cp_model.CpSolver()
@@ -264,16 +432,19 @@ def compatibility_pass_fixed_rosters(
         available_instructors,
         config,
     )
-    solver.parameters.num_workers = CPSAT["num_workers"]
+    solver.parameters.num_workers = CPSAT['fixed_num_workers']
+    solver.parameters.linearization_level = CPSAT['fixed_linearization_level']
     solver.parameters.log_search_progress = CPSAT["log_search_progress"]
-    status = solver.Solve(model)
-    if status not in [cp_model.OPTIMAL, cp_model.FEASIBLE]:
-        raise RuntimeError("Fixed-roster optimization did not return a feasible proposal")
+    bookings = getattr(data_loader, "classes", {}).values() or [
+        group[0] for group in [*unmatched_individual_classes, *unmatched_pair_classes]
+    ]
+    terms = {b.session for b in bookings if b.swimmer_1_id is not None}
+    chosen = _solve_priorities(slot, solver, plan, terms, kept)
 
     matches: List[Dict] = []
     for class_obj, swimmer in unmatched_individual_classes:
         for instructor in available_instructors:
-            if solver.Value(x[(class_obj.class_id, instructor.instructor_id)]) == 1:
+            if (class_obj.class_id, instructor.instructor_id) in chosen:
                 matches.append({
                     "class_id": class_obj.class_id,
                     "type": "individual",
@@ -287,7 +458,7 @@ def compatibility_pass_fixed_rosters(
 
     for class_obj, swimmer1, swimmer2 in unmatched_pair_classes:
         for instructor in available_instructors:
-            if solver.Value(y[(class_obj.class_id, instructor.instructor_id)]) == 1:
+            if (class_obj.class_id, instructor.instructor_id) in chosen:
                 pair_score, swimmer_1_score, swimmer_2_score = pair_details[(class_obj.class_id, instructor.instructor_id)]
                 matches.append({
                     "class_id": class_obj.class_id,
@@ -303,6 +474,17 @@ def compatibility_pass_fixed_rosters(
                     "swimmer_2_score": swimmer_2_score,
                 })
                 break
+    for match in matches:
+        edge = match["class_id"], match["instructor_id"]
+        if edge[0] in plan.reasons:
+            match["decision_reasons"] = plan.reasons[edge[0]]
+        if edge[0] in plan.shortage.get("selected", ()):
+            match["shortage"] = plan.shortage
+        if edge in plan.ranks:
+            match.update(match_type="continuity", num_sessions=plan.ranks[edge][0],
+                         history_measure=plan.measures[edge], returning_swimmers=sorted(plan.members[edge]))
+            if match["type"] == "pair" and len(plan.members[edge]) == 1:
+                match["flag_codes"] = ["partial_continuity"]
     return matches
 
 
@@ -312,36 +494,17 @@ def _compute_class_scores(
     instructors: List[Instructor],
     scorer: CompatibilityScorer,
     data_loader: DataLoader,
-) -> Tuple[Dict[ClassScoreKey, float], Dict[ClassInstructorKey, Tuple[float, float, float]]]:
-    scores: Dict[ClassScoreKey, float] = {}
-    pair_details: Dict[ClassInstructorKey, Tuple[float, float, float]] = {}
-    style_lookup = data_loader.get_style_code
-
-    for class_obj, swimmer in individual_classes:
-        parsed_notes = parse_notes(swimmer.notes or "")
+):
+    scores = {}
+    pair_details = {}
+    for booking, *members in [*individual_classes, *pair_classes]:
         for instructor in instructors:
-            score = scorer.score_match_value(swimmer, instructor, style_lookup)
-            instructor_name = f"{instructor.first_name} {instructor.last_name}"
-            scores[("individual", class_obj.class_id, instructor.instructor_id)] = apply_request_bonus(
-                score, instructor_name, parsed_notes
-            )
-
-    for class_obj, swimmer1, swimmer2 in pair_classes:
-        parsed_notes_1 = parse_notes(swimmer1.notes or "")
-        parsed_notes_2 = parse_notes(swimmer2.notes or "")
-        for instructor in instructors:
-            pair_score, swimmer_1_score, swimmer_2_score = scorer.score_pair_match(
-                swimmer1, swimmer2, instructor, style_lookup
-            )
-            instructor_name = f"{instructor.first_name} {instructor.last_name}"
-            pair_score = apply_request_bonus(pair_score, instructor_name, parsed_notes_1, parsed_notes_2)
-            scores[("pair", class_obj.class_id, instructor.instructor_id)] = pair_score
-            pair_details[(class_obj.class_id, instructor.instructor_id)] = (
-                pair_score,
-                swimmer_1_score,
-                swimmer_2_score,
-            )
-
+            edge = booking.class_id, instructor.instructor_id
+            score, values = score_members(members, instructor, scorer, data_loader)
+            kind = "individual" if len(members) == 1 else "pair"
+            scores[kind, *edge] = score
+            if kind == "pair":
+                pair_details[edge] = (score, *values)
     return scores, pair_details
 
 
@@ -349,82 +512,49 @@ def _build_fixed_class_model(
     individual_classes: List[IndividualClass],
     pair_classes: List[PairClass],
     instructors: List[Instructor],
-    compatibility_scores: Dict[ClassScoreKey, float],
-    min_auto_assign_score: float,
-) -> Tuple[cp_model.CpModel, Dict[ClassInstructorKey, cp_model.IntVar], Dict[ClassInstructorKey, cp_model.IntVar]]:
+    compatibility_scores,
+    pair_details, min_auto_assign_score, claims,
+):
     model = cp_model.CpModel()
     scale = CPSAT["score_scale_factor"]
 
-    x: Dict[ClassInstructorKey, cp_model.IntVar] = {}
-    for class_obj, _ in individual_classes:
+    variables: Dict[ClassInstructorKey, cp_model.IntVar] = {}
+    occupied = defaultdict(list)
+    assigned = {}
+    equivalents = defaultdict(set)
+    scores = {}
+    coverage = []
+    for booking, *members in [*individual_classes, *pair_classes]:
+        cid = booking.class_id
+        kind = "individual" if len(members) == 1 else "pair"
+        feasible = _individual_candidate_is_feasible if len(members) == 1 else _pair_candidate_is_feasible
+        options = []
+        signature = []
         for instructor in instructors:
-            x[(class_obj.class_id, instructor.instructor_id)] = model.NewBoolVar(
-                f"class_{class_obj.class_id}_instr_{instructor.instructor_id}"
-            )
-
-    y: Dict[ClassInstructorKey, cp_model.IntVar] = {}
-    for class_obj, _, _ in pair_classes:
-        for instructor in instructors:
-            y[(class_obj.class_id, instructor.instructor_id)] = model.NewBoolVar(
-                f"class_pair_{class_obj.class_id}_instr_{instructor.instructor_id}"
-            )
-
-    for class_obj, _ in individual_classes:
-        model.Add(
-            sum(x[(class_obj.class_id, instructor.instructor_id)] for instructor in instructors) <= 1
-        )
-
-    for class_obj, _, _ in pair_classes:
-        model.Add(
-            sum(y[(class_obj.class_id, instructor.instructor_id)] for instructor in instructors) <= 1
-        )
-
-    for instructor in instructors:
-        model.Add(
-            sum(x[(class_obj.class_id, instructor.instructor_id)] for class_obj, _ in individual_classes)
-            + sum(y[(class_obj.class_id, instructor.instructor_id)] for class_obj, _, _ in pair_classes)
-            <= 1
-        )
-
-    for class_obj, swimmer in individual_classes:
-        for instructor in instructors:
-            if not _individual_candidate_is_feasible(swimmer, instructor):
-                model.Add(x[(class_obj.class_id, instructor.instructor_id)] == 0)
+            iid = instructor.instructor_id
+            edge = cid, iid
+            if not feasible(*members, instructor):
                 continue
-            if compatibility_scores[("individual", class_obj.class_id, instructor.instructor_id)] < min_auto_assign_score:
-                model.Add(x[(class_obj.class_id, instructor.instructor_id)] == 0)
-
-    for class_obj, swimmer1, swimmer2 in pair_classes:
-        for instructor in instructors:
-            if not _pair_candidate_is_feasible(swimmer1, swimmer2, instructor):
-                model.Add(y[(class_obj.class_id, instructor.instructor_id)] == 0)
+            score = compatibility_scores[kind, cid, iid]
+            # Only internal callers can opt into a positive score floor.
+            if score is not None and score < min_auto_assign_score and edge not in claims:
                 continue
-            if compatibility_scores[("pair", class_obj.class_id, instructor.instructor_id)] < min_auto_assign_score:
-                model.Add(y[(class_obj.class_id, instructor.instructor_id)] == 0)
-
-    assignment_terms = []
-    compatibility_terms = []
-    max_compatibility_sum = 0
-    for class_obj, _ in individual_classes:
-        for instructor in instructors:
-            score_int = int(compatibility_scores[("individual", class_obj.class_id, instructor.instructor_id)] * scale)
-            assignment_terms.append(x[(class_obj.class_id, instructor.instructor_id)])
-            compatibility_terms.append(x[(class_obj.class_id, instructor.instructor_id)] * score_int)
-            max_compatibility_sum += score_int
-
-    for class_obj, _, _ in pair_classes:
-        for instructor in instructors:
-            score_int = int(compatibility_scores[("pair", class_obj.class_id, instructor.instructor_id)] * scale)
-            assignment_terms.append(y[(class_obj.class_id, instructor.instructor_id)] * 2)
-            compatibility_terms.append(y[(class_obj.class_id, instructor.instructor_id)] * score_int)
-            max_compatibility_sum += score_int
-
-    assignment_weight = max_compatibility_sum + 1
-    model.Maximize(
-        sum(term * assignment_weight for term in assignment_terms)
-        + sum(compatibility_terms)
-    )
-    return model, x, y
+            var = model.NewBoolVar(f"class_{cid}_instr_{iid}")
+            variables[edge] = var
+            options.append(var)
+            occupied[iid].append(var)
+            signature.append((iid, claims.get(edge)))
+            values = pair_details[edge][1:] if kind == "pair" else [score]
+            known = [round(v * scale) for v in values if v is not None]
+            scores[edge] = (round(score * scale) if known else None, known)
+        if options:
+            assigned[cid] = model.NewBoolVar(f"assigned_{cid}")
+            model.Add(sum(options) == assigned[cid])
+            coverage.append(len(members) * assigned[cid])
+            equivalents[len(members), tuple(signature)].add(cid)
+    for options in occupied.values():
+        model.AddAtMostOne(options)
+    return FixedSlot(model, variables, sum(coverage), scores, assigned, equivalents)
 
 
 def validate_fixed_matches(matches: List[Dict], loader: DataLoader) -> None:

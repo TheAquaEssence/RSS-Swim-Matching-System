@@ -111,3 +111,16 @@ test("save-path validation requires an absolute path with the expected extension
   assert.equal(validSavePath(path.resolve("export.pdf"), "csv"), false);
   assert.equal(validSavePath("export.csv", "csv"), false);
 });
+
+test("review reports require an explicit native save choice for either format", async () => {
+  for (const filename of ["individual-assignment.pdf", "management-analysis.csv", "management-unassigned.pdf"]) {
+    const selected = path.resolve("chosen", filename);
+    for (const canceled of [true, false]) {
+      const harness = createHarness({ filename, result: { canceled, filePath: selected } });
+      await emitDownload(harness);
+      assert.equal(harness.calls[0][0].defaultPath, path.resolve("downloads", filename));
+      assert.deepEqual(harness.actions, canceled ? ["pause", "cancel"] : ["pause", ["save", selected], "resume"]);
+      harness.unregister();
+    }
+  }
+});

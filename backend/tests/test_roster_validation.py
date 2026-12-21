@@ -64,9 +64,7 @@ def test_structure(tmp_path, classes, reason):
 @pytest.mark.parametrize(("fields", "reason"), [
     ({"level": "private-marker"}, "skill_level"),
     ({"level": "13"}, "skill_level"),
-    ({"level": "6"}, "level"),
-    ({"age": "10.1", "needs": ""}, "age"),
-], ids=["malformed", "range", "level-gap", "partial-age-gap"])
+], ids=["malformed", "range"])
 def test_second_member(tmp_path, fields, reason):
     response = generate(tmp_path, **fields)
     assert response.status_code == 400
@@ -91,13 +89,16 @@ def test_fixed_pair_accepts_both_gaps_at_the_limit(tmp_path):
     ("", "10.5", "age in years between booked swimmers must be at most 2"),
 ], ids=["level", "age", "level-before-age", "missing-age", "missing-level"])
 def test_fixed_pair_reports_first_known_gap(tmp_path, level, age, message):
-    response = generate(tmp_path, level=level, age=age)
-    assert response.status_code == 400
-    assert response.json() == {
-        "ok": False,
-        "error_kind": "invalid_input",
-        "error": f"Class 001: the difference in {message}",
-    }
+    response = generate(tmp_path, HEADER + PAIR + SINGLE, level=level, age=age)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [m["class_id"] for m in body["matches"]] == ["002"]
+    assert {r["swimmer_id"] for r in body["unassigned"]} == {"011", "012"}
+    path, = tmp_path.glob("jobs/*/classes_filled.csv")
+    with path.open(encoding="utf-8", newline="") as stream:
+        held = next(r for r in csv.DictReader(stream) if r["class_id"] == "001")
+    assert held["swimmer_1_id"] == "011" and held["swimmer_2_id"] == "012"
+    assert not held["instructor_id"] and message in held["match_reason"]
 
 
 def test_keep_exclusion(tmp_path):
@@ -262,3 +263,63 @@ def test_combined_result_rejects_swapped_bookings(tmp_path, monkeypatch):
     assert response.status_code == 500
     assert response.json()["error_kind"] == "solver_failed"
     assert not list(tmp_path.glob("jobs/*/classes_filled.csv"))
+
+
+@pytest.mark.parametrize("fields", [{"level": "6"}, {"age": "10.5"}])
+def test_reversed_pair_hold(tmp_path, fields):
+    classes = HEADER + PAIR.replace("011,012", "012,011") + SINGLE
+    response = generate(tmp_path, classes, **fields)
+    assert response.status_code == 200
+    assert [m["class_id"] for m in response.json()["matches"]] == ["002"]
+    path, = tmp_path.glob("jobs/*/classes_filled.csv")
+    with path.open(encoding="utf-8", newline="") as stream:
+        held = next(r for r in csv.DictReader(stream) if r["class_id"] == "001")
+    assert not held["instructor_id"]
+    assert (held["swimmer_1_id"], held["swimmer_2_id"]) == ("012", "011")
+    assert "difference" in held["match_reason"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("private,a,b,winner", [
+    (21, 20, 20, "002"), (10, 15, 5, "001"), (10, 10, 6, "002"),
+    (10, 10, 10, "002"), (1, 30, None, "001"),
+])
+def test_private_pair_claims(tmp_path, private, a, b, winner, reverse):
+    rows = [PAIR.strip() + ",semi-private", SINGLE.strip() + ",private"]
+    if reverse:
+        rows[0] = rows[0].replace("011,012", "012,011")
+        rows.reverse()
+    classes = HEADER.strip() + ",booking_type\n" + "\n".join(rows) + "\n"
+    response = generate(tmp_path, classes, coaches=COACH + COACH.replace("031", "032"),
+                        history=f"013,031,A,{private}\n011,031,A,{a}\n" + (f"012,031,A,{b}\n" if b else ""))
+    assert response.status_code == 200, response.text
+    matches = response.json()["matches"]
+    assert len(matches) == 2
+    preserved, = [m for m in matches if m["match_type"] == "continuity"]
+    assert preserved["class_id"] == winner and preserved["instructor_id"] == "031"
+    assert preserved["num_sessions"] == max(private, a, b or 0)
+    if b is None:
+        assert "partial_continuity" in preserved["flag_codes"]
+        assert preserved["returning_swimmers"] == ["011"]
+    displaced, = [m for m in matches if m["class_id"] != winner]
+    assert "continuity_capacity_conflict" in displaced["flag_codes"]
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_adapted_coverage_before_continuity_except_keep(tmp_path, keep):
+    classes = HEADER + "001,Mon,09:00,09:30,032,011,\n" + SINGLE
+    result = generate(tmp_path, classes, third_needs="1", choice="keep" if keep else "reassign",
+                      coaches=COACH + "032,Other,Coach,1,2,1,2,0,0,1\n", history="011,032,A,20\n")
+    assert result.status_code == 200, result.text
+    matches = {m["class_id"]: m for m in result.json()["matches"]}
+    if keep:
+        assert matches["001"]["match_type"] == "pre-assigned"
+        assert matches["001"]["instructor_id"] == "032"
+        waiting, = [r for r in result.json()["unassigned"] if r["swimmer_id"] == "013"]
+        assert waiting["reason_code"] == "competing_assignment"
+        assert "kept" in waiting["reason"]
+    else:
+        assert matches["001"]["instructor_id"] == "031"
+        assert matches["002"]["instructor_id"] == "032"
+        assert "continuity_displaced_for_coverage" in matches["001"]["flag_codes"]
+        assert "fewer swimmers" in matches["001"]["reason"]

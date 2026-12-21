@@ -87,8 +87,8 @@ def _database(path, profiles, history):
                 (number, f"Synthetic {number}", f"2000-01-0{number}T00:00:00+00:00"),
             )
             con.executemany(
-                """INSERT INTO pairings (session_id, swimmer_id, instructor_id, source)
-                   VALUES (?, ?, ?, 'synthetic')""",
+                """INSERT INTO pairings (session_id, swimmer_id, instructor_id, source, num_sessions)
+                   VALUES (?, ?, ?, 'synthetic', 1)""",
                 [
                     (number, r["swimmer_id"], r["instructor_id"])
                     for r in history

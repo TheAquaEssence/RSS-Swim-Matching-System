@@ -1,0 +1,6 @@
+swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role,class_id
+00101,00302,Fall,,1,actual,2025-10-01T16:00,regular,0001
+00101,00302,Fall,,1,actual,2025-10-08T16:00,regular,0001
+00101,00302,Fall,,1,actual,2025-10-15T16:00,regular,0001
+00101,00302,Fall,,1,actual,2025-10-08T16:00,regular,0001
+00102,00302,Fall,,1,actual,2025-10-08T16:00,regular,0001
