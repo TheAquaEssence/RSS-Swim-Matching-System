@@ -11,7 +11,7 @@ from backend.tests.roster_support import _test_services
 from data_generation.reconcile_fixed_roster import _pdf_cells
 
 
-def generate(root, bookings, types, *, reverse=False, traits="2,1,2,1", history=False):
+def generate(root, bookings, types, *, reverse=False, traits="2,1,2,1", history=None):
     root.mkdir()
     services = _test_services(root)
     services.state.settings.update(history_source="none", history_notice_shown=True)
@@ -35,7 +35,8 @@ def generate(root, bookings, types, *, reverse=False, traits="2,1,2,1", history=
         services.state.settings["history_source"] = "csv"
         tables["historical_pairings"] = (
             "swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role,class_id",
-            ["01,032,Prior,,1,enrollment,,,001"],
+            ["01,032,Prior,,1,enrollment,,,001" if history == "enrollment"
+             else "01,032,Prior,,1,actual,2026-03-01T10:00,cover,001"],
         )
     for key, (header, rows) in tables.items():
         path = root / f"{key}.csv"
@@ -142,7 +143,7 @@ def test_quality_decision_reaches_review_and_reports(
         [("001", "01,", "Fall"), ("002", "02,", "Fall")],
         types,
         traits=traits,
-        history=code == "familiarity",
+        history="cover" if code == "familiarity" else None,
     )
     quality = result["summary"]["quality"]
     assert quality["maximum_average"] == maximum
@@ -155,7 +156,7 @@ def test_quality_decision_reaches_review_and_reports(
     assert reason["code"] == code
     assert reason["alternative_instructor_id"] == "031"
     if code == "familiarity":
-        assert "insufficient_teaching_history" in match["flag_codes"]
+        assert "insufficient_teaching_history" not in match["flag_codes"]
         assert reason["gap"] == 3.85 and reason["threshold"] == 5
     assert client.get(f"/xai/api/match/{index}").json()["match"] == match
     assert (
@@ -166,3 +167,15 @@ def test_quality_decision_reaches_review_and_reports(
     assert ("Fairness" if code == "fairness" else "Familiar") in " ".join(
         _pdf_cells(job / "matching_report.pdf")
     )
+
+
+def test_enrollment_does_not_earn_familiarity(tmp_path):
+    _, _, result, _ = generate(
+        tmp_path / "enrollment", [("001", "01,", "Fall"), ("002", "02,", "Fall")],
+        "35", traits="1,2,4,1", history="enrollment",
+    )
+    match = next(m for m in result["matches"] if m["class_id"] == "001")
+    assert "insufficient_teaching_history" in match["flag_codes"]
+    assert match["instructor_id"] == "031"
+    assert not match["familiar_instructors"]["01"]
+    assert not match.get("decision_reasons")

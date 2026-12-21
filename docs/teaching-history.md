@@ -38,11 +38,13 @@ confirmed missed term preserves the count. Two consecutive confirmed missed
 terms end it. Missing rows never establish gaps.
 
 For competing claims use actual lessons when comparable, otherwise confirmed
-scheduled slots. Results label the measure used. Do not mix reported counts
+scheduled slots. Claims can compete indirectly when another booking needs
+one of the regular instructors to maintain maximum coverage. Results label
+the common measure used. Do not mix reported counts
 with event counts. Incompatible measures or missing evidence raise
 `insufficient_teaching_history`. Unordered instructors raise
 `ambiguous_teaching_history`. Eligible former instructors remain available
-for review. Neither row order, term labels nor the largest count selects the
+for review. Enrollment alone cannot earn a familiarity preference. Neither row order, term labels nor the largest count selects the
 latest instructor.
 
 The older four-column CSV remains supported. For one instructor, explicit

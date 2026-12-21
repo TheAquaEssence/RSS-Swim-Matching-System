@@ -135,7 +135,7 @@ def reduce_database_history(csv_text, *, details=None, booked=None):
         run, review = _relationship(records)
         if details is not None:
             details[sid] = {"familiar": sorted({iid for iid, _, e in records
-                                                if e[0] not in {"missed", "unknown"}})}
+                                                if e[0] in {"actual", "scheduled", "reported"}})}
         if review:
             reviews[sid] = review
         if run:

@@ -125,3 +125,50 @@ def test_partial_claim_never_bypasses_other_partner_or_lock(reverse, reason):
     expected = {"locked": "continuity_locked", "unavailable": "continuity_unavailable",
                 "exclusion": "continuity_excluded", "qualification": "continuity_blocked_by_adapted_capability"}
     assert expected[reason] in plan.flags["02" if reason == "qualification" else "01"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_adapted_booking_connects_two_otherwise_separate_claims(reverse):
+    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "123"]
+    singles[2][1].has_special_needs = True
+    staff = list(map(_make_instructor, "ABC"))
+    staff[2].can_teach_adapted = False
+    history = [HistoricalPairing("1", "A", "Term", 2), HistoricalPairing("2", "B", "Term", 9)]
+    evidence = {"1": {"counts": {"actual": 2, "scheduled": 12}}, "2": {"counts": {"scheduled": 9}}}
+    if reverse:
+        singles.reverse()
+        staff.reverse()
+    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
+    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
+    assert {m["class_id"]: m["instructor_id"] for m in result} == {"1": "A", "2": "C", "3": "B"}
+    assert set(plan.measures.values()) == {"scheduled"}
+
+
+def test_incompatible_competing_claims_leave_independent_history_intact():
+    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "1234"]
+    singles[2][1].has_special_needs = True
+    staff = list(map(_make_instructor, "ABCD"))
+    for instructor in staff[2:]:
+        instructor.can_teach_adapted = False
+    history = [HistoricalPairing(s, i, "Term", n) for s, i, n in [("1", "A", 2), ("2", "B", 9), ("4", "D", 1)]]
+    evidence = {"1": {"counts": {"actual": 2}}, "2": {"counts": {"scheduled": 9}}}
+    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
+    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
+    assert len(result) == 4
+    assert plan.measures == {("4", "D"): "reported"}
+    assert plan.flags == {sid: ["insufficient_teaching_history"] for sid in "12"}
+
+
+def test_coverage_forced_loss_does_not_change_an_independent_measure():
+    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "123"]
+    singles[2][1].has_special_needs = True
+    staff = list(map(_make_instructor, "ABC"))
+    for instructor in staff[1:]:
+        instructor.can_teach_adapted = False
+    history = [HistoricalPairing("1", "A", "Term", 2), HistoricalPairing("2", "B", "Term", 9)]
+    evidence = {"1": {"counts": {"actual": 2}}, "2": {"counts": {"scheduled": 9}}}
+    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
+    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
+    assert len(result) == 3
+    assert plan.measures == {("1", "A"): "actual", ("2", "B"): "scheduled"}
+    assert plan.flags == {"1": ["continuity_displaced_for_coverage"]}

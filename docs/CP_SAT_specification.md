@@ -29,6 +29,13 @@ lists lexicographically, including when one is a prefix of the other. Even
 two weaker claims cannot displace a stronger one. Keep the longest current
 individual relationship on each edge.
 
+When claim groups use different measures, test whether their best outcomes
+can coexist at maximum coverage. For example, a third booking may need one
+of two regular instructors. Identify the conflicting groups, compare their
+claims on a shared measure and repeat. If no common measure exists, flag
+those relationships for review and omit their continuity priority. Independent
+groups retain their own measures.
+
 With coverage and claim ranks fixed, probe for bookings whose inclusion
 can still change. Among those bookings, prefer inclusion in ascending
 SHA-256 order of the UTF-8 registration term, a zero byte and the string

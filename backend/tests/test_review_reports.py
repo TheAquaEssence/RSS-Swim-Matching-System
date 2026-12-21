@@ -290,7 +290,7 @@ def test_decision_evidence(tmp_path, types, traits, decision):
         [("001", "01,", "Fall"), ("002", "02,", "Fall")],
         types,
         traits=traits,
-        history=decision == "Familiarity",
+        history="cover" if decision == "Familiarity" else None,
     )
     report = client.post("/api/weekly/from-run/" + job.name).json()
     records, pdf = reopen(client, tmp_path, report, "analysis")

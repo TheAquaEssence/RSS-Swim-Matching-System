@@ -99,6 +99,9 @@ def preassigned_pass_fixed_rosters(
 class ContinuityPlan:
     # One edge per booking and instructor, regardless of returning member count.
     ranks: dict = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)
+    private: set = field(default_factory=set)
+    components: list = field(default_factory=list)
     members: dict = field(default_factory=dict)
     measures: dict = field(default_factory=dict)
     disputed: set = field(default_factory=set)
@@ -126,8 +129,7 @@ def continuity_pass_fixed_rosters(
     plan = ContinuityPlan()
     history = {h.swimmer_id: h for h in historical_pairings}
     pool = {i.instructor_id: i for i in instructors}
-    counts = {}
-    private = set()
+    counts, private = plan.counts, plan.private
     for booking, *members in [*individual_classes, *pair_classes]:
         cid = booking.class_id
         if len(members) == 1 and getattr(booking, "booking_type", "") == "private":
@@ -179,18 +181,26 @@ def continuity_pass_fixed_rosters(
             adjacent = (connected["class", cid] | connected["staff", iid]) & pending
             pending.difference_update(adjacent)
             frontier.extend(adjacent)
-        ids = [sid for edge in component for sid in plan.members[edge]]
-        measure = next((unit for unit in ("actual", "scheduled", "reported")
-                        if all(unit in counts[sid] for sid in ids)), None)
-        if not measure:
-            for sid in ids:
-                plan.flag(sid, "insufficient_teaching_history")
-            continue
-        for edge in component:
-            strength = max(counts[sid][measure] for sid in plan.members[edge])
-            plan.ranks[edge] = strength, edge[0] in private
-            plan.measures[edge] = measure
+        _rank_component(plan, component)
     return plan
+
+
+def _rank_component(plan, component):
+    ids = [sid for edge in component for sid in plan.members[edge]]
+    measure = next((unit for unit in ("actual", "scheduled", "reported")
+                    if all(unit in plan.counts[sid] for sid in ids)), None)
+    if not measure:
+        for sid in ids:
+            plan.flag(sid, "insufficient_teaching_history")
+        for edge in component:
+            plan.ranks.pop(edge, None)
+            plan.measures.pop(edge, None)
+        return
+    for edge in component:
+        strength = max(plan.counts[sid][measure] for sid in plan.members[edge])
+        plan.ranks[edge] = strength, edge[0] in plan.private
+        plan.measures[edge] = measure
+    plan.components.append(component)
 
 
 @dataclass
@@ -248,6 +258,74 @@ def _select_bookings(slot, solver, solve, fix_best, plan, terms):
     return selected
 
 
+def _claim_tiers(slot, plan, edges):
+    tiers = defaultdict(list)
+    for edge in sorted(edges):
+        tiers[plan.ranks[edge]].append(slot.variables[edge])
+    return [sum(tiers[rank]) for rank in sorted(tiers, reverse=True)]
+
+
+def _compare_indirect_claims(slot, solver, solve, plan):
+    """At fixed coverage, test whether each group's best claims can coexist.
+
+    An adapted booking, for example, can require one of two different regular
+    instructors. Only groups in conflict need a common lesson measure.
+    """
+    goals = {}
+    while len(set(plan.measures.values())) > 1:
+        probe = slot.model.clone()
+        probe.clear_objective()
+        groups = {}
+        for component in sorted(plan.components, key=min):
+            key = frozenset(component)
+            # Try all single claims together. A singleton conflict proves
+            # that coverage alone forces the loss of that claim.
+            if key not in goals and len(component) == 1:
+                goals[key] = [(slot.variables[min(component)], 1)]
+            if key not in goals:
+                local = slot.model.clone()
+                goals[key] = []
+                for tier in _claim_tiers(slot, plan, component):
+                    local.Maximize(tier)
+                    if solve(local) != cp_model.OPTIMAL:
+                        raise RuntimeError("Could not verify competing continuity claims")
+                    optimum = solver.Value(tier)
+                    local.Add(tier == optimum)
+                    goals[key].append((tier, optimum))
+            active = probe.NewBoolVar("preserve_claims")
+            groups[active.index] = component
+            probe.add_assumption(active)
+            for tier, optimum in goals[key]:
+                probe.Add(tier == optimum).OnlyEnforceIf(active)
+        status = solve(probe)
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            return
+        if status != cp_model.INFEASIBLE:
+            raise RuntimeError("Could not verify simultaneous continuity claims")
+        conflict = solver.sufficient_assumptions_for_infeasibility()
+        # Shrink the sufficient set so unrelated claims keep their own evidence.
+        for index in list(conflict):
+            if len(conflict) == 1:
+                break
+            probe.clear_assumptions()
+            probe.add_assumptions([probe.get_bool_var_from_proto_index(i) for i in conflict if i != index])
+            status = solve(probe)
+            if status == cp_model.INFEASIBLE:
+                conflict.remove(index)
+            elif status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                raise RuntimeError("Could not isolate competing continuity claims")
+        if len(conflict) == 1 and len(groups[conflict[0]]) == 1:
+            goals[frozenset(groups[conflict[0]])] = []
+            continue
+        if len(conflict) < 2:
+            raise RuntimeError("Could not identify competing continuity claims")
+        merged = set().union(*(groups[i] for i in conflict))
+        plan.components = [group for group in plan.components if group.isdisjoint(merged)]
+        _rank_component(plan, merged)
+        # A changed rank can invalidate the shortage shortcut for identical bookings.
+        slot.equivalents = {(cid,): {cid} for cid in slot.assigned}
+
+
 def _solve_priorities(slot, solver, plan, terms, kept):
     """Fix each optimal histogram bin before comparing the next weaker rank."""
     model, variables = slot.model, slot.variables
@@ -265,11 +343,12 @@ def _solve_priorities(slot, solver, plan, terms, kept):
 
     fix_best(slot.coverage)
     coverage_model = model.clone() if plan.ranks else None
-    tiers = defaultdict(list)
-    for edge, rank in sorted(plan.ranks.items()):
-        tiers[rank].append(variables[edge])
-    for rank in sorted(tiers, reverse=True):
-        fix_best(sum(tiers[rank]))
+    _compare_indirect_claims(slot, solver, solve, plan)
+    for tier in _claim_tiers(slot, plan, plan.ranks):
+        fix_best(tier)
+    if coverage_model is not None and not plan.ranks:
+        # A feasibility probe may have been the last solve.
+        fix_best(slot.coverage)
     selected = _select_bookings(slot, solver, solve, fix_best, plan, terms)
     chosen = optimize_quality(slot, solver, solve, selected, plan, kept)
     for edge in plan.ranks.keys() - chosen:
