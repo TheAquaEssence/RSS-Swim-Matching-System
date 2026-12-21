@@ -241,16 +241,15 @@ def _select_bookings(slot, solver, solve, fix_best, plan, terms):
     if not tied:
         return initial
     term = next(iter(terms)) if len(terms) == 1 else ""
-    order = sorted(tied)
-    if term:
-        order.sort(key=lambda cid: sha256(f"{term}\0{cid}".encode()).digest())
+    # An empty term keeps the same reproducible draw without favoring low IDs.
+    order = sorted(tied, key=lambda cid: (sha256(f"{term}\0{cid}".encode()).digest(), cid))
     # Exact lexicographic inclusion, keeping each objective inside int64.
     for start in range(0, len(order), 40):
         chunk = order[start:start + 40]
         fix_best(sum(assigned[c] * (1 << i) for i, c in enumerate(reversed(chunk))))
     selected = {c for c, expr in assigned.items() if solver.Value(expr)}
     basis = (f"Registration term {term} and stable booking IDs" if term else
-             "Missing or conflicting registration term. Stable booking IDs alone")
+             "Missing or conflicting registration term. A reproducible draw using stable booking IDs")
     plan.shortage = dict(term=term or None, affected=order, selected=sorted(tied & selected),
                          open=sorted(tied - selected),
                          message=f"Insufficient capacity. {basis} determined the provisional selection "

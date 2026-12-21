@@ -56,7 +56,7 @@ async function main() {
     await results.getByRole("button", { name: "Review bookings and preview alternatives" }).click();
     const review = page.locator("#bookingReview");
     await review.waitFor();
-    assert.match(await page.innerText("#weekRows"), /Stable booking IDs alone/);
+    assert.match(await page.innerText("#weekRows"), /reproducible draw using stable booking IDs/);
     const action = (name) => review.getByRole("button", { name, exact: true }).first().click();
     const confirm = async (name) => {
       await page.locator("#reviewDialog").getByRole("button", { name, exact: true }).click();
@@ -64,6 +64,12 @@ async function main() {
     };
     await action("Equal priority · 3");
     assert.equal(await review.locator("article").count(), 3);
+    assert.equal(await review.getByText(/Acknowledgement required · Missing or conflicting registration term/).count(), 3);
+    await review.getByLabel("Concerns to acknowledge").selectOption("shortage_draw");
+    await page.selectOption("#reviewScope", "filtered");
+    await action("Acknowledge concerns");
+    await confirm("Apply changes");
+    assert.equal(await review.getByText(/Acknowledged · Missing or conflicting registration term/).count(), 3);
     await page.selectOption("#bookingFilter", "open");
     const open = review.locator("article");
     assert.equal(await open.count(), 1);

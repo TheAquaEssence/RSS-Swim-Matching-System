@@ -419,8 +419,12 @@ the registration term alongside the capacity warning. Explain that the
 bookings had equal priority, the term-based tie-break selected the
 provisional result and staff can review alternatives.
 
-Verify that the import supplies a stable term identifier. Handling missing
-or ambiguous terms remains open.
+When an otherwise valid slot lacks a common registration term, use a
+reproducible draw based on stable booking IDs. Never prefer lower IDs by
+default. Show the missing or conflicting term warning on every booking
+in the draw. Require staff to acknowledge the draw before finalization,
+separately from any unassigned booking. Allow bulk acknowledgement.
+Keep uncertain slot grouping blocked until the dates and scope are clear.
 
 ## Compatibility and fairness
 
@@ -712,7 +716,7 @@ and label them clearly as drafts.
 | Issue | Required action before finalization |
 | --- | --- |
 | Safety or qualification violation, invalid booking or conflicting assignment | Resolve and revalidate |
-| Unassigned booking, continuity dispute or compatibility below 50% | Resolve or explicitly acknowledge |
+| Unassigned booking, shortage draw without a common term, continuity dispute or compatibility below 50% | Resolve or explicitly acknowledge |
 | Compatibility from 50% to below 70%, or missing personality assessment | Suggest review |
 | Familiarity preference or fairness adjustment applied | Explain the decision |
 

@@ -580,6 +580,7 @@ window.BookingReview = (() => {
         ["all", "All review concerns"],
         ["fit", "Individual fit"],
         ["unassigned", "Unassigned bookings"],
+        ["shortage_draw", "Shortage draws without a common term"],
         ["continuity", "Continuity disputes"],
       ])
         kind.add(new Option(label, value));

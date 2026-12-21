@@ -33,6 +33,14 @@ def issues_for(match):
             "block" if code in HELD else "required",
             [code, match.get("reason_details"), match.get("shortage")],
         )
+    shortage = match.get("shortage")
+    if shortage and not shortage["term"]:
+        add(
+            "shortage_draw",
+            "Missing or conflicting registration term. Review the reproducible booking ID draw before finalizing.",
+            "required",
+            shortage,
+        )
     for member in match.get("member_review", []):
         if member["action"]:
             score = member["score"]

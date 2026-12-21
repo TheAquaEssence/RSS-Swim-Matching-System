@@ -19,6 +19,11 @@ changes to support a single workflow and make disputed results reviewable.
 - Apply the approved fairness and familiarity limits. Exclude unknown
   assessments from scoring. Replace visible numerical confidence with
   compatibility, reasons and review flags.
+- For equally entitled bookings without a common registration term, use
+  a reproducible draw based on stable booking IDs. The owner approved
+  a visible warning and required acknowledgement before finalization to
+  avoid consistently favoring lower IDs. Keep the term-based draw when
+  the term is known.
 - Isolate identifiable invalid bookings without relaxing pair rules.
   Finalize independent slots. Defer saved draft management and built-in
   comparison. Complete both required migrations after functionality.

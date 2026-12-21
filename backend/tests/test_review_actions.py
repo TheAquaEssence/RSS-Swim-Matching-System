@@ -134,7 +134,7 @@ def test_standalone_missing_term_alternative(tmp_path, monkeypatch):
     slot = report["slots"][0]
     tie = slot["score_summary"]["shortage"]
     assert not tie["term"] and len(tie["affected"]) == 3
-    assert "Stable booking IDs alone" in tie["message"]
+    assert "reproducible draw using stable booking IDs" in tie["message"]
     base = "/api/weekly/" + report["id"]
     plan = client.post(
         base + "/review",
@@ -378,3 +378,36 @@ def test_finalizing_one_slot_keeps_other_slot_undo_in_order(client):
     for expected in (corrected, locked, before):
         restored = apply(client, base, propose(client, base, "undo", {}))
         assert restored == [final[0], expected[1]]
+
+@pytest.mark.parametrize("terms", [("", "", ""), ("Fall", "Fall", "Spring")])
+def test_shortage_draw_requires_separate_acknowledgement(tmp_path, monkeypatch, terms):
+    from backend.tests.test_slot_quality import generate as run
+
+    monkeypatch.setattr(server, "GENERATE_RATE_LIMIT_SECONDS", 0)
+    bookings = [(f"00{i}", f"0{i},", term) for i, term in enumerate(terms, 1)]
+    client, job, _, _ = run(tmp_path / "draw", bookings, "888", reverse=True)
+    report = client.post("/api/weekly/from-run/" + job.name).json()
+    base = "/api/weekly/" + report["id"]
+    tie = report["slots"][0]["score_summary"]["shortage"]
+    assert tie["affected"] == ["002", "003", "001"] and tie["open"] == ["001"]
+    scope = {"0": tie["affected"]}
+
+    def review(action, **options):
+        response = client.post(base + "/review", json=dict(
+            version=report["version"], action=action, scope=scope, **options
+        ))
+        assert response.status_code == 200
+        return response.json()
+
+    def acknowledge(issue):
+        token = review("acknowledge", issue=issue)["token"]
+        return client.post(base + "/confirm", json=dict(token=token, apply=True)).json()
+
+    report = acknowledge("unassigned")
+    assert not review("finalize")["eligible"]
+    report = acknowledge("shortage_draw")
+    assert review("finalize")["eligible"] == 3
+    analysis = client.get(base + "/reports/analysis.csv", params=dict(version=report["version"]))
+    rows = list(csv.DictReader(io.StringIO(analysis.text)))
+    assert len(rows) == 3
+    assert all("Acknowledged · Missing or conflicting registration term" in r["warnings"] for r in rows)

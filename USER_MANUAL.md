@@ -231,8 +231,12 @@ A swimmer below 50% needs priority review. From 50% to below 70% review is
 suggested. A score of 70% or higher is a good match. Check each swimmer even
 when the combined score is higher. Missing assessments have no measured score.
 For an equal-priority shortage inspect the affected bookings and preview a swap.
-Without a common registration term the proposal uses stable booking IDs alone.
-This temporary fallback does not establish registration order.
+If the registration term is missing or conflicting, a reproducible draw
+uses booking IDs. Running the same bookings again gives the same result.
+Review the **Equal priority** bookings. Select **Shortage draws without a
+common term** under **Concerns to acknowledge** and acknowledge the draw
+for all affected bookings before finalizing. Review unassigned bookings
+separately.
 
 - Preview an instructor change to see everyone who would move or lose a place.
   Apply locks the chosen assignment. Undo restores the entire change.

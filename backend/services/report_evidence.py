@@ -205,6 +205,8 @@ def warnings(entry):
             label = sid + " · " + member["label"]
         elif code == "unassigned":
             label = "Unassigned"
+        elif code == "shortage_draw":
+            label = "Missing or conflicting registration term. Reproducible booking ID draw."
         elif code == "continuity":
             label = "Continuity dispute. Review competing relationships and locks."
         elif code == "pre_assigned_instructor" and entry["origin"] != "pre-assigned":

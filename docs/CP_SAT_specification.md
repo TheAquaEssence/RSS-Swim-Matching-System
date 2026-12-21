@@ -40,9 +40,10 @@ With coverage and claim ranks fixed, probe for bookings whose inclusion
 can still change. Among those bookings, prefer inclusion in ascending
 SHA-256 order of the UTF-8 registration term, a zero byte and the string
 class ID. The slot importer supplies the class Session field. This never
-uses a history label or the run date. For legacy inputs with missing or
-conflicting terms the provisional order uses string class IDs alone and
-reports the evidence gap. This fallback needs operational confirmation.
+uses a history label or the run date. For missing or conflicting terms,
+use the empty term with the same separator and string class ID. This draw
+is reproducible across restarts and input ordering. All participating bookings
+require staff acknowledgement of the missing common term before finalization.
 The selection is fixed before optimizing compatibility.
 
 The [quality stages](../solvers/python_cpsat/engine/slot_quality.py) use
