@@ -31,6 +31,15 @@ changes to support a single workflow and make disputed results reviewable.
 These are owner decisions. Operational follow-ups with the aquatics
 manager remain separate from implementation status.
 
+## Minimum-cost flow for fixed slots — 22 December 2026
+
+The owner moved the solver migration ahead of the frontend redesign. Fixed
+slots now use [minimum-cost flow](CP_SAT_specification.md#minimum-cost-flow)
+by default. The matching policy is unchanged. CP-SAT remains in the source as
+the comparison baseline and rollback, and still runs the legacy per-swimmer
+CLI. This supersedes the statements below that CP-SAT is the running solver.
+A packaged Windows run is still required before release.
+
 ## Workflow first — 19 December 2026
 
 The owner prioritised a working Jackrabbit import, valid assignment and clear
@@ -169,7 +178,8 @@ for this release. No additional manager approval stage was requested.
 - Electron is the sole staff interface. It packages and manages the renderer
   and Python backend. Browser access is reserved for source development and tests.
 - FastAPI is the sole backend.
-- Python OR-Tools CP-SAT is the sole production solver strategy for version 1.
+- Python OR-Tools is the sole production solver library. Fixed slots use
+  [minimum-cost flow](#minimum-cost-flow-for-fixed-slots--22-december-2026).
   Solver plugins are not a product requirement, so solver selection and
   discovery were removed.
 - The solver entry is fixed at `solvers/python_cpsat/solver_wrapper.py`. It

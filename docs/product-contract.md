@@ -83,7 +83,7 @@ number of swimmers competing for instructors in one run.
 - Staff review the generated proposal and its flags, confidence, CSV, and PDF.
   No automatic writeback to Jackrabbit is part of this release.
 - Keep the current local Windows architecture: Electron, FastAPI, Python
-  CP-SAT in an isolated worker, SQLite, local reference data, jobs, and logs.
+  OR-Tools in an isolated worker, SQLite, local reference data, jobs, and logs.
 
 ## Safety and input validation
 

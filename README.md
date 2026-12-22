@@ -2,7 +2,7 @@
 
 Aqua Essence is a local-first desktop application that matches swimmers with
 instructors for the Ready, Set, Swim! youth program. It combines continuity,
-hard safety and qualification constraints, compatibility scoring, CP-SAT
+hard safety and qualification constraints, compatibility scoring, slot
 optimization, and explainable review output.
 
 For this release, one run assigns instructors to already booked individuals
@@ -64,7 +64,7 @@ Electron desktop shell
 └── loopback-only FastAPI backend
     ├── local settings and SQLite persistence
     ├── generation and XAI APIs
-    └── isolated Python CP-SAT worker
+    └── isolated Python matching worker
         ├── validated Keep assignments and eligible claims
         ├── coverage, continuity and compatibility optimization
         └── explanations and review flags

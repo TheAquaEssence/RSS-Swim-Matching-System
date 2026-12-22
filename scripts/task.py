@@ -68,6 +68,8 @@ TASKS = {
     "solver": Task(
         (
             f"{FIXED}:def _build_fixed_class_model(",
+            f"{ENGINE}/flow_priorities.py",
+            f"{ENGINE}/slot_flow.py",
             f"{ENGINE}/slot_quality.py",
             f"{ENGINE}/hard_constraints.py",
             f"{ENGINE}/config.py",
@@ -76,8 +78,10 @@ TASKS = {
         (
             f"{ENGINE}/tests/test_slot_continuity.py",
             f"{ENGINE}/tests/test_slot_objectives.py",
+            f"{ENGINE}/tests/test_slot_flow.py",
             f"{ENGINE}/tests/test_hard_constraints.py",
             f"{ENGINE}/tests/test_age_boundaries.py",
+            "backend/tests/test_slot_optimizer_cutover.py",
             "backend/tests/test_synthetic_acceptance.py",
         ),
     ),

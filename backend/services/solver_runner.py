@@ -1,6 +1,6 @@
 """Solver process management, extracted from backend/server.py (Phase 3).
 
-Runs the CP-SAT solver entry script in a separate process (timeout and
+Runs the solver entry script in a separate process (timeout and
 crash isolation) and turns its result.json into a validated payload.
 Callers supply a logger; this module has no dependency on the server.
 """

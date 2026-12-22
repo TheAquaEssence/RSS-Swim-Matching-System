@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
-from hashlib import sha256
+from dataclasses import dataclass
 from time import monotonic
 from typing import Dict, List, Set, Tuple
 
@@ -11,6 +10,10 @@ from ortools.sat.python import cp_model
 from core.entity_ids import EntityId
 from core.scoring import CompatibilityScorer
 
+from .claim_plan import (
+    ContinuityPlan, claim_tiers, conflicting_groups, draw_order, rank_component,
+    record_displaced, record_shortage,
+)
 from .config import CPSAT
 from .data_loader import Class, DataLoader, HistoricalPairing, Instructor, Swimmer
 from .hard_constraints import (
@@ -20,6 +23,7 @@ from .hard_constraints import (
     swimmer_excludes_instructor as _notes_block_instructor,
 )
 from .booking_scores import score_members
+from .flow_priorities import solve_flow_priorities
 from .slot_quality import optimize_quality
 from .phase1_continuity import _continuity_hc_check
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
@@ -95,29 +99,6 @@ def preassigned_pass_fixed_rosters(
     )
 
 
-@dataclass
-class ContinuityPlan:
-    # One edge per booking and instructor, regardless of returning member count.
-    ranks: dict = field(default_factory=dict)
-    counts: dict = field(default_factory=dict)
-    private: set = field(default_factory=set)
-    components: list = field(default_factory=list)
-    members: dict = field(default_factory=dict)
-    measures: dict = field(default_factory=dict)
-    disputed: set = field(default_factory=set)
-    flags: dict = field(default_factory=dict)
-    familiar: set = field(default_factory=set)
-    quality: dict = field(default_factory=dict)
-    reasons: dict = field(default_factory=dict)
-    shortage: dict = field(default_factory=dict)
-    displaced: dict = field(default_factory=dict)
-
-    def flag(self, sid, code):
-        codes = self.flags.setdefault(sid, [])
-        if code not in codes:
-            codes.append(code)
-
-
 def continuity_pass_fixed_rosters(
     individual_classes: List[IndividualClass],
     pair_classes: List[PairClass],
@@ -181,26 +162,8 @@ def continuity_pass_fixed_rosters(
             adjacent = (connected["class", cid] | connected["staff", iid]) & pending
             pending.difference_update(adjacent)
             frontier.extend(adjacent)
-        _rank_component(plan, component)
+        rank_component(plan, component)
     return plan
-
-
-def _rank_component(plan, component):
-    ids = [sid for edge in component for sid in plan.members[edge]]
-    measure = next((unit for unit in ("actual", "scheduled", "reported")
-                    if all(unit in plan.counts[sid] for sid in ids)), None)
-    if not measure:
-        for sid in ids:
-            plan.flag(sid, "insufficient_teaching_history")
-        for edge in component:
-            plan.ranks.pop(edge, None)
-            plan.measures.pop(edge, None)
-        return
-    for edge in component:
-        strength = max(plan.counts[sid][measure] for sid in plan.members[edge])
-        plan.ranks[edge] = strength, edge[0] in plan.private
-        plan.measures[edge] = measure
-    plan.components.append(component)
 
 
 @dataclass
@@ -240,32 +203,21 @@ def _select_bookings(slot, solver, solve, fix_best, plan, terms):
     tied = set(assigned) - remaining
     if not tied:
         return initial
-    term = next(iter(terms)) if len(terms) == 1 else ""
-    # An empty term keeps the same reproducible draw without favoring low IDs.
-    order = sorted(tied, key=lambda cid: (sha256(f"{term}\0{cid}".encode()).digest(), cid))
+    term, order = draw_order(tied, terms)
     # Exact lexicographic inclusion, keeping each objective inside int64.
     for start in range(0, len(order), 40):
         chunk = order[start:start + 40]
         fix_best(sum(assigned[c] * (1 << i) for i, c in enumerate(reversed(chunk))))
     selected = {c for c, expr in assigned.items() if solver.Value(expr)}
-    basis = (f"Registration term {term} and stable booking IDs" if term else
-             "Missing or conflicting registration term. A reproducible draw using stable booking IDs")
-    plan.shortage = dict(term=term or None, affected=order, selected=sorted(tied & selected),
-                         open=sorted(tied - selected),
-                         message=f"Insufficient capacity. {basis} determined the provisional selection "
-                                 "among equal-priority bookings. Review alternatives.")
+    record_shortage(plan, term, order, selected)
     return selected
 
 
 def _claim_tiers(slot, plan, edges):
-    tiers = defaultdict(list)
-    for edge in sorted(edges):
-        tiers[plan.ranks[edge]].append(slot.variables[edge])
-    return [sum(tiers[rank]) for rank in sorted(tiers, reverse=True)]
+    return [sum(slot.variables[e] for e in tier) for tier in claim_tiers(plan, edges)]
 
 
 def _conflicting_groups(probe, solver, solve, groups):
-    """Connect overlapping conflicts before discarding any incomparable claims."""
     def feasible(indices):
         probe.clear_assumptions()
         probe.add_assumptions([probe.get_bool_var_from_proto_index(i) for i in sorted(indices)])
@@ -276,31 +228,7 @@ def _conflicting_groups(probe, solver, solve, groups):
             raise RuntimeError("Could not verify simultaneous continuity claims")
         return True
 
-    pending = [frozenset(groups)]
-    visited = set()
-    conflicts = []
-    while pending:
-        candidates = pending.pop()
-        if candidates in visited or any(candidates <= group for group in conflicts):
-            continue
-        visited.add(candidates)
-        if feasible(candidates):
-            continue
-        core = set(solver.sufficient_assumptions_for_infeasibility())
-        # A sufficient set may include unrelated claims. Remove those first.
-        for i in sorted(core):
-            if len(core) > 1 and not feasible(core - {i}):
-                core.remove(i)
-        if not core:
-            raise RuntimeError("Could not identify competing continuity claims")
-        # Any other minimal conflict must omit at least one member of this one.
-        pending.extend(candidates - {i} for i in sorted(core))
-        for prior in conflicts.copy():
-            if not prior.isdisjoint(core):
-                conflicts.remove(prior)
-                core.update(prior)
-        conflicts.append(core)
-    return conflicts
+    return conflicting_groups(groups, feasible, lambda _: solver.sufficient_assumptions_for_infeasibility())
 
 
 def _compare_indirect_claims(slot, solver, solve, plan):
@@ -344,7 +272,7 @@ def _compare_indirect_claims(slot, solver, solve, plan):
                 goals[frozenset(merged)] = []
                 continue
             plan.components = [group for group in plan.components if group.isdisjoint(merged)]
-            _rank_component(plan, merged)
+            rank_component(plan, merged)
         # A changed rank can invalidate the shortage shortcut for identical bookings.
         slot.equivalents = {(cid,): {cid} for cid in slot.assigned}
 
@@ -374,23 +302,31 @@ def _solve_priorities(slot, solver, plan, terms, kept):
         fix_best(slot.coverage)
     selected = _select_bookings(slot, solver, solve, fix_best, plan, terms)
     chosen = optimize_quality(slot, solver, solve, selected, plan, kept)
-    for edge in plan.ranks.keys() - chosen:
-        # A lost edge is coverage-critical only if forcing it is infeasible
-        # before any continuity or score objectives have been fixed.
+
+    def possible(edge):
         coverage_model.clear_assumptions()
         coverage_model.add_assumption(variables[edge])
         status = solve(coverage_model)
         if status == cp_model.INFEASIBLE:
-            code = "continuity_displaced_for_coverage"
-        elif status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            code = "continuity_capacity_conflict"
-            plan.disputed.update(plan.members[edge])
-        else:
-            code = "continuity_displaced"
-        for sid in plan.members[edge]:
-            plan.flag(sid, code)
-            plan.displaced[sid] = dict(instructor_id=edge[1], reason=code)
+            return False
+        return True if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None
+
+    record_displaced(plan, chosen, possible)
     return chosen
+
+
+def _solve_with_cp_sat(scores, sizes, plan, terms, kept, seconds):
+    slot = _build_fixed_class_model(scores, sizes, plan.ranks)
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = seconds
+    solver.parameters.num_workers = CPSAT['fixed_num_workers']
+    solver.parameters.linearization_level = CPSAT['fixed_linearization_level']
+    solver.parameters.log_search_progress = CPSAT["log_search_progress"]
+    return _solve_priorities(slot, solver, plan, terms, kept)
+
+
+# The CP-SAT entry stays as the comparison baseline and rollback.
+FIXED_OPTIMIZERS = {"cp_sat": _solve_with_cp_sat, "flow": solve_flow_priorities}
 
 
 def compatibility_pass_fixed_rosters(
@@ -417,29 +353,27 @@ def compatibility_pass_fixed_rosters(
         data_loader,
     )
     plan = plan or ContinuityPlan()
-    slot = _build_fixed_class_model(
+    scores, sizes = _eligible_edges(
         unmatched_individual_classes,
         unmatched_pair_classes,
         available_instructors,
         compatibility_scores,
         pair_details, _resolve_min_auto_assign_score(config), plan.ranks,
     )
-
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = _resolve_time_limit_seconds(
+    seconds = _resolve_time_limit_seconds(
         [entity[1] for entity in unmatched_individual_classes],
         [(entity[1], entity[2]) for entity in unmatched_pair_classes],
         available_instructors,
         config,
     )
-    solver.parameters.num_workers = CPSAT['fixed_num_workers']
-    solver.parameters.linearization_level = CPSAT['fixed_linearization_level']
-    solver.parameters.log_search_progress = CPSAT["log_search_progress"]
     bookings = getattr(data_loader, "classes", {}).values() or [
         group[0] for group in [*unmatched_individual_classes, *unmatched_pair_classes]
     ]
     terms = {b.session for b in bookings if b.swimmer_1_id is not None}
-    chosen = _solve_priorities(slot, solver, plan, terms, kept)
+    optimizer = (config or {}).get("fixed_optimizer") or CPSAT["fixed_optimizer"]
+    if optimizer not in FIXED_OPTIMIZERS:
+        raise ValueError(f"Unknown fixed-slot optimizer {optimizer!r}")
+    chosen = FIXED_OPTIMIZERS[optimizer](scores, sizes, plan, terms, kept, seconds)
 
     matches: List[Dict] = []
     for class_obj, swimmer in unmatched_individual_classes:
@@ -508,50 +442,50 @@ def _compute_class_scores(
     return scores, pair_details
 
 
-def _build_fixed_class_model(
-    individual_classes: List[IndividualClass],
-    pair_classes: List[PairClass],
-    instructors: List[Instructor],
-    compatibility_scores,
-    pair_details, min_auto_assign_score, claims,
-):
-    model = cp_model.CpModel()
+def _eligible_edges(individual_classes, pair_classes, instructors, compatibility_scores,
+                    pair_details, min_auto_assign_score, claims):
+    """Map each legal booking and instructor to integer scores, with booking sizes."""
     scale = CPSAT["score_scale_factor"]
-
-    variables: Dict[ClassInstructorKey, cp_model.IntVar] = {}
-    occupied = defaultdict(list)
-    assigned = {}
-    equivalents = defaultdict(set)
     scores = {}
-    coverage = []
+    sizes = {}
     for booking, *members in [*individual_classes, *pair_classes]:
         cid = booking.class_id
         kind = "individual" if len(members) == 1 else "pair"
         feasible = _individual_candidate_is_feasible if len(members) == 1 else _pair_candidate_is_feasible
-        options = []
-        signature = []
         for instructor in instructors:
-            iid = instructor.instructor_id
-            edge = cid, iid
+            edge = cid, instructor.instructor_id
             if not feasible(*members, instructor):
                 continue
-            score = compatibility_scores[kind, cid, iid]
+            score = compatibility_scores[kind, *edge]
             # Only internal callers can opt into a positive score floor.
             if score is not None and score < min_auto_assign_score and edge not in claims:
                 continue
-            var = model.NewBoolVar(f"class_{cid}_instr_{iid}")
-            variables[edge] = var
-            options.append(var)
-            occupied[iid].append(var)
-            signature.append((iid, claims.get(edge)))
             values = pair_details[edge][1:] if kind == "pair" else [score]
             known = [round(v * scale) for v in values if v is not None]
             scores[edge] = (round(score * scale) if known else None, known)
-        if options:
-            assigned[cid] = model.NewBoolVar(f"assigned_{cid}")
-            model.Add(sum(options) == assigned[cid])
-            coverage.append(len(members) * assigned[cid])
-            equivalents[len(members), tuple(signature)].add(cid)
+            sizes[cid] = len(members)
+    return scores, sizes
+
+
+def _build_fixed_class_model(scores, sizes, claims):
+    """Build the CP-SAT baseline from the same edges the flow uses."""
+    model = cp_model.CpModel()
+    variables: Dict[ClassInstructorKey, cp_model.IntVar] = {}
+    occupied = defaultdict(list)
+    by_booking = defaultdict(list)
+    for edge in scores:
+        by_booking[edge[0]].append(edge)
+    assigned = {}
+    equivalents = defaultdict(set)
+    coverage = []
+    for cid, edges in by_booking.items():
+        for edge in edges:
+            variables[edge] = model.NewBoolVar(f"class_{cid}_instr_{edge[1]}")
+            occupied[edge[1]].append(variables[edge])
+        assigned[cid] = model.NewBoolVar(f"assigned_{cid}")
+        model.Add(sum(variables[edge] for edge in edges) == assigned[cid])
+        coverage.append(sizes[cid] * assigned[cid])
+        equivalents[sizes[cid], tuple((iid, claims.get((cid, iid))) for _, iid in edges)].add(cid)
     for options in occupied.values():
         model.AddAtMostOne(options)
     return FixedSlot(model, variables, sum(coverage), scores, assigned, equivalents)

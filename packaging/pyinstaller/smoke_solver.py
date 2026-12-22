@@ -1,4 +1,4 @@
-"""Run the frozen CP-SAT worker against the bundled synthetic demo."""
+"""Run the frozen solver worker against the bundled synthetic demo."""
 
 from __future__ import annotations
 

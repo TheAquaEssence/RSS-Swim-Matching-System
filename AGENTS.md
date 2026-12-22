@@ -1,6 +1,6 @@
 # Aqua Essence
 
-Local-first Windows desktop app (Electron, FastAPI, OR-Tools CP-SAT) that assigns
+Local-first Windows desktop app (Electron, FastAPI, OR-Tools min-cost flow) that assigns
 instructors to fixed swimmer bookings.
 
 ## Read first
@@ -52,7 +52,7 @@ and [comparing runs](docs/CP_SAT_specification.md#comparing-runs).
 ## [Architecture](docs/architecture.md)
 
 - Scoring weights: `core/scoring/config.py`
-- CP-SAT: `solvers/python_cpsat/engine/config.py`
+- Solver: `solvers/python_cpsat/engine/config.py`
 - Flags: `core/flag_vocabulary.json`
 - Migrations: `backend/db.py`
 
