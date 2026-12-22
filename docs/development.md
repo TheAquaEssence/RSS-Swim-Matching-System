@@ -149,14 +149,14 @@ not in developer instruction files.
   IDs, path contracts and artifact allowlists. Use dataclasses for domain objects.
 - Generate job IDs with `f"job_{secrets.token_hex(16)}"`.
 - Keep scoring weights and normalization bounds in `core/scoring/config.py`.
-  Keep CP-SAT settings, confidence and review thresholds, age and pairing
+  Keep solver settings, confidence and review thresholds, age and pairing
   limits, input ranges and note boosts in
   `solvers/python_cpsat/engine/config.py`.
 - Use `Path.is_relative_to()` for containment checks.
 - Keep settings writes atomic through the storage service.
 - Add SQLite changes as ordered migrations; never edit a released migration.
 - Register new solver flags in `core/flag_vocabulary.json`.
-- Keep the CP-SAT worker in a separate process with bounded timeout and
+- Keep the solver worker in a separate process with bounded timeout and
   shutdown behavior.
 - Keep Electron renderer isolation enabled and expose only validated preload
   operations.

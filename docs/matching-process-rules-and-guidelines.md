@@ -70,7 +70,7 @@ checks the combined proposal before success.
    the entire slot. Never add partners’ counts.
 4. **Shortages.** Resolve equally entitled places by registration term and
    stable class IDs. If a common term is unavailable, flag the provisional
-   ID-only order. See the [CP-SAT model](CP_SAT_specification.md).
+   ID-only order. See the [slot model](CP_SAT_specification.md).
 5. **Compatibility.** Weight each booking by assessed members. Use the
    harmonic mean for two, the assessed member's score for one and no score
    for neither. Unknown members still count for coverage and eligibility.

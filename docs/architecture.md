@@ -8,7 +8,7 @@ groups or shifts. See the [product contract](product-contract.md) for confirmed
 requirements and the distinction between target behavior and current gaps.
 
 Aqua Essence is a local-first Windows desktop application. Electron packages
-the existing web interface and manages a bundled FastAPI/CP-SAT backend; it
+the existing web interface and manages a bundled FastAPI and matching backend; it
 does not reimplement matching logic in Node.js.
 
 ```text
@@ -18,7 +18,7 @@ Electron main process
     ├── API routers and application services
     ├── SQLite/settings/job storage under Electron userData
     ├── XAI routes and static assets
-    └── isolated CP-SAT solver worker
+    └── isolated solver worker
 ```
 
 Electron is the staff interface and the default source launcher.
@@ -34,7 +34,7 @@ capability token and application-data root.
 4. The renderer loads from the backend origin; authenticated requests receive
    the launch-token header in the trusted Electron boundary.
 5. A generation request is validated and delegated to `GenerationService`.
-6. `SolverRunner` launches the CP-SAT worker with a bounded timeout.
+6. `SolverRunner` launches the solver worker with a bounded timeout.
 7. The worker writes the validated result and known report artifacts into its
    job directory.
 8. FastAPI exposes only authenticated, allowlisted job artifacts and XAI data.
@@ -70,7 +70,7 @@ Core services are separated by responsibility:
 [Generation](../backend/services/generation_service.py) validates the reviewed
 choice before it starts the [isolated worker](../backend/solver_worker.py).
 The worker owns [fixed-roster matching](matching-process-rules-and-guidelines.md)
-and [CP-SAT optimization](CP_SAT_specification.md). It validates the combined
+and [optimization](CP_SAT_specification.md). It validates the combined
 result. The process boundary contains crashes and permits bounded timeouts.
 
 ## Persistence

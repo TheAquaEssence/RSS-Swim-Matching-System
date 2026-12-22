@@ -230,11 +230,16 @@ def test_unexpected_worker_error_is_private(tmp_path, monkeypatch):
     assert "private-marker" not in response.text
 
 
-def test_fixed_solver_without_feasible_result_reports_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize("optimizer", ["flow", "cp_sat"])
+def test_fixed_solver_without_feasible_result_reports_failure(tmp_path, monkeypatch, optimizer):
     from solvers.python_cpsat import solver_wrapper
+    from solvers.python_cpsat.engine.config import CPSAT
     from solvers.python_cpsat.engine.fixed_class_workflow import cp_model
+    from solvers.python_cpsat.engine.slot_flow import FlowSolver
 
+    monkeypatch.setitem(CPSAT, "fixed_optimizer", optimizer)
     monkeypatch.setattr(cp_model.CpSolver, "Solve", lambda *_: cp_model.UNKNOWN)
+    monkeypatch.setattr(FlowSolver, "solve", lambda *_: None)
     monkeypatch.setattr(solver_wrapper, "install_uncaught_exception_logging", lambda *_: None)
     monkeypatch.setattr(server, "run_solver", lambda _, request, result:
                         solver_wrapper.main([str(request), str(result)]))

@@ -2,6 +2,7 @@
 
 import pytest
 
+from solvers.python_cpsat.engine.config import CPSAT
 from solvers.python_cpsat.engine.data_loader import Class, HistoricalPairing
 from solvers.python_cpsat.engine.fixed_class_workflow import (
     compatibility_pass_fixed_rosters, continuity_pass_fixed_rosters,
@@ -9,6 +10,12 @@ from solvers.python_cpsat.engine.fixed_class_workflow import (
 from solvers.python_cpsat.engine.tests.test_explainability import (
     MockDataLoader, _make_instructor, _make_swimmer,
 )
+
+
+@pytest.fixture(autouse=True, params=["flow", "cp_sat"])
+def optimizer(request, monkeypatch):
+    """Hold the flow and its CP-SAT baseline to the same examples."""
+    monkeypatch.setitem(CPSAT, "fixed_optimizer", request.param)
 
 
 class Scores:

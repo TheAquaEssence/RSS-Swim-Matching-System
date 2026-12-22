@@ -28,10 +28,11 @@ CONFIDENCE = {
 
 
 # =============================================================================
-# CP-SAT SOLVER CONFIGURATION
+# SOLVER CONFIGURATION
 # =============================================================================
 
 CPSAT = {
+    'fixed_optimizer': 'flow',       # Set to 'cp_sat' to roll back fixed slots
     'fixed_num_workers': 1,         # Reproducible fixed-slot tie choices
     'fixed_linearization_level': 2,
     'num_workers': 0,                # 0 = use all available cores

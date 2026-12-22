@@ -1,4 +1,8 @@
-# Fixed-roster CP-SAT model
+# Fixed-slot optimization
+
+The app solves each fixed slot with [minimum-cost flow](#minimum-cost-flow).
+The CP-SAT model described first defines the same objective. It stays in the
+source as the comparison baseline and rollback.
 
 The [product contract](product-contract.md) defines the booked groups and
 constraints. The February 2026 instructor-first prototype is superseded.
@@ -70,6 +74,53 @@ A timeout without proof of a required optimum fails the solve. For a lost
 claim, test the forced edge against the maximum coverage model before
 attributing the loss to coverage.
 
+## Minimum-cost flow
+
+Each booking sends one unit to an eligible instructor or, while allowed, to an
+unassigned arc. Each instructor passes on at most one unit, so groups stay
+fixed and nobody teaches twice. A pair is one unit with a coverage weight of
+two. [`slot_flow.py`](../solvers/python_cpsat/engine/slot_flow.py) holds the
+network and [`flow_priorities.py`](../solvers/python_cpsat/engine/flow_priorities.py)
+the priority order.
+
+| Priority | How flow enforces it |
+| --- | --- |
+| Eligibility, exclusions, Keep | Ineligible arcs never exist. Kept bookings and instructors are removed first. |
+| Coverage, then each claim rank | One flow per rank. Its node prices identify every assignment with the same optimum, and later stages can use only those. |
+| Claims in unlike units | Intersect the best assignments of each group and test whether a flow remains. |
+| Shortage draw | Residual paths find bookings that can still vary. Flows then follow the draw order. |
+| Maximum average | One flow over weighted score hundredths. |
+| Two-point limit and weakest score | Search the score floors. Each floor removes weaker arcs and one flow gives the best remaining total. |
+| Five-point familiarity | Residual shortest paths give every instructor's best slot total, and so each booking's best feasible score. |
+| Most familiar bookings, then highest total | See below. |
+
+Each claim rank is settled separately. The shortage draw uses powers of two
+for at most 16 bookings at a time and fixes each batch before the next.
+Settling the prices also proves each narrowed result independently of the
+OR-Tools status.
+
+**Where one flow is not enough.** Maximizing familiar bookings while the slot
+total stays above the fairness limit adds a constraint across the whole slot.
+A single flow can miss the exact answer. The solver uses combined flow
+objectives as an upper limit, tries exchanges between the two nearest flows
+and branches on one familiar assignment if a gap remains. It returns only a
+proven optimum. Branching is rare, but its worst case is exponential. The time
+limit still applies between flows, and reaching it fails the slot rather than
+returning an unproven result.
+
+**Exact ties.** Both optimizers agree on staffed bookings, claims, averages
+and the weakest score. When several assignments are equal under every rule,
+each picks one reproducibly, but not necessarily the same one. The recorded
+alternative and the minimum before fairness can then differ too. Even when
+the final assignment agrees, a tie at the maximum-average stage can change
+which bookings show a fairness explanation.
+
+**Rollback.** Set `fixed_optimizer` to `cp_sat` in
+[config.py](../solvers/python_cpsat/engine/config.py) and rebuild. For a single
+replay, set `config.fixed_optimizer` in `request.json`. The app never sets it.
+[Cutover tests](../backend/tests/test_slot_optimizer_cutover.py) run both
+through the isolated worker and check the downloads.
+
 ## Why these scores
 
 Rankings let staff order options without calibrating absolute scores. Linear
@@ -100,7 +151,8 @@ Current settings, from [config.py](../solvers/python_cpsat/engine/config.py)
 and `_resolve_time_limit_seconds` in
 [phase2_cpsat.py](../solvers/python_cpsat/engine/phase2_cpsat.py):
 
-- Fixed slots use one worker, canonical variable order and the default seed.
+- Fixed slots sort bookings and instructors by ID. The CP-SAT baseline uses one
+  worker, canonical variable order and the default seed.
   The legacy solver keeps its own worker configuration.
 - **Time limit:** by the number of groups and instructors left to optimize:
   20 s up to 75 of each, 30 s up to 250, 45 s up to 450, otherwise 60 s. A
@@ -110,13 +162,17 @@ and `_resolve_time_limit_seconds` in
 
 To compare solver changes, generate one job from synthetic inputs
 ([headless recipe](../examples/demo/README.md#run-headless)), then replay its
-saved request before and after the change:
+saved request before and after the change. The worker reads history evidence
+beside the result, so copy the whole job folder first:
 
 ```sh
-python -m solvers.python_cpsat.solver_wrapper DATA_DIR/jobs/JOB_ID/request.json SCRATCH/before/result.json
+cp -r DATA_DIR/jobs/JOB_ID SCRATCH/before
+python -m solvers.python_cpsat.solver_wrapper SCRATCH/before/request.json SCRATCH/before/result.json
 ```
 
-Use `after/` for the second run. Compare `matches`, `unassigned` and `summary`
+Use `after/` for the second run. To compare the two optimizers on seeded
+synthetic slots, with timings and memory, run
+`python scripts/compare_slot_optimizers.py`. Compare `matches`, `unassigned` and `summary`
 in `result.json`, or `classes_filled.csv`; paths and report timestamps differ
 anyway. The request points at the job's saved inputs, so keep that job folder.
 Replay skips the backend steps (assignment choice, history and pool
