@@ -14,6 +14,7 @@ from core.scoring.ranking_loader import reference_ids
 from .config import DATA_VALIDATION
 
 from .data_loader import (
+    adapted_precaution,
     DataLoader, _coerce_bool, _reject_duplicate_keys, _require_columns,
     _required_float, _required_id, _required_int,
 )
@@ -175,6 +176,8 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
     missing = {sid: [f for f in swimmer_fields if not str(row[f]).strip()]
                for sid, row in by_id.items()}
     for sid, fields in missing.items():
+        if "has_special_needs" in fields and adapted_precaution(by_id[sid]):
+            fields.remove("has_special_needs")
         if "skill_level" in fields and by_id[sid].get("level_review"):
             fields.append(by_id[sid]["level_review"])
     trait_ids = instructor_trait_ids(*reference_paths)
@@ -201,7 +204,7 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
         details = {sid: missing.get(sid, ['swimmer_record']) for sid in ids
                    if missing.get(sid, ['swimmer_record'])}
         if not ids:
-            details = {'class': ['registered_swimmers']}
+            details = {'class': ['roster_review' if row.get('roster_review') else 'registered_swimmers']}
         if problem:
             details["class"] = ["pair_limits"]
         if details:

@@ -137,7 +137,8 @@ def test_sixty_imported_locks_and_five_conflicts(tmp_path):
     csv.writer(out).writerows(students)
     files[STUDENTS_FILE] = out.getvalue()
     pool = PROFILES.splitlines()[0] + "\n" + "".join(
-        PROFILES.splitlines()[1].replace("00302", f"003{i:02}")[:-1] + "0\n" for i in range(57))
+        PROFILES.splitlines()[1].replace("00302", f"003{i:02}")[:-1] + ("0" if i >= 55 else "1") + "\n"
+        for i in range(57))
     client = TestClient(server.create_app(_test_services(tmp_path)))
     base, slots = preview(client, json.dumps(bundle), pool)
     options = selection(slots, [0], "keep")
@@ -152,7 +153,7 @@ def test_sixty_imported_locks_and_five_conflicts(tmp_path):
     assert client.post(base + "/run", json=dict(confirmed=True, revision=report["revision"])).status_code == 409
 
 
-def test_unverified_levels_and_failed_needs_are_held(tmp_path):
+def test_unverified_level_held_and_failed_needs_require_adapted_staff(tmp_path):
     import json
     bundle = json.loads(roster([3]))
     students = bundle["files"][STUDENTS_FILE]
@@ -162,11 +163,12 @@ def test_unverified_levels_and_failed_needs_are_held(tmp_path):
     options = selection(slots, [0])
     options["slots"]["0"]["levels"]["01000001"] = []
     done = generate(client, base, options)
-    assert done[0]["held"] == 2 and done[0]["assigned_groups"] == 1, done
+    assert done[0]["held"] == 1 and done[0]["assigned_groups"] == 2, done
     rows = list(csv.DictReader(io.StringIO(client.get(base + "/0.csv").text)))
     assert len(rows) == 3
     reasons = {r["class_id"]: r["match_reason"] for r in rows}
-    assert "has_special_needs" in reasons["000000"]
+    assert next(r for r in rows if r["class_id"] == "000000")["instructor_id"]
+    assert any("Data capture failed" in w for w in client.get("/api/weekly").json()["warnings"])
     assert "RSS unconfirmed" in reasons["000001"]
 
 

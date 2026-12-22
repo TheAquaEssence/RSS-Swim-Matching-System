@@ -59,6 +59,8 @@ def request_warnings(swimmers_csv: str, instructors_csv: str, *, already_reviewe
         exclusion_names[name.casefold()] += count
     warnings = []
     for row in csv.DictReader(io.StringIO(swimmers_csv, newline="")):
+        if row.get("adapted_precaution") == "1" and not row.get("has_special_needs", "").strip():
+            warnings.append(f"Swimmer {row.get('swimmer_id') or '?'} — support unknown. Use adapted-qualified staff only.")
         notes = (row.get("notes") or "").strip()
         if not notes:
             continue

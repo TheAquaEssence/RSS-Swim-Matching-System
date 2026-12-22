@@ -265,7 +265,7 @@ def import_classes(partner_csv_text: str) -> tuple[str, list[str]]:
         # One output row per instructor (multi-instructor classes get split).
         if len(instructor_names) > 1:
             warnings.append(
-                f"Row {row_num}: '{class_name}' has {len(instructor_names)} "
+                f"Row {row_num}: class {class_id} has {len(instructor_names)} "
                 f"instructors — split into {len(instructor_names)} rows"
             )
 
@@ -339,6 +339,7 @@ SWIMMERS_INTERNAL_HEADERS = [
     "notes",
     "pair_id",
     "registered_class_name",
+    "adapted_precaution",
 ]
 
 
@@ -360,6 +361,7 @@ def import_students(
     partner_csv_text: str,
     *,
     verified_capture_statuses: bool = False,
+    support: Mapping[str, tuple[str, str]] | None = None,
     special_needs_capture: Mapping[str, bool] | None = None,
     preserve_missing: bool = True,
     allow_class_level_inference: bool = False,
@@ -397,7 +399,7 @@ def import_students(
             raise ValueError(f"Partner Students CSV row {row_num} has extra fields")
         status = (row.get("Status") or "").strip()
         if status.lower() != "active":
-            key = status or "(blank)"
+            key = "not active" if verified_capture_statuses else status or "(blank)"
             skipped_statuses[key] = skipped_statuses.get(key, 0) + 1
             continue
 
@@ -414,7 +416,8 @@ def import_students(
         if not first_name or not last_name:
             warnings.append(f"Row {row_num}: complete the name for swimmer {swimmer_id}.")
 
-        label = f"Row {row_num}: {first_name} {last_name} ({swimmer_id})"
+        label = (f"Student row {row_num} ({swimmer_id})" if verified_capture_statuses
+                 else f"Row {row_num}: {first_name} {last_name} ({swimmer_id})")
         captured = capture.get(swimmer_id)
         if verified_capture_statuses:
             # Only the versioned bundle validator verifies text/status consistency.
@@ -422,7 +425,23 @@ def import_students(
             if row["Notes Capture Status"] not in {"captured", "blank"}:
                 warnings.append(f"{label}: Notes unavailable. Verify instructor requests before matching.")
         needs, details = normalize_needs(row, special_needs_col, captured)
-        if needs == "":
+        precaution = False
+        if verified_capture_statuses:
+            special, disabilities = (support or {}).get(
+                swimmer_id, (row["Special Needs Capture Status"], "not_captured")
+            )
+            if "captured" in (special, disabilities):
+                needs = True
+            elif (special, disabilities) == ("blank", "blank"):
+                needs = False
+            else:
+                needs, precaution = "", True
+            if needs is not False:
+                problem = "Data capture failed. " if "failed" in (special, disabilities) else ""
+                decision = "Unknown. " if precaution else ""
+                warnings.append(f"{label}: {problem}Special Needs {special}, Disabilities {disabilities}. "
+                                f"{decision}Use adapted-qualified staff only.")
+        elif needs == "":
             warnings.append(f"{label}: review Special Needs and confirm whether adapted teaching is required.")
         notes, request_warning = normalize_request(row.get("Notes"))
         if request_warning:
@@ -444,6 +463,7 @@ def import_students(
             "skill_level": skill_level,
             "age": age,
             "has_special_needs": needs,
+            "adapted_precaution": "1" if precaution else "",
             "special_needs_details": details,
             "notes": notes,
             "pair_id": "",
@@ -530,7 +550,7 @@ def import_instructors(partner_csv_text: str) -> tuple[str, list[str]]:
         seen_ids.add(instructor_id_raw)
         status = str(row.get("Status", "")).strip()
         if status and status.lower() != "active":
-            warnings.append(f"Row {row_num}: skipped (Status={status!r})")
+            warnings.append(f"Row {row_num}: skipped (staff status is not active)")
             continue
 
         instructor_id = instructor_id_raw
@@ -539,7 +559,7 @@ def import_instructors(partner_csv_text: str) -> tuple[str, list[str]]:
         if has_position_column and position:
             if not is_editable_instructor_position(position):
                 warnings.append(
-                    f"Row {row_num}: skipped (Position={position!r}; expected one of {list(EDITABLE_INSTRUCTOR_POSITION_VALUES)})"
+                    f"Row {row_num}: skipped (expected a position from {list(EDITABLE_INSTRUCTOR_POSITION_VALUES)})"
                 )
                 continue
         elif (

@@ -18,10 +18,44 @@
   }
 
   function importSummary(result) {
-    const { bookings, swimmers, empty_classes } = result.roster_counts;
-    return `Imported: ${bookings} bookings · ${swimmers} enrolled swimmers · ${empty_classes} classes without enrollment · `
+    if (result.review_only) return `${result.held_classes} classes held for review. Selected files unchanged.`;
+    const { bookings, swimmers, empty_classes, held_classes = 0 } = result.roster_counts;
+    return `Imported: ${bookings} bookings · ${swimmers} enrolled swimmers · ${empty_classes} classes without enrollment · ${held_classes} held for review · `
       + `${result.pairings_imported} historical pairings. Confirm which instructors are available for this slot.`;
   }
+
+  window.showJackrabbitEvidence = function (result) {
+    const panel = document.getElementById("jackrabbitEvidence");
+    panel.replaceChildren();
+    panel.hidden = !result.retry_summary;
+    if (panel.hidden) return;
+    const [totals, ...groups] = result.retry_summary.split("\n");
+    const summary = document.createElement("p");
+    summary.textContent = result.review_only ? `Review only. Selected files unchanged. ${totals}` : totals;
+    panel.append(summary);
+    if (groups.length) {
+      const list = document.createElement("ul");
+      for (const group of groups) {
+        const item = document.createElement("li");
+        item.textContent = group;
+        list.append(item);
+      }
+      panel.append(list);
+    }
+    if (result.warnings?.length) {
+      const details = document.createElement("details");
+      details.open = result.warnings.some(message => message.includes("adapted-qualified") || message.includes("held for review"));
+      const heading = document.createElement("summary");
+      heading.textContent = `Review ${result.warnings.length} import warnings`;
+      details.append(heading);
+      for (const warning of result.warnings) {
+        const line = document.createElement("p");
+        line.textContent = warning;
+        details.append(line);
+      }
+      panel.append(details);
+    }
+  };
 
   function renderImportWarnings(output, warnings) {
     output.replaceChildren();
@@ -47,7 +81,7 @@
 
     try {
       if (file.name !== "aqua_essence_jackrabbit_export.json") {
-        throw new Error("Choose aqua_essence_jackrabbit_export.json from Jackrabbit Exporter 1.1.0.");
+        throw new Error("Choose aqua_essence_jackrabbit_export.json from Jackrabbit Exporter.");
       }
       const form = new FormData();
       form.append("file", file, file.name);
@@ -62,12 +96,13 @@
         throw new Error(result?.error || "The Jackrabbit export could not be imported.");
       }
 
-      setImportStatus(importSummary(result), "valid");
+      window.showJackrabbitEvidence(result);
+      setImportStatus(importSummary(result), result.review_only ? "missing" : "valid");
       await window.AquaSettingsFiles.refreshUiFromHost();
 
       const warnings = Array.isArray(result.warnings) ? result.warnings : [];
       const output = document.getElementById("output");
-      if (output && warnings.length) {
+      if (output && !result.retry_summary && warnings.length) {
         renderImportWarnings(output, warnings);
       }
     } catch (error) {

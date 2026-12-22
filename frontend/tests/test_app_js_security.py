@@ -398,7 +398,7 @@ def test_settings_files_exposes_frozen_namespace_and_owns_file_workflows():
         assert f"    {member}," in source
     assert 'window.AquaDesktop?.dialogs?.openInputFile' in source
     assert 'selected_path: selected.path' in source
-    assert 'postJson("/api/pick_file", { purpose: purposeKey })' in source
+    assert 'postJson("/api/pick_file", { purpose: purposeKey, require_evidence })' in source
     assert 'wireAction("/api/clear_file", "classes", "classesClearButton");' in source
     assert 'fetch("/api/settings/use_db_instructors"' in source
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-import secrets
 import shutil
 import sqlite3
 from copy import deepcopy
@@ -15,6 +14,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from backend.jackrabbit_roster import build_fixed_roster
+from backend.jackrabbit_staging import new_import_directory
 
 from backend.jackrabbit_bundle import (
     CLASSES_FILE,
@@ -153,11 +153,21 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
 
             classes_csv, class_warnings = deps.import_classes(bundle.files[CLASSES_FILE])
             swimmers_csv, swimmer_warnings = deps.import_students(
-                bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version == 2,
+                bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version >= 2,
+                support=bundle.staging.support if bundle.staging else None,
             )
+            stage = bundle.staging
+            if stage and not next(csv.DictReader(io.StringIO(classes_csv)), None):
+                # Every class is held outside a verified slot. Never replace working inputs.
+                staged = new_import_directory(deps.app_data_root)
+                stage.save(staged)
+                staged = None
+                return JSONResponse({"ok": True, "review_only": True, "format_version": 3,
+                                     "retry_summary": stage.summary, "warnings": list(bundle.warnings) + swimmer_warnings,
+                                     "held_classes": len(stage.held)}, headers=deps.no_cache_headers)
             _require_converted_rows(CLASSES_FILE, classes_csv)
             _require_converted_rows(STUDENTS_FILE, swimmers_csv)
-            roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE])
+            roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE], held=stage.held if stage else None)
             classes_csv = roster.classes_csv
             supplemented_staff_csv, supplementation_warnings, supplemented_count = (
                 _supplement_staff_from_classes(
@@ -167,11 +177,10 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             )
             instructors_csv, instructor_warnings = deps.import_instructors(supplemented_staff_csv)
 
-            import_dir = deps.app_data_root / "data" / "imports" / f"jackrabbit_{secrets.token_hex(16)}"
-            if not import_dir.resolve().is_relative_to(deps.app_data_root.resolve()):
-                raise OSError("Invalid import directory")
-            import_dir.mkdir(parents=True, exist_ok=False)
+            import_dir = new_import_directory(deps.app_data_root)
             staged = import_dir
+            if stage:
+                stage.save(import_dir)
             classes_path = import_dir / "classes.csv"
             swimmers_path = import_dir / "swimmers.csv"
             instructors_path = import_dir / "instructors.csv"
@@ -227,6 +236,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 {
                     "ok": True,
                     "format_version": bundle.format_version,
+                    "retry_summary": stage.summary if stage else None,
                     "exporter_version": bundle.exporter_version,
                     "row_counts": bundle.row_counts,
                     "roster_counts": roster.counts,

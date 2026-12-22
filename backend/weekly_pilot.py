@@ -56,11 +56,13 @@ class PilotSlot:
     links: list[dict]
     pool: set[str]
     overlap: bool
+    held: dict[str, str] | None = None
 
     def roster(self):
         return build_fixed_roster(
             csv_text(self.rows, self.rows[0].keys()),
             csv_text(self.links, FILE_HEADERS[PAIRINGS_FILE]),
+            held=self.held,
         )
 
 
@@ -73,6 +75,10 @@ def weekly_slots(bundle, monday, ranges):
     seen = {}
     outside = set()
     for row in classes:
+        if bundle.staging and (not row["start_date"] or not row["end_date"]):
+            warnings.append(f"Class {row['class_id']} held for review — verify dates.")
+            seen[row["class_id"]] = None
+            continue
         weekday, start, end = slot_key(row)
         day = monday + timedelta(days=DAYS.index(weekday))
         first, last = date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
@@ -110,5 +116,6 @@ def weekly_slots(bundle, monday, ranges):
         active = [link for cid in ids for link in members[cid]]
         pool = {iid for iid, a, b in ranges.get(day, []) if a <= start and b >= end}
         overlap = any(d == day and s != start and start < e and s < end for d, s, e in slots)
-        planned.append(PilotSlot(day, start, rows, active, pool, overlap))
+        held = {cid: bundle.staging.held[cid] for cid in ids if bundle.staging and cid in bundle.staging.held}
+        planned.append(PilotSlot(day, start, rows, active, pool, overlap, held))
     return planned, warnings

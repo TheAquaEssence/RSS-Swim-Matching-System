@@ -3,9 +3,8 @@
 import json
 
 from core.roster_scope import InputValidationError
-from solvers.python_cpsat.engine.config import DATA_VALIDATION
 from solvers.python_cpsat.engine.data_loader import (
-    DataLoader, _coerce_bool, _require_columns, _required_float, _required_id,
+    DataLoader, adapted_precaution, _coerce_bool, _require_columns, _required_id,
 )
 from solvers.python_cpsat.engine.notes_parser import notes_exclude_instructor
 from solvers.python_cpsat.engine.partial_roster import (
@@ -47,17 +46,18 @@ def keep_validator(swimmers_path, instructors_path, reference_paths):
         members = []
         for sid in ids:
             swimmer_row, swimmer = swimmers.get(sid, (None, None))
-            if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name', 'age', 'skill_level', 'has_special_needs')):
+            if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name', 'age', 'skill_level')) or (
+                not swimmer.get('has_special_needs', '').strip() and not adapted_precaution(swimmer)
+            ):
                 raise InputValidationError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
-            members.append(_review_swimmer(sid, swimmer, swimmer_row))
+            member = _review_swimmer(sid, swimmer, swimmer_row)
+            members.append(member)
             name = f"{instructor['first_name']} {instructor['last_name']}".strip()
             if notes_exclude_instructor(swimmer.get("notes", ""), name):
                 raise InputValidationError("Swimmer exclusion prevents Keep. Choose Reassign.")
-            age = _required_float(swimmer['age'], 'age', swimmer_row,
-                                  minimum=DATA_VALIDATION['min_age'], maximum=DATA_VALIDATION['max_age'])
             if qualification_gaps(
-                age=age,
-                has_special_needs=_coerce_bool(swimmer['has_special_needs'], 'has_special_needs', swimmer_row),
+                age=member.age,
+                has_special_needs=member.has_special_needs is not False,
                 can_teach_babies=can_teach_babies,
                 can_teach_adults=can_teach_adults,
                 can_teach_adapted=can_teach_adapted,

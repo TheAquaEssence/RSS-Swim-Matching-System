@@ -189,6 +189,11 @@ def _optional_text(value) -> str:
     return str(value).strip() if _has_value(value) else ''
 
 
+def adapted_precaution(row):
+    """Only an explicitly staged unknown may proceed under the qualification guard."""
+    return row.get("adapted_precaution") == "1" and not row.get("has_special_needs", "").strip()
+
+
 def _coerce_bool(
     value,
     field_name: str,
@@ -264,7 +269,7 @@ class Swimmer:
     swimmer_type_id: str
     skill_level: int
     age: float
-    has_special_needs: bool
+    has_special_needs: bool | None
     notes: str
     pair_id: Optional[int] = None
 
@@ -609,7 +614,7 @@ class DataLoader:
                     minimum=DATA_VALIDATION['min_age'],
                     maximum=DATA_VALIDATION['max_age'],
                 ),
-                has_special_needs=_coerce_bool(
+                has_special_needs=None if adapted_precaution(row) else _coerce_bool(
                     row['has_special_needs'], 'has_special_needs', row_number
                 ),
                 notes=(
