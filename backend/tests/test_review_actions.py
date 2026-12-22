@@ -323,13 +323,14 @@ def test_release_preview_recovers_coverage_without_releasing_keep(client):
     files = payload["files"]
     files[CLASSES_FILE] = files[CLASSES_FILE].replace(",00301,", ",,")
     header, first, second = csv.reader(io.StringIO(files[STUDENTS_FILE]))
-    second[10] = "Synthetic adapted"
-    second[12] = "captured"
+    # Both v2 swimmers need adapted coverage. Only the second needs baby coverage.
+    second[6] = "1"
     out = io.StringIO()
     csv.writer(out).writerows([header, first, second])
     files[STUDENTS_FILE] = out.getvalue()
     pool = (
-        PROFILES.replace("00302", "00300") + PROFILES.splitlines()[1].replace("00302", "00301")[:-1] + "0\n"
+        PROFILES.replace("00302", "00300").replace(",0,0,0,0,1\n", ",0,0,1,0,1\n")
+        + PROFILES.splitlines()[1].replace("00302", "00301") + "\n"
     )
     base, slots = preview(client, json.dumps(payload), pool)
     before = generate(client, base, selection(slots, [0], "keep"))

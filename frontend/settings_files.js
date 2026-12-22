@@ -43,14 +43,16 @@
     if (isFilePickerBusy) return { ok: false, busy: true };
     isFilePickerBusy = true;
     try {
+      const require_evidence = ["classes", "swimmers", "instructors", "historical_pairings"].includes(purposeKey)
+        && Boolean(document.getElementById("requireJackrabbitEvidence")?.checked);
       const nativeOpenInputFile = window.AquaDesktop?.dialogs?.openInputFile;
       if (typeof nativeOpenInputFile === "function") {
         const selected = await nativeOpenInputFile(purposeKey);
         if (selected?.cancelled) return { ok: false, cancelled: true };
         if (typeof selected?.path !== "string") return { ok: false, error: "Invalid native dialog response" };
-        return await postJson("/api/pick_file", { purpose: purposeKey, selected_path: selected.path }) ?? {};
+        return await postJson("/api/pick_file", { purpose: purposeKey, selected_path: selected.path, require_evidence }) ?? {};
       }
-      return await postJson("/api/pick_file", { purpose: purposeKey }) ?? {};
+      return await postJson("/api/pick_file", { purpose: purposeKey, require_evidence }) ?? {};
     } catch (error) {
       return { ok: false, error: String(error) };
     } finally {
@@ -266,6 +268,8 @@
       const output = document.getElementById("output");
       const result = await safePickFile(purposeKey);
       if (result?.busy || result?.cancelled) return;
+      if (result?.ok) window.showJackrabbitEvidence?.(result);
+      if (result?.review_only) return;
       if (!result?.ok && output) {
         output.textContent = `Pick failed for "${purposeKey}".\n\n${JSON.stringify(result, null, 2)}`;
       }

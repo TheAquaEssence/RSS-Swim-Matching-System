@@ -109,7 +109,7 @@ def _get_unassigned_reason(swimmer, instructors):
         # With no capabilities, the gaps are everything this swimmer requires.
         required = qualification_gaps(
             age=swimmer.age,
-            has_special_needs=swimmer.has_special_needs,
+            has_special_needs=swimmer.has_special_needs is not False,
             can_teach_babies=False,
             can_teach_adults=False,
             can_teach_adapted=False,

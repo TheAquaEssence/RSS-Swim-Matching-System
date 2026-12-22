@@ -19,11 +19,15 @@ def prepare_week(bundle_path, availability_path, profiles_path, monday, root, hi
     with bundle_path.open("rb") as source:
         bundle = parse_jackrabbit_bundle(source.read(MAX_BUNDLE_BYTES + 1))
     warnings = list(bundle.warnings)
+    if bundle.staging:
+        bundle.staging.save(root)
+        warnings.insert(0, bundle.staging.summary)
     profiles = read_instructor_pool(profiles_path, warnings)
     if not profiles or "primary_color_id" not in next(iter(profiles.values())):
         raise ValueError("Supply complete instructor profiles with teaching qualifications")
     swimmers, messages = import_students(
-        bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version == 2,
+        bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version >= 2,
+        support=bundle.staging.support if bundle.staging else None,
     )
     warnings.extend(messages)
     students = list(csv.DictReader(io.StringIO(swimmers, newline="")))

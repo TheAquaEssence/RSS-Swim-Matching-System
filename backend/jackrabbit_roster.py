@@ -16,7 +16,8 @@ class RosterImport:
     counts: dict[str, int]
 
 
-def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
+def build_fixed_roster(classes_csv: str, enrollments_csv: str, *, held=None) -> RosterImport:
+    held = held or {}
     reader = csv.DictReader(io.StringIO(classes_csv, newline=""))
     headers = list(reader.fieldnames or [])
     classes: dict[str, dict] = {}
@@ -70,11 +71,16 @@ def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
         group = members[class_id]
         row["swimmer_1_id"] = group[0] if group else ""
         row["swimmer_2_id"] = group[1] if len(group) == 2 else ""
-        if not group:
+        if held:
+            row["roster_review"] = held.get(class_id, "")
+        if not group and class_id not in held:
             warnings.append(f"Class {class_id}: missing active enrollment information; no swimmers assigned to this class.")
 
     output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=[*headers, "swimmer_1_id", "swimmer_2_id", "existing_assignments"], lineterminator="\n")
+    fields = [*headers, "swimmer_1_id", "swimmer_2_id", "existing_assignments"]
+    if held:
+        fields.append("roster_review")
+    writer = csv.DictWriter(output, fieldnames=fields, lineterminator="\n")
     writer.writeheader()
     writer.writerows(classes.values())
     history = io.StringIO(newline="")
@@ -84,6 +90,8 @@ def build_fixed_roster(classes_csv: str, enrollments_csv: str) -> RosterImport:
     counts = {
         "bookings": sum(bool(group) for group in members.values()),
         "swimmers": len(swimmer_classes),
-        "empty_classes": sum(not group for group in members.values()),
+        "empty_classes": sum(not group and cid not in held for cid, group in members.items()),
     }
+    if held:
+        counts["held_classes"] = len(held)
     return RosterImport(output.getvalue(), history.getvalue(), warnings, counts)

@@ -46,7 +46,7 @@ def instructor_qualification_gaps(
 ) -> tuple[Qualification, ...]:
     return qualification_gaps(
         age=swimmer.age,
-        has_special_needs=swimmer.has_special_needs,
+        has_special_needs=swimmer.has_special_needs is not False,
         can_teach_babies=instructor.can_teach_babies,
         can_teach_adults=instructor.can_teach_adults,
         can_teach_adapted=instructor.can_teach_adapted,

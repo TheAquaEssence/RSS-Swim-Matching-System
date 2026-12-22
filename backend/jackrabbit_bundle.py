@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from backend.jackrabbit_staging import Staging
 
 
 BUNDLE_FORMAT = "aqua-essence-jackrabbit-export"
-SUPPORTED_FORMAT_VERSIONS = (1, 2)
+SUPPORTED_FORMAT_VERSIONS = (1, 2, 3)
 EXPORTER_NAME = "Jackrabbit Exporter"
-EXPECTED_EXPORTER_VERSION = "1.1.0"
+SIDECAR_FORMAT = "aqua-essence-jackrabbit-evidence"
 EXPECTED_BUNDLE_FILENAME = "aqua_essence_jackrabbit_export.json"
 MAX_BUNDLE_BYTES = 25 * 1024 * 1024
 
@@ -55,6 +61,7 @@ class JackrabbitBundle:
     files: dict[str, str]
     row_counts: dict[str, int]
     warnings: tuple[str, ...]
+    staging: Staging | None = None
 
 
 def _validate_exported_at(value: object) -> str:
@@ -82,13 +89,13 @@ def _validate_csv(filename: str, csv_text: str, *, version: int, require_rows: b
         rows = csv.reader(io.StringIO(csv_text, newline=""), strict=True)
         header = next(rows, None)
         expected_header = list(FILE_HEADERS[filename])
-        check_capture = filename == STUDENTS_FILE and version == 2
+        check_capture = filename == STUDENTS_FILE and version >= 2
         if check_capture:
             expected_header.extend(f"{field} Capture Status" for field in CAPTURE_FIELDS)
         if header != expected_header:
             raise ValueError(
                 f"{filename} header does not match format version {version}; "
-                f"expected {expected_header!r}, received {header!r}"
+                f"expected {expected_header!r}"
             )
 
         row_count = 0
@@ -117,49 +124,70 @@ def _validate_csv(filename: str, csv_text: str, *, version: int, require_rows: b
     return row_count
 
 
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return obj
+
+
+def _metadata(raw, sidecar=False):
+    if not raw or len(raw) > MAX_BUNDLE_BYTES:
+        raise ValueError("The Jackrabbit export is empty or exceeds the 25 MB limit")
+    try:
+        payload = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_object)
+    except (ValueError, RecursionError):
+        raise ValueError("The selected file is not a valid Jackrabbit export bundle") from None
+    if not isinstance(payload, dict) or payload.get("format") != (SIDECAR_FORMAT if sidecar else BUNDLE_FORMAT):
+        raise ValueError("Unsupported Jackrabbit export format")
+    version = payload.get("format_version")
+    if type(version) is not int or version not in SUPPORTED_FORMAT_VERSIONS or (sidecar and version != 3):
+        raise ValueError("Unsupported Jackrabbit export version")
+    if version == 3:
+        if set(payload) != {"format", "format_version", "exported_at", "exporter", "evidence",
+                            "csv" if sidecar else "files"}:
+            raise ValueError("Invalid Jackrabbit v3 export. Include evidence and the required metadata.")
+    elif "evidence" in payload:
+        raise ValueError("Evidence requires format version 3")
+    _validate_exported_at(payload.get("exported_at"))
+    exporter = payload.get("exporter")
+    if not isinstance(exporter, dict) or exporter.get("name") != EXPORTER_NAME:
+        raise ValueError("Unsupported exporter name")
+    if set(exporter) != {"name", "version"} or not isinstance(exporter["version"], str) or not re.fullmatch(
+        r"1\.[1-9][0-9]*\.(?:0|[1-9][0-9]*)", exporter["version"]
+    ):
+        raise ValueError("Unsupported exporter version. Use a stable release from 1.1.0 up to, excluding, 2.0.0.")
+    return payload
+
+
+def parse_jackrabbit_sidecar(filename: str, raw: bytes, companion: bytes) -> JackrabbitBundle:
+    """Check the original bytes, including any BOM and line endings, before decoding."""
+    from backend.jackrabbit_staging import stage_evidence
+
+    payload = _metadata(companion, sidecar=True)
+    if filename not in KNOWN_FILES or len(raw) > MAX_BUNDLE_BYTES or payload["csv"] != {
+        "name": filename, "sha256": hashlib.sha256(raw).hexdigest()
+    }:
+        raise ValueError("The evidence companion does not match this CSV. Select the original pair.")
+    try:
+        files = {filename: raw.decode("utf-8-sig")}
+    except UnicodeError:
+        raise ValueError("Choose the original UTF-8 CSV.") from None
+    count = _validate_csv(filename, files[filename], version=3, require_rows=filename in REQUIRED_DATA_FILES)
+    stage = stage_evidence(payload["evidence"], files)
+    return JackrabbitBundle(3, EXPORTER_NAME, payload["exporter"]["version"], payload["exported_at"],
+                            files, {filename: count}, tuple(stage.warnings), stage)
+
+
 def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
     """Decode and strictly validate one supported exporter bundle."""
+    from backend.jackrabbit_staging import stage_evidence
 
-    if not raw:
-        raise ValueError("The Jackrabbit export is empty")
-    if len(raw) > MAX_BUNDLE_BYTES:
-        raise ValueError("The Jackrabbit export exceeds the 25 MB limit")
-
-    try:
-        payload = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("The selected file is not a valid Jackrabbit export bundle") from exc
-
-    if not isinstance(payload, dict):
-        raise ValueError("The Jackrabbit export bundle must be a JSON object")
-    if payload.get("format") != BUNDLE_FORMAT:
-        raise ValueError(
-            f"Unsupported Jackrabbit export format {payload.get('format')!r}; "
-            f"expected {BUNDLE_FORMAT!r}"
-        )
-    version = payload.get("format_version")
-    if type(version) is not int or version not in SUPPORTED_FORMAT_VERSIONS:
-        raise ValueError(
-            f"Unsupported Jackrabbit export version {version!r}; "
-            "this app supports versions 1 and 2"
-        )
-
-    exported_at = _validate_exported_at(payload.get("exported_at"))
-    exporter = payload.get("exporter")
-    if not isinstance(exporter, dict):
-        raise ValueError("The Jackrabbit export is missing exporter metadata")
-    exporter_name = str(exporter.get("name", "")).strip()
-    exporter_version = str(exporter.get("version", "")).strip()
-    if exporter_name != EXPORTER_NAME:
-        raise ValueError(
-            f"Unsupported exporter name {exporter_name!r}; expected {EXPORTER_NAME!r}"
-        )
-    if exporter_version != EXPECTED_EXPORTER_VERSION:
-        raise ValueError(
-            f"Unsupported exporter version {exporter_version!r}; "
-            f"this app requires {EXPECTED_EXPORTER_VERSION!r}"
-        )
-
+    payload = _metadata(raw)
+    version = payload["format_version"]
+    exported_at = payload["exported_at"]
+    exporter_name = payload["exporter"]["name"]
+    exporter_version = payload["exporter"]["version"]
     files = payload.get("files")
     if not isinstance(files, dict):
         raise ValueError("The Jackrabbit export is missing its files object")
@@ -171,7 +199,7 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
         if missing_files:
             details.append(f"missing {missing_files}")
         if unknown_files:
-            details.append(f"unsupported {unknown_files}")
+            details.append("unsupported filenames")
         raise ValueError(
             "The Jackrabbit export files object must contain exactly the four "
             f"format-version-1 filenames ({'; '.join(details)})"
@@ -201,6 +229,9 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
                 "The historical pairings payload is header-only; no history was imported."
             )
 
+    stage = stage_evidence(payload["evidence"], normalized_files) if version == 3 else None
+    if stage:
+        warnings.extend(stage.warnings)
     return JackrabbitBundle(
         format_version=version,
         exporter_name=exporter_name,
@@ -209,4 +240,5 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
         files=normalized_files,
         row_counts=row_counts,
         warnings=tuple(warnings),
+        staging=stage,
     )

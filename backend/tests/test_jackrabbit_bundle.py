@@ -66,7 +66,7 @@ def test_students_and_classes_require_data_rows():
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"version": 3}, "Unsupported Jackrabbit export version"),
+        ({"version": 4}, "Unsupported Jackrabbit export version"),
         ({"version": True}, "Unsupported Jackrabbit export version"),
         ({"bundle_format": "something-else"}, "Unsupported Jackrabbit export format"),
         ({"exported_at": "not-a-date"}, "ISO-8601"),
@@ -329,7 +329,7 @@ def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_p
 
 
 @pytest.mark.parametrize(("status", "expected"), [
-    ("captured", "True"), ("blank", "False"), ("failed", ""), ("not_captured", ""),
+    ("captured", "True"), ("blank", ""), ("failed", ""), ("not_captured", ""),
 ])
 def test_v2_needs_evidence_is_independent_of_missing_notes(tmp_path, status, expected):
     files = _complete_files()

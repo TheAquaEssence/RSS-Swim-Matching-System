@@ -16,15 +16,19 @@ Aqua Essence owns bundle validation, CSV conversion, source selection, and
 database import. The exporter owns browser permissions, Jackrabbit page
 extraction, buffering, and bundle generation.
 
-The development importer accepts Jackrabbit Exporter 1.1.0 bundles with
-format version 1 or 2. The released 0.2.0 contract remains version 1.
+The development reader accepts format versions 1, 2 and 3 from stable
+Jackrabbit Exporter releases `>=1.1.0,<2.0.0`. This compatibility window
+starts with the existing exporter and excludes the next major release.
+Use three decimal components without leading zeros or prerelease suffixes.
+The declared format still controls exact headers and evidence validation.
+The released 0.2.0 contract remains version 1. Exporter v3 output is disabled.
 
 The only supported bundle handoff is
-`aqua_essence_jackrabbit_export.json`, produced by Jackrabbit Exporter 1.1.0,
+`aqua_essence_jackrabbit_export.json`, produced by a compatible exporter,
 with:
 
 - `format`: `aqua-essence-jackrabbit-export`
-- `format_version`: `1` or `2`
+- `format_version`: `1`, `2` or `3`
 - `exporter`: `{"name": "Jackrabbit Exporter", "version": "1.1.0"}`
 - `exported_at`: a timezone-aware ISO-8601 timestamp
 - a `files` object containing the CSV payloads below
@@ -53,11 +57,68 @@ Each status applies to its own field and student.
 | Status | Required text | Import behavior |
 | --- | --- | --- |
 | `captured` | Nonempty | Review notes using existing request rules. A Special Needs description requires adapted teaching. |
-| `blank` | Empty | The source was read successfully. Blank Special Needs means adapted teaching is not required. |
+| `blank` | Empty | The source was read successfully. Blank Special Needs confirms only that field. Disabilities remains unknown. |
 | `failed` or `not_captured` | Empty | Warn about missing notes. Leave adapted teaching unknown for missing Special Needs evidence. |
 
 Contradictory text and status reject the bundle before any source changes.
 Version 1 still treats an empty Special Needs field as unknown.
+
+### Version 3 evidence and standalone CSVs
+
+[Issue 140](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/140)
+uses the [synthetic exporter example](../backend/tests/fixtures/jackrabbit-v3.json)
+and [strict wire schema](../backend/jackrabbit_evidence.py). A bundle keeps
+the four v2 CSVs and adds `evidence`. A standalone export pairs the original
+CSV with `<filename>.evidence.json` in the same folder. The companion uses
+`format` value `aqua-essence-jackrabbit-evidence`, version 3, the same
+timestamp and exporter metadata, a `csv` object with `name` and lowercase
+`sha256`, and evidence scoped to that one file.
+
+In **Individual files**, check **Require a v3 .evidence.json companion**
+when expecting v3. Choose the CSV. The app always checks an adjacent companion
+against the exact bytes before decoding, including any BOM and line endings.
+A mismatch or a missing required companion leaves the current selection intact.
+Without that checkbox, a bare CSV follows the existing file path because its
+headers cannot identify v3. Keep the original filenames. A classes companion
+can supply verified member IDs. A pairings companion selected for history
+contributes only archived enrollment links. Enrollment proves no lessons.
+
+Each successful import snapshots evidence alongside converted inputs in
+[private app data](privacy-and-data-retention.md). The exporter alone retries.
+The app shows affected records, distinct failed fields, recoveries and unresolved
+counts overall and per file. It groups remaining fields by exact string ID.
+Class and student IDs retain leading zeros. For a past enrollment the exporter
+uses a staff ID and class ID separated by `|`. A shared source read can supply
+several fields. The wire summary identifies only unresolved fields individually.
+A null retry summary means unavailable. Never infer zero failures from it.
+
+The reader uses the agreed normalized schema. The earlier proposed draft
+carried display strings and `contract_status`. It is incompatible. The agreed
+schema keeps originals with ISO dates, local 24-hour times and weekdays.
+Derived or ambiguous schedules cannot establish a slot. The synthetic example
+has no active class status and no verified single meeting, so the bundle stages
+for review and leaves the working selection unchanged. With a verified slot,
+unread, incomplete or conflicting membership stays held and unassigned through
+export. Without a verified slot, the class stays in the import review and
+evidence snapshot. Other valid bookings can proceed.
+
+Only listed size 1 or 2 reaches the matching input. Unknown size triggers
+review and carries no private preference. Retry missing purchased size in
+the exporter where possible. A class-name ratio supplies no purchase evidence.
+The snapshot retains all skill candidates, independent support statuses,
+age precision and the supplied reference date. Export time cannot supply
+an age reference date. Only two verified support blanks clear the requirement.
+Either positive requires adapted qualification. In v2 and v3 an unresolved
+requirement stays unknown and restricts matching to adapted-qualified staff.
+The existing v1 and unversioned blank-field review holds remain in place.
+Disabilities contains status and a reason category only.
+
+Phase 8A does not choose a current skill from candidates, calculate age at
+lesson dates, award purchased-type priority or suggest missing members.
+[Issue 146](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/146)
+still covers the broader correction, review, alternative-assignment and
+general-note changes. Keep v3 output disabled pending coordinated rollout.
+Local checks establish neither live capture completeness nor Windows packaging.
 
 ### Locked format-version-1 headers
 

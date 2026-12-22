@@ -272,7 +272,7 @@
       ].join(" · ");
       const notes = byId("weekWarnings");
       notes.hidden = !warnings.length;
-      notes.open = false;
+      notes.open = warnings.some(message => message.startsWith("Exporter retry"));
       notes.querySelector("summary").textContent = "Import warnings (" + warnings.length + ")";
       notes.querySelector("ul").replaceChildren(...warnings.map(message => node("li", message)));
       byId("weekAssignments").href = "/api/weekly/" + report.id + "/assignments.csv";

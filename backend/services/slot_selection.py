@@ -72,7 +72,8 @@ def detect_slots(bundle, pool):
             yield None, meta, warnings
         else:
             meta.update(start=f"{start//60:02}:{start%60:02}", end=f"{(start+30)//60:02}:{(start+30)%60:02}")
-            yield PilotSlot(date.fromisoformat(first), start, rows, links, pool, False), meta, warnings
+            held = {cid: bundle.staging.held[cid] for cid in ids if bundle.staging and cid in bundle.staging.held}
+            yield PilotSlot(date.fromisoformat(first), start, rows, links, pool, False, held), meta, warnings
 
 
 def conflicts(a, b):

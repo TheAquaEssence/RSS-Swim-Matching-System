@@ -1,6 +1,8 @@
 
 """Settings and file-selection routes with explicit host dependencies."""
 import json
+import shutil
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
@@ -8,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.jackrabbit_standalone import stage_companion
 from backend.request_validation import Purpose, RecordId, read_body
 from backend.services.source_readiness import source_readiness
 
@@ -25,6 +28,7 @@ class DeselectedSessions(TypedDict):
 
 class FileSelection(Purpose):
     selected_path: NotRequired[str]
+    require_evidence: NotRequired[bool]
 
 
 @dataclass(frozen=True)
@@ -98,7 +102,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
     # -- File picker -----------------------------------------------------
 
     def save_file_selection(purpose: str, path: str, *, deselect_saved_history: bool = False) -> None:
-        settings = deps.settings
+        settings = deepcopy(deps.settings)
         selected = settings["last_selected_files"]
         selected[purpose] = path
         if purpose == "classes":
@@ -109,6 +113,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
                 ]
         deps.validate_and_fixup(settings)
         deps.save_settings(settings)
+        deps.settings.update(settings)
 
     @router.post("/api/pick_file")
     async def pick_file(request: Request):
@@ -142,9 +147,27 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             picked = deps.pick_csv_file_win32()
         if not picked:
             return JSONResponse({"ok": False, "cancelled": True}, headers=deps.NO_CACHE)
-        with deps._settings_lock:
-            save_file_selection(purpose, picked, deselect_saved_history=True)
-        return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
+        snapshot = None
+        try:
+            snapshot = stage_companion(Path(picked), purpose, deps.app_data_root, body.get("require_evidence", False))
+            response = {"ok": True}
+            if snapshot:
+                path, stage = snapshot
+                response.update(retry_summary=stage.summary, warnings=stage.warnings)
+                if path is None:
+                    snapshot = None
+                    return JSONResponse({**response, "review_only": True}, headers=deps.NO_CACHE)
+                picked = str(path)
+            with deps._settings_lock:
+                save_file_selection(purpose, picked, deselect_saved_history=True)
+            snapshot = None
+            return JSONResponse(response, headers=deps.NO_CACHE)
+        except (OSError, ValueError) as exc:
+            error = str(exc) if isinstance(exc, ValueError) else "Could not read or stage this CSV and companion."
+            return JSONResponse({"ok": False, "error": error}, status_code=400, headers=deps.NO_CACHE)
+        finally:
+            if snapshot:
+                shutil.rmtree(snapshot[0].parent, ignore_errors=True)
 
     @router.post("/api/reset_file")
     async def reset_file(request: Request):
