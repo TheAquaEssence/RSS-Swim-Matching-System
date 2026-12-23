@@ -84,71 +84,25 @@ def texts(booking, prefix):
     return [i["text"] for i in booking["issues"] if i["code"].startswith(prefix)]
 
 
-# 144 · RSS evidence
-
-
-@pytest.mark.parametrize("change,level,phrase", [
-    (dict(skills=[]), "4", "No skill records found."),
-    (dict(skills=[skill(3, attained=True)]), "4", "All recorded RSS levels are complete."),
-    (dict(capture="failed"), "4", "Data capture failed"),
-    (dict(skills=[skill(3), skill(4)]), "4", "Other unfinished levels: RSS 3."),
-    (dict(skills=[skill(6)]), "4", "Skill records show active RSS 6."),
+@pytest.mark.parametrize("change", [
+    dict(skills=[]), dict(skills=[skill(3, attained=True)]), dict(capture="failed"),
+    dict(skills=[skill(3), skill(4)]), dict(skills=[skill(6)]),
 ])
-def test_provisional_levels_match_without_acknowledgement(client, change, level, phrase):  # noqa: F811
+def test_legacy_levels_do_not_change_assignment_or_reports(client, change):  # noqa: F811
     base, slots = run(client, people(v3([{}]), s101=change))
     booking = slots[0]["results"]["000201"]
-    assert booking["instructor"] and slots[0]["rss"]["000101"]["level"] == level
-    text, = texts(booking, "level/")
-    assert "Provisional RSS 4 from booked class" in text and phrase in text
+    assert booking["instructor"] and not texts(booking, "level/")
     assert propose(client, base, "finalize", {"0": ["000201"]})["eligible"]
     row, = exported(client, "analysis")
-    assert "Provisional RSS level" in row["warnings"]
+    assert "RSS" not in row["warnings"]
+    assert not any("rss" in key for key in exported(client)[0])
 
 
-def test_linked_level_wins_without_a_flag_and_subskills_do_not_count(client):  # noqa: F811
-    records = [skill(6), skill(4, class_id="000201"), skill(4, class_id="000201"),
-               skill(9, class_id="000201", subskill="Kick")]
-    _, slots = run(client, people(v3([{}]), s101=dict(skills=records)))
-    assert slots[0]["rss"]["000101"] == dict(level="4", source="linked", options="4", text="")
-    assert not texts(slots[0]["results"]["000201"], "level/")
-
-
-def test_unresolved_level_holds_one_booking_and_keeps_the_other(client):  # noqa: F811
-    bundle = people(v3([dict(name="Lesson"), {}]), s101=dict(skills=[skill(4), skill(5)]))
-    base, slots = run(client, bundle)
-    results = slots[0]["results"]
-    assert not results["000201"]["instructor"] and results["000202"]["instructor"]
-    assert results["000201"]["missing"]["000101"] == ["skill_level", "multiple unfinished RSS levels"]
-    assert slots[0]["rss"]["000101"]["options"] == "4,5"
-    changed = apply(client, base, propose(client, base, "correct", {"0": ["000201"]}, swimmer="000101",
-                                          field="skill_level", value="5"))
-    assert changed[0]["rss"]["000101"]["source"] == "confirmed" and not changed[0]["invalid"]
-    done = apply(client, base, propose(client, base, "regenerate", {"0": ["000201", "000202"]}))
-    assert done[0]["results"]["000201"]["instructor"]
-
-
-@pytest.mark.parametrize("partner,state", [(5, "assigned"), (3, "confirm"), (9, "limit")])
-def test_conflict_is_confirmed_only_when_it_decides_the_pair(client, partner, state):  # noqa: F811
+def test_pair_ignores_conflicting_levels(client):  # noqa: F811
     bundle = people(v3([dict(members=["000101", "000102"], size=2, name="RSS 4")]),
-                    s101=dict(skills=[skill(6)]), s102=dict(skills=[skill(partner, class_id="000201")]))
-    # The partner's own level is confirmed, so only the first swimmer is uncertain.
-    base, slots = run(client, bundle, levels={"000102": [dict(status="current", level=partner)]})
-    booking = slots[0]["results"]["000201"]
-    assert bool(booking["instructor"]) is (state == "assigned")
-    if state == "confirm":
-        assert booking["missing"]["000101"][1] == "RSS evidence could change pair eligibility"
-        fixed = apply(client, base, propose(client, base, "correct", {"0": ["000201"]}, swimmer="000101",
-                                            field="skill_level", value="4"))
-        assert not fixed[0]["invalid"]
-    elif state == "limit":
-        assert booking["reason_code"] == "pair_limits"
-
-
-def test_a_level_never_carries_into_another_booking(client):  # noqa: F811
-    bundle = people(v3([dict(name="RSS 4"), dict(name="RSS 6", start="17:00", end="17:30", members=["000101"])]),
-                    s101=dict(skills=[skill(4), skill(6)]))
+                    s101=dict(skills=[skill(1)]), s102=dict(skills=[skill(12)]))
     _, slots = run(client, bundle)
-    assert [slot["rss"]["000101"]["level"] for slot in slots] == ["4", "6"]
+    assert slots[0]["results"]["000201"]["instructor"]
 
 
 # 145 · Age
@@ -249,15 +203,6 @@ def test_import_summary_counts_held_bookings_and_each_unresolved_member(client):
                     s105=dict(skills=[]))
     base, slots = run(client, bundle)
     slot, = slots
-    assert slot["held"] == 3 and slot["assigned_groups"] == 1
-    assert slot["rss"]["000105"]["source"] == "booked_empty"
-    assert slot["rss"]["000103"]["source"] == "no_parent"
+    assert slot["held"] == 0
     summary = client.get(base + "/import-summary").json()
-    item, = [item for group in summary["groups"] for item in group["items"] if item["code"] == "level_hold"]
-    assert item["count"] == 3
-    assert item["breakdown"]["bookings"] == {"empty + nonempty": 1, "nonempty": 2}
-    assert sum(item["breakdown"]["members"].values()) == 4
-    for reason in ("verified empty history", "completed RSS only", "no parent skill records",
-                   "multiple unfinished levels linked to booking"):
-        assert "1 " + reason in item["assumption"]
-    assert "00010" not in item["assumption"]
+    assert all(i["code"] != "level_hold" for g in summary["groups"] for i in g["items"])

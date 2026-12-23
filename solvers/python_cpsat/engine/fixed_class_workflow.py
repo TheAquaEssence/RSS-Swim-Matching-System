@@ -19,7 +19,6 @@ from .data_loader import Class, DataLoader, HistoricalPairing, Instructor, Swimm
 from .hard_constraints import (
     individual_candidate_is_feasible as _individual_candidate_is_feasible,
     pair_candidate_is_feasible as _pair_candidate_is_feasible,
-    pair_satisfies_constraints,
 )
 from .booking_scores import score_members
 from .flow_priorities import solve_flow_priorities
@@ -135,7 +134,7 @@ def continuity_pass_fixed_rosters(
                     blocked = True
                     for code in flags:
                         plan.flag(partner.swimmer_id, code)
-            if blocked or (len(members) == 2 and not pair_satisfies_constraints(*members)):
+            if blocked:
                 continue
             edge = cid, iid
             counts[sid] = info.get("counts", {"reported": record.num_sessions})

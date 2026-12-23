@@ -75,7 +75,6 @@ def build_swimmer_profile(row, type_lookup: dict) -> dict:
         "name": f"{row['first_name']} {row['last_name']}".strip() or sid,
         "swimmer_type_id": type_id,
         "swimmer_type_name": type_lookup.get(type_id, f"Type {type_id}") if type_id is not None else None,
-        "skill_level": _safe_int_or_none(row["skill_level"].strip()),
         "age": float(age) if age else None,
         "has_special_needs": _safe_bool(needs) if needs else None,
         "special_needs_details": row.get("special_needs_details", ""),

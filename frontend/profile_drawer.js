@@ -197,7 +197,6 @@
       fragment.append(createSectionTitle("Unassigned Swimmer"));
       appendReviewFields(fragment, [
         ["Swimmer", item.swimmer_name || item.swimmer_id || "?"],
-        ["Skill Level", item.skill_level || "?"],
         ["Age", formatAge(item.age)],
         ["Requires adapted teaching", item.has_special_needs == null ? "Unknown" : item.has_special_needs ? "Yes" : "No"],
         ["Reason", item.reason || ""],
@@ -237,7 +236,6 @@
     fragment.append(createProfileField("Name", profile.name));
     fragment.append(createProfileField("Age", formatAge(profile.age)));
     fragment.append(createProfileField("Type", profile.swimmer_type_name || (profile.swimmer_type_id ? "Type " + profile.swimmer_type_id : "Unknown")));
-    fragment.append(createProfileField("Skill Level", profile.skill_level ?? "Unknown"));
     fragment.append(createProfileField("Requires adapted teaching", profile.has_special_needs == null ? "Unknown" : profile.has_special_needs ? "Yes" : "No"));
     fragment.append(createProfileField("Pair ID", profile.pair_id != null ? "#" + profile.pair_id : "None"));
     for (const [title, value] of [

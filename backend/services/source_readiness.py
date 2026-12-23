@@ -10,7 +10,6 @@ from backend.csv_import import import_classes, import_students, is_partner_class
 from backend.history_reduction import reduce_database_history
 from backend.services.assignment_choice import existing_assignments
 from backend.services.instructor_pool import prepare_instructor_pool
-from backend.services.swimmer_review import resolve_source_levels
 from backend.spreadsheet_import import read_tabular_file_text
 from core.roster_scope import InputValidationError, validate_csv_shape, validate_single_slot
 from solvers.python_cpsat.engine.data_loader import DataLoader
@@ -152,11 +151,6 @@ def _check_slot(paths, settings, resolve, repository, directory):
     validate_sources(paths, settings, resolve)
     using_db = settings.get("use_db_instructors", False)
     swimmers = preview_swimmers(paths["swimmers"], directory)
-    if resolved := resolve_source_levels(
-        read_source_text(Path(swimmers), "swimmers"), read_source_text(Path(classes), "classes")
-    ):
-        swimmers = directory / "swimmers_reviewed.csv"
-        swimmers.write_text(resolved, encoding="utf-8", newline="")
     references = instructor_reference_paths(settings, resolve)
     pool, review = _preview_pool(paths["instructors"], using_db, repository, directory, instructor_trait_ids(*references))
     partial = prepare_partial_roster(

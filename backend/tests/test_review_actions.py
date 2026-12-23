@@ -92,12 +92,13 @@ def test_correction_scope_staleness_and_retry(client):
         bundle["files"][PAIRINGS_FILE] = bundle["files"][PAIRINGS_FILE].replace(f"0100{n}000", "01000000")
     base, slots = preview(client, json.dumps(bundle))
     options = selection(slots, range(3))
-    for n in "01":
-        options["slots"][n]["levels"] = {}
-    before = generate(client, base, options)
+    generate(client, base, options)
+    apply(client, base, propose(client, base, "correct", {"2": ["002000"]},
+                                         swimmer="01000000", field="swimmer_type_id", value="1"))
+    before = apply(client, base, propose(client, base, "regenerate", {"2": ["002000"]}))
     scope = {str(i): list(slot["results"]) for i, slot in enumerate(before)}
     plan = propose(
-        client, base, "correct", scope, swimmer="01000000", field="skill_level", value="5", missing=True
+        client, base, "correct", scope, swimmer="01000000", field="swimmer_type_id", value="5", missing=True
     )
     assert plan["eligible"] == 2 and plan["fields"][2]["conflict"]
     stale = apply(client, base, plan)
@@ -169,7 +170,7 @@ def test_30_edits_regenerate_only_12_slots(client, monkeypatch):
         current = apply(
             client,
             base,
-            propose(client, base, "correct", scope, swimmer=f"01000{k:03}", field="skill_level", value="5"),
+            propose(client, base, "correct", scope, swimmer=f"01000{k:03}", field="swimmer_type_id", value="5"),
         )
     assert sum(len(s["changes"]) for s in current) == 30
     assert sum(s["stale"] for s in current) == 12
@@ -199,9 +200,15 @@ def test_bulk_accept_and_finalize_independently(client):
     from backend.tests.test_weekly_workspace import PROFILES
 
     pool = POOL + "".join(PROFILES.splitlines()[1].replace("00302", f"003{i:02}") + "\n" for i in range(5, 8))
-    base, slots = preview(client, roster([8, 8, 9, 1, 9]), pool)
+    from backend.jackrabbit_bundle import STUDENTS_FILE
+    bundle = json.loads(roster([8, 8, 9, 1, 9]))
+    stream = io.StringIO()
+    rows = list(csv.reader(io.StringIO(bundle["files"][STUDENTS_FILE])))
+    next(row for row in rows if row[0] == "01003000")[1] = ""
+    csv.writer(stream).writerows(rows)
+    bundle["files"][STUDENTS_FILE] = stream.getvalue()
+    base, slots = preview(client, json.dumps(bundle), pool)
     options = selection(slots, range(5))
-    options["slots"]["3"]["levels"] = {}
     before = generate(client, base, options)
     scope = {str(i): list(s["results"]) for i, s in enumerate(before)}
     routine = {str(i): list(before[i]["results"]) for i in range(3)}
@@ -310,14 +317,16 @@ def test_correction_in_unprocessed_slot_waits_for_selection(client):
     bundle["files"][PAIRINGS_FILE] = bundle["files"][PAIRINGS_FILE].replace("01001000", "01000000")
     base, slots = preview(client, json.dumps(bundle))
     options = selection(slots, [0])
-    before = generate(client, base, options)
+    generate(client, base, options)
+    before = apply(client, base, propose(client, base, "correct", {"0": ["000000"]},
+                                         swimmer="01000000", field="swimmer_type_id", value="1"))
     plan = propose(
         client,
         base,
         "correct",
         {"0": ["000000"], "1": ["001000"]},
         swimmer="01000000",
-        field="skill_level",
+        field="swimmer_type_id",
         value="5",
         missing=True,
     )
@@ -325,7 +334,6 @@ def test_correction_in_unprocessed_slot_waits_for_selection(client):
     staged = apply(client, base, plan)
     assert staged[0] == before[0] and not staged[1]["exported"]
     options = selection(slots, [1])
-    options["slots"]["1"]["levels"] = {}
     after = generate(client, base, options)
     assert after[1]["assigned_groups"] == 1 and after[0] == before[0]
 

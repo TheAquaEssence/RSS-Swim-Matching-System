@@ -30,7 +30,7 @@ from backend.services.source_readiness import (
     synthetic_source, validate_sources,
 )
 from backend.services.result_files import expose_result_files
-from backend.services.swimmer_review import evidence_warnings, resolve_source_levels
+from backend.services.swimmer_review import evidence_warnings
 from core.aqua_logging import diagnostic_exception_type, with_log_context
 from core.roster_scope import InputValidationError, validate_single_slot
 from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids
@@ -460,18 +460,13 @@ class GenerationService:
         return None
 
     def _review_evidence(self, settings_snapshot, job_dir, warnings):
-        """Choose levels for the selected slot, then list the evidence staff should check."""
+        """List the evidence staff should check."""
         files = [selected_path(settings_snapshot, key) for key in ("swimmers", "classes")]
         if not all(files):
             return
         try:
             swimmers, classes = (read_source_text(self.deps.resolve_from_root(path), key)
                                  for path, key in zip(files, ("swimmers", "classes"), strict=True))
-            if resolved := resolve_source_levels(swimmers, classes):
-                destination = job_dir / "swimmers_reviewed.csv"
-                destination.write_text(resolved, encoding="utf-8", newline="")
-                settings_snapshot["last_selected_files"]["swimmers"] = str(destination)
-                swimmers = resolved
             if not settings_snapshot.get("review_issues"):
                 warnings.extend(evidence_warnings(swimmers, classes))
         except (OSError, UnicodeError, csv.Error, KeyError) as exc:

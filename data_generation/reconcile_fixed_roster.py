@@ -43,7 +43,7 @@ def _members(row):
 
 
 def _name(person):
-    return f"{person['first_name']} {person['last_name']}"
+    return f"{person['first_name']} {person['last_name']}".strip()
 
 
 def validate_source(root, classes="classes.csv"):
@@ -64,25 +64,16 @@ def validate_source(root, classes="classes.csv"):
         group = _members(row)
         for sid in group:
             s = swimmers[sid]
-            _check(_name(s) == f"S{sid} C{cid}", "Unexpected synthetic swimmer label")
+            _check(_name(s) == (f"C{cid}" if sid == "0109" else f"S{sid} C{cid}"), "Unexpected synthetic swimmer label")
             _check(s["has_special_needs"] in ("0", "1", ""), "Invalid needs status")
             if s["age"]:
                 _check(0 <= float(s["age"]) <= 100, "Invalid age")
-            if s["skill_level"]:
-                _check(1 <= int(s["skill_level"]) <= 12, "Invalid level")
-        if len(group) == 2:
-            first, second = (swimmers[sid] for sid in group)
-            if first["skill_level"] and second["skill_level"]:
-                _check(
-                    abs(int(first["skill_level"]) - int(second["skill_level"])) <= 1,
-                    f"Invalid pair {cid} exceeds skill_level limit",
-                )
     return bookings, swimmers, pool
 
 
 def _check_assignment(swimmer, coach):
     _check(
-        swimmer["skill_level"],
+        swimmer["first_name"],
         "Assigned incomplete swimmer",
     )
     age = float(swimmer["age"]) if swimmer["age"] else None
@@ -143,7 +134,7 @@ def _check_pdf(path, assigned, unassigned, classes):
     _check(labels == Counter(row[1] for row in expected), "PDF assigned swimmer cells differ")
     review = cells[end:]
     _check(
-        Counter(cell for cell in review if re.match(r"S\d", cell)) == Counter(unassigned.keys()),
+        Counter(cell for cell in review if re.match(r"[SC]\d", cell)) == Counter(unassigned.keys()),
         "PDF unassigned swimmer rows differ",
     )
     positions = [i for i, cell in enumerate(review) if cell in unassigned]

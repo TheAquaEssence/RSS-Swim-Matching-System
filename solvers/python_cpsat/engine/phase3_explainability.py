@@ -606,7 +606,7 @@ PHASE 2 - COMPATIBILITY MATCHING (ranking-based):
       - Adapted swimmers -> adapted-capable instructors [OK]
       - Babies -> baby-capable instructors [OK]
       - Adults -> adult-capable instructors [OK]
-      - Paired swimmers within age and RSS-level limits [OK]
+      - Fixed booking membership preserved [OK]
 
 --------------------------------------------------------------------------------
 
@@ -704,9 +704,6 @@ def generate_output_csv(
 
         if assignment:
             if assignment['type'] == 'pair':
-                skill1 = assignment['swimmer_1'].skill_level
-                skill2 = assignment['swimmer_2'].skill_level
-                class_level = min(skill1, skill2)
                 swimmer_1_id = assignment['swimmer_1_id']
                 swimmer_1_name = assignment['swimmer_1'].name
                 swimmer_2_id = assignment['swimmer_2_id']
@@ -716,7 +713,6 @@ def generate_output_csv(
                     assignment.get('swimmer_2_id') in disputed_ids
                 )
             else:
-                class_level = assignment['swimmer'].skill_level
                 swimmer_1_id = assignment['swimmer_id']
                 swimmer_1_name = assignment['swimmer'].name
                 swimmer_2_id = ''
@@ -751,7 +747,6 @@ def generate_output_csv(
                 'end_time': class_obj.end_time,
                 'instructor_name': assignment['instructor_name'],
                 'instructor_id': assignment['instructor_id'],
-                'class_level': f"RSS {class_level}",
                 'swimmer_1_name': swimmer_1_name,
                 'swimmer_1_id': swimmer_1_id,
                 'swimmer_2_name': swimmer_2_name,
@@ -777,7 +772,6 @@ def generate_output_csv(
                 'end_time': class_obj.end_time,
                 'instructor_name': '',
                 'instructor_id': class_obj.instructor_id or '',
-                'class_level': '',
                 'swimmer_1_name': names.get(class_obj.swimmer_1_id, ''),
                 'swimmer_1_id': class_obj.swimmer_1_id or '',
                 'swimmer_2_name': names.get(class_obj.swimmer_2_id, ''),
@@ -836,7 +830,6 @@ def generate_unassigned_report(
         rows.append({
             'swimmer_id': swimmer.swimmer_id,
             'swimmer_name': f"{swimmer.first_name} {swimmer.last_name}",
-            'skill_level': swimmer.skill_level,
             'age': swimmer.age,
             'has_special_needs': swimmer.has_special_needs,
             'reason': reasons.get(swimmer.swimmer_id, 'unknown'),

@@ -10,7 +10,7 @@ Handles:
 Known gaps (to be filled by future work):
   - classes:  cat_2 has no source in the partner export (left blank)
   - swimmers: swimmer_type_id has no source — defaults to Non-Response / Unknown
-  - swimmers: current RSS level and age need explicit values. Unconfirmed blank
+  - swimmers: ignore legacy skill levels. Unconfirmed blank
               Special Needs fields require review. Notes counts contain no requests.
   - instructors: colors/styles/certifications are not present in ActiveStaff;
                  matching and profile imports preserve missing values
@@ -25,6 +25,7 @@ from datetime import datetime, timedelta
 
 from backend.student_conversion import normalize_needs
 from core.age import parse_day
+from core.program import PROGRAM_MESSAGES, PROGRAM_REVIEW, program_issue
 from core.instructor_profile import PROFILE_FIELDS, is_placeholder
 from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID, NON_RESPONSE_SWIMMER_TYPE_NAME
 from backend.instructor_source_schema import (
@@ -39,7 +40,7 @@ _PARTNER_CLASSES_HEADERS  = {"Class ID", "Class", "Instructors", "Days", "Start 
 _PARTNER_STUDENTS_HEADERS = {"Student First Name", "Student Last Name", "Family", "DOB"}
 _PARTNER_INSTRUCTORS_HEADERS = {"Staff ID", "Name", "Status", "Instructor"}
 _INTERNAL_CLASSES_HEADERS  = {"class_id", "instructor_name", "day_of_week"}
-_INTERNAL_STUDENTS_HEADERS = {"swimmer_id", "swimmer_type_id", "skill_level"}
+_INTERNAL_STUDENTS_HEADERS = {"swimmer_id", "swimmer_type_id"}
 
 
 def is_partner_classes_csv(csv_text: str) -> bool:
@@ -222,7 +223,10 @@ CLASSES_INTERNAL_HEADERS = [
 ]
 
 
-def import_classes(partner_csv_text: str, *, verified_sizes: bool = False) -> tuple[str, list[str]]:
+def import_classes(
+    partner_csv_text: str, *, verified_sizes: bool = False, review_programs: bool = False,
+    held: dict[str, str] | None = None,
+) -> tuple[str, list[str]]:
     """
     Convert a partner Classes.csv string into the internal classes.csv format.
 
@@ -234,6 +238,10 @@ def import_classes(partner_csv_text: str, *, verified_sizes: bool = False) -> tu
     warnings: list[str] = []
     reader = csv.DictReader(io.StringIO(partner_csv_text))
 
+    if reader.fieldnames and "CAT 1" in reader.fieldnames:
+        if "Cat 1" in reader.fieldnames:
+            raise ValueError("Provide only one CAT 1 column.")
+        reader.fieldnames = ["Cat 1" if name == "CAT 1" else name for name in reader.fieldnames]
     headers = set(reader.fieldnames or [])
     required = {"Class ID", "Location", "Status", "Session", "Start Date", "End Date",
                 "Days", "Start Time", "End Time", "Instructors", "Cat 1", "Open", "Size"}
@@ -245,6 +253,7 @@ def import_classes(partner_csv_text: str, *, verified_sizes: bool = False) -> tu
 
     out_rows: list[dict] = []
     seen_assignments: dict[tuple[str, ...], dict] = {}
+    programs: dict[str, str] = {}
 
     for row_num, row in enumerate(reader, start=2):  # row 1 is header
         if None in row or None in row.values():
@@ -259,6 +268,16 @@ def import_classes(partner_csv_text: str, *, verified_sizes: bool = False) -> tu
         if not class_id_raw.isascii() or not class_id_raw.isdigit():
             raise ValueError(f"Row {row_num}: a numeric Class ID is required for every active class")
         class_id = class_id_raw
+
+        # Slot matching retains these rows for individual review before grouping.
+        issue = program_issue(row["Cat 1"], class_name, row["Size"])
+        if programs.setdefault(class_id, issue) != issue:
+            raise ValueError(f"Class {class_id} has conflicting program information")
+        if not review_programs and issue:
+            if held is not None and issue in PROGRAM_REVIEW:
+                held.setdefault(class_id, PROGRAM_MESSAGES[issue])
+            warnings.append(f"Row {row_num}: class {class_id}. {PROGRAM_MESSAGES[issue]}")
+            continue
 
         raw_instructors = row.get("Instructors", "").strip()
         instructor_names = _split_instructors(raw_instructors)
@@ -358,7 +377,7 @@ SWIMMERS_INTERNAL_HEADERS = [
     "special_needs_details",
     "pair_id",
     "registered_class_name",
-    # Evidence behind the values above. See core/age.py and core/rss_level.py.
+    # Evidence behind the values above. Legacy skill columns stay blank.
     "dob",
     "age_precision",
     "age_reference_date",
@@ -366,20 +385,6 @@ SWIMMERS_INTERNAL_HEADERS = [
     "support_evidence",
     "rss_evidence",
 ]
-
-
-def _parse_exported_skill_level(row: dict) -> int | str:
-    """Only use an explicit, consistent current RSS level, never a class label."""
-    levels = set()
-    for column in ("Skill Level", "RSS Level", "Level"):
-        value = (row.get(column) or "").strip()
-        if not value:
-            continue
-        match = re.fullmatch(r"(?:(?:RSS|Ready Set Swim)\s*)?(\d{1,2})", value, re.IGNORECASE)
-        if not match or not 1 <= int(match[1]) <= 12:
-            return ""
-        levels.add(int(match[1]))
-    return levels.pop() if len(levels) == 1 else ""
 
 
 def import_students(
@@ -396,7 +401,7 @@ def import_students(
 
     Optional capture evidence is keyed by the exact student ID. True confirms
     capture, False indicates failure. Version 1 supplies no such evidence.
-    Version 3 supplies normalized age and skill evidence. General notes are
+    Version 3 supplies normalized age evidence. General notes are
     never imported, because matching does not use them.
     The two legacy policy keywords remain accepted for callers of the old
     adapter. Neither can enable fabricated defaults or class inference.
@@ -417,7 +422,6 @@ def import_students(
     writer = csv.DictWriter(output, fieldnames=SWIMMERS_INTERNAL_HEADERS)
     writer.writeheader()
     imported = 0
-    unresolved_levels = 0
     # Non-Active students are routine in full exports — count them and emit a
     # single summary warning instead of one line per skipped row.
     skipped_statuses: dict[str, int] = {}
@@ -475,17 +479,13 @@ def import_students(
         details_known = dict((evidence or {}).get(swimmer_id) or _age_evidence(row, age))
         if age == "" and not details_known["dob"]:
             warnings.append(f"{label}: age unknown. Use staff qualified for babies and adults until confirmed.")
-        skill_level = _parse_exported_skill_level(row)
-        if skill_level == "" and not details_known.get("rss_evidence"):
-            unresolved_levels += 1
-            warnings.append(f"{label}: enter the current RSS skill_level (1–12) for this booking.")
 
         writer.writerow({
             "swimmer_id": swimmer_id,
             "first_name": first_name,
             "last_name": last_name,
             "swimmer_type_id": NON_RESPONSE_SWIMMER_TYPE_ID,
-            "skill_level": skill_level,
+            "skill_level": "",
             "age": age,
             "has_special_needs": needs,
             "special_needs_details": details,
@@ -504,12 +504,6 @@ def import_students(
         warnings.append(
             f"Skipped {total_skipped} student(s) with non-Active status ({breakdown}) — "
             "only Active students are imported."
-        )
-
-    if unresolved_levels:
-        warnings.append(
-            f"skill_level is unresolved for {unresolved_levels} of {imported} "
-            "imported swimmer(s). Their fixed groups will remain unassigned until corrected."
         )
 
     if imported:

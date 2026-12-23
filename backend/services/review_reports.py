@@ -29,10 +29,8 @@ SCHEDULE = (
     "status",
     "booking_type",
     "swimmer_1_name",
-    "swimmer_1_rss",
     "swimmer_1_age",
     "swimmer_2_name",
-    "swimmer_2_rss",
     "swimmer_2_age",
     "instructor_name",
 )
@@ -154,7 +152,6 @@ def slot_rows(root, slot, instructor, selected):
             prefix = f"swimmer_{n}_"
             row[prefix + "id"] = sid
             row[prefix + "name"] = name(student)
-            row[prefix + "rss"] = number(student.get("skill_level"))
             row[prefix + "age"] = number(student.get("age"))
         yield row, entry
 
@@ -250,7 +247,7 @@ def pdf_bytes(kind, records, grouped):
             if row.get(key + "id"):
                 swimmer += " (" + row[key + "id"] + ")"
             if swimmer:
-                line = f"{swimmer} · RSS {row[key + 'rss'] or 'unknown'} · Age {row[key + 'age'] or 'unknown'}"
+                line = f"{swimmer} · Age {row[key + 'age'] or 'unknown'}"
                 block.append(Paragraph(escape(line), styles["Normal"]))
         if row.get("additional_swimmer_ids"):
             block.append(

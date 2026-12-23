@@ -97,13 +97,9 @@ async function main() {
     await pastPanel.getByLabel("Lessons for swimmer 00101, instructor 00301, Prior").fill("6");
     await pastPanel.getByRole("button", { name: "Use this lesson count for swimmer 00101, instructor 00301, Prior" }).click();
     await pastPanel.getByText("6 lessons, staff-reported").waitFor();
-    const slots = page.locator("#slotControls section", { hasText: "Review levels and assignments" });
+    const slots = page.locator("#slotControls section", { hasText: "Review assignments" });
     assert.equal(await slots.count(), 3);
     await slots.nth(1).locator("input").uncheck();
-    for (const index of [0, 2]) {
-      await slots.nth(index).locator("summary").click();
-      await slots.nth(index).locator("select").selectOption("4");
-    }
     await page.click("#previewChoices");
     await page.check("#confirmPool");
     assert.match(await page.innerText("#weekOptions"), /Saved history .*2 slots/);

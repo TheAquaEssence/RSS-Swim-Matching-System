@@ -157,9 +157,9 @@ def test_hc3_rejects_unqualified_age_routing(swimmer, instructor):
 
 @pytest.mark.parametrize(("age", "level", "reasons"), [
     (9.0, 2, []),
-    (9.0, 3, ["skill-level difference exceeds 1"]),
+    (9.0, 3, []),
     (10.0, 2, []),
-    (10.0, 3, ["skill-level difference exceeds 1"]),
+    (10.0, 3, []),
 ], ids=["at-limit", "level", "age-is-review-only", "level-with-age"])
 def test_hc4_final_validation_preserves_pair_reasons(age, level, reasons):
     swimmers = [
@@ -181,12 +181,11 @@ def test_hc4_final_validation_preserves_pair_reasons(age, level, reasons):
     ]
 
 
-def test_final_pair_validation_rejects_an_unresolved_level():
+def test_final_pair_validation_allows_an_unresolved_level():
     match = {"type": "pair", "swimmer_1_id": 1, "swimmer_2_id": 2, "instructor_id": 10}
     incomplete = replace(_swimmer(2), skill_level=None)
 
-    with pytest.raises(ValueError, match="levels must be known"):
-        validate_hard_constraints([match], [_swimmer(1), incomplete], [_instructor(10)])
+    validate_hard_constraints([match], [_swimmer(1), incomplete], [_instructor(10)])
 
 
 @pytest.mark.parametrize("missing", ["babies", "adults"])
@@ -210,7 +209,7 @@ def test_series_age_needs_override_the_displayed_age():
     (10.0, 4, True, True),
     (10.0, 4, False, False),
     (10.5, 4, True, True),
-    (10.0, 5, True, False),
+    (10.0, 5, True, True),
 ], ids=["at-limit", "qualification", "age-is-review-only", "level"])
 def test_pair_candidate_requires_both_members_and_pair_gaps(workflow, age, level, adapted, eligible):
     instructor = _instructor(10, adapted=adapted)
@@ -239,7 +238,7 @@ def test_preassigned_instructor_must_pass_hard_qualifications():
     assert available == [instructor]
 
 
-def test_preassigned_pair_must_pass_hc4():
+def test_preassigned_pair_ignores_level_gap():
     swimmer1 = _swimmer(1, age=7.0, skill_level=1)
     swimmer2 = _swimmer(2, age=10.0, skill_level=4)
     instructor = _instructor(10)
@@ -253,7 +252,5 @@ def test_preassigned_pair_must_pass_hc4():
         )
     )
 
-    assert matches == []
-    assert unmatched_individuals == []
-    assert unmatched_pairs == [(class_obj, swimmer1, swimmer2)]
-    assert available == [instructor]
+    assert len(matches) == 1
+    assert not unmatched_individuals and not unmatched_pairs and not available

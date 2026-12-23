@@ -161,6 +161,8 @@ def mixed_files(missing):
         row['Special Needs'] = 'Use visual cues'
     if missing == 'age':
         rows[0]['Age'] = rows[0]['DOB'] = ''
+    elif missing == 'name':
+        rows[0]['Student First Name'] = ''
     elif missing == 'level':
         rows[0]['Skill Level'] = ''
     elif missing == 'needs':

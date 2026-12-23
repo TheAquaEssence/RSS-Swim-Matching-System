@@ -90,7 +90,7 @@ def test_only_required_concerns_block_finalizing(client):  # noqa: F811
     # A failed skill read is covered by the class label, so the other slot needs nothing.
     other = holding(slots, "000205")
     codes = {i["code"].split("/")[0]: i["level"] for i in other["results"]["000205"]["issues"]}
-    assert codes["level"] == "suggested" and codes["recurring_days"] == "info"
+    assert "level" not in codes and codes["recurring_days"] == "info"
     done = apply(client, base(client), propose(client, base(client), "finalize", {str(other["index"]): ["000205"]}))
     assert done[other["index"]]["finalized"] and not done[first["index"]]["finalized"]
 
@@ -150,7 +150,7 @@ def test_reports_reconcile_in_both_formats_and_layouts(client, tmp_path, kind): 
     if kind == "analysis":
         warnings = {cid: row["warnings"] for cid, row in rows.items()}
         assert "Lesson time adjusted" in warnings["000201"] and "booking type unknown" in warnings["000203"]
-        assert "every listed weekday" in warnings["000205"] and "Provisional RSS" in warnings["000205"]
+        assert "every listed weekday" in warnings["000205"] and "Provisional RSS" not in warnings["000205"]
         assert "Lesson time adjusted" in text
     assert "disabilit" not in (fetch("csv").text + text).lower()
 

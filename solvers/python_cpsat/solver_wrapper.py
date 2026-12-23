@@ -609,7 +609,6 @@ def main(argv=None):
                 entry = {
                     'swimmer_id': s.swimmer_id,
                     'swimmer_name': s.name,
-                    'skill_level': s.skill_level,
                     'age': s.age,
                     'has_special_needs': s.has_special_needs,
                     'reason': reason,

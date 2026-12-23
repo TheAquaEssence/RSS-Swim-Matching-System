@@ -152,12 +152,16 @@
 
   function sourceControls(slot) {
     const items = [];
-    if (slot.category) {
-      items.push(node("p", "Unknown category “" + slot.category + "”. Confirm only if it names Ready Set Swim. This saves the category for future imports."),
-        action("Confirm as RSS", "Confirm " + slot.category + " as RSS", () => adjust({ categories: [slot.category] })));
+    if (slot.lesson || slot.status === "unsupported") {
+      const id = slot.lesson || Object.keys(slot.names || {})[0];
+      const label = "Booking " + id + " · " + (slot.names?.[id] || "Untitled") + " · CAT 1: " + (slot.category || "blank");
+      items.push(node("p", label), node("p", slot.messages.join(" ")));
+      if (slot.lesson) items.push(action("Confirm RSS for this booking", "Confirm RSS for " + label + " in this import",
+        () => adjust({ lessons: [slot.lesson] })));
+      return items;
     }
     for (const [id, entry] of Object.entries(slot.schedules || {})) {
-      if (slot.category || (!entry.problem && !entry.reason && !entry.confirmed_uniform)) continue;
+      if (!entry.problem && !entry.reason && !entry.confirmed_uniform) continue;
       if (entry.reason) {
         const range = value => [].concat(value.days).join(", ") + " " + value.start + "–" + value.end;
         const notice = node("p", "Time adjusted · booking " + id + " · " + range(entry.source) + " → " + range(entry.applied) +
@@ -395,7 +399,7 @@
     const choices = [["keep", "Keep"], ["reassign", "Reassign"]];
     const controls = byId("slotControls");
     controls.replaceChildren(...historySection(), ...staffReview());
-    const recurring = report.slots.filter(slot => !slot.category && !slot.finalized)
+    const recurring = report.slots.filter(slot => !slot.lesson && slot.status !== "unsupported" && !slot.finalized)
       .flatMap(slot => Object.entries(slot.schedules || {})).filter(([, entry]) => entry.confirm_uniform);
     if (recurring.length) {
       const details = document.createElement("details");
@@ -413,7 +417,7 @@
     }
     for (const slot of report.slots) {
       const source = slot.finalized ? [] : sourceControls(slot);
-      if (!slot.levels || slot.results) {
+      if (!slot.profile_ids || slot.results) {
         if (!source.length) continue;
         const card = document.createElement("section");
         card.dataset.slot = slot.index;
@@ -424,7 +428,7 @@
       const index = slot.index;
       const settings = draft[index] ??= {
         selected: slot.status === "ready" || (report.phase === "preview" && slot.status === "unprocessed" && !slot.overlaps.length),
-        options: slot.options || { default: report.choice, bookings: {}, levels: {} },
+        options: slot.options || { default: report.choice, bookings: {} },
       };
       const options = settings.options;
       const card = document.createElement("section");
@@ -440,37 +444,17 @@
       card.append(...source);
       if (slot.overlaps.length) card.append(node("p", "Overlaps slot " + slot.overlaps.map(i => i+1).join(", ")));
       const details = document.createElement("details");
-      details.append(node("summary", "Review levels and assignments (" + slot.existing.length + " existing)"));
+      details.append(node("summary", "Review assignments (" + slot.existing.length + " existing)"));
       for (const [booking, members] of Object.entries(slot.membership)) {
         if (!members.length) continue;
         details.append(node("p", "Booking " + booking + (members.length === 2 ? " · fixed pair" : "")));
         for (const sid of members) {
-          const level = slot.levels[sid];
-          if (level === undefined) {
+          if (!slot.profile_ids.includes(sid)) {
             details.append(node("p", "Swimmer " + sid + " · profile missing"));
             continue;
           }
           const edits = slot.corrections?.[sid];
           if (edits) details.append(node("p", "Manually corrected · " + Object.keys(edits).join(", ")));
-          if (edits?.skill_level) {
-            details.append(node("p", "Swimmer " + sid + " · Corrected RSS " + edits.skill_level));
-            continue;
-          }
-          const record = options.levels[sid]?.[0];
-          const current = record?.status === "current" ? record.level : record?.status;
-          const evidence = slot.rss?.[sid];
-          const levels = [["", evidence?.level ? "Use RSS " + evidence.level + " from evidence" : "Hold for confirmation"], ["completed", "Completed only"],
-            ["non-RSS", "Non-RSS"], ["failed", "Incomplete capture"],
-            ...Array.from({length: 12}, (_, n) => [String(n+1), "Confirmed RSS " + (n+1)])];
-          details.append(picker("Swimmer " + sid + (evidence?.source === "unverified" || !evidence
-            ? " · exported level " + (level || "unknown") : " · current RSS"), levels,
-            current || "", value => {
-              options.levels[sid] = value ? [{status: Number(value) ? "current" : value, level: Number(value) || 0}] : [];
-            }));
-          const possible = evidence?.options.split(",").filter(Boolean) || [];
-          if (evidence?.text) details.append(node("p", evidence.text +
-            (!evidence.level && possible.length ? ". Possible levels: RSS " + possible.join(", ") : "")));
-          else if (slot.level_issues?.[sid]) details.append(node("p", slot.level_issues[sid]));
         }
       }
       if (slot.existing.length) details.append(picker("Slot default", choices, options.default, v => { options.default = v; }));
@@ -508,7 +492,7 @@
       byId("weekStatus").textContent = totals.selected + " slots · " + totals.existing + " existing · " +
         totals.eligible + " eligible · " + totals.locked + " locked · " + totals.blocked + " blocked Keeps";
     } else if (report.phase === "preview") {
-      byId("weekStatus").textContent = "Choose slots and review current RSS levels.";
+      byId("weekStatus").textContent = "Choose swim lesson slots and review assignments.";
     }
   }
 

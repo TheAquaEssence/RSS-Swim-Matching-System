@@ -168,19 +168,18 @@ outside the app. This check leaves the files and previous results unchanged.
   unique booking membership. Internal rosters need `class_id`, `day_of_week`,
   `start_time`, `end_time`, `swimmer_1_id` and optionally `swimmer_2_id`.
 - **Review gaps** allows a partial run. Review the class and swimmer IDs beside
-  each reason. A blank booking, missing swimmer record, missing name or missing
-  current RSS level leaves the group unassigned. A missing age or
+  each reason. A blank booking, missing swimmer record, missing name leaves the group unassigned. A missing age or
   adapted-teaching answer limits it to instructors qualified for either answer.
   Both members of a pair stay together. You can correct profiles first or
   generate and review the unassigned groups. An unknown survey type is allowed.
 - **Sources checked** means the source checks passed. The number of usable
   instructor profiles does not guarantee a qualified instructor for every group.
 
-A pair more than one RSS level apart stays unassigned. A pair more than two
+A pair more than two
 years apart gets a warning.
 Other valid bookings can proceed. Release any invalid Keep before generating. Synthetic tests
 cover [partial runs](backend/tests/test_partial_run.py) and
-[pair rejection](backend/tests/test_roster_validation.py). Verification with a
+[pair validation](backend/tests/test_roster_validation.py). Verification with a
 real Jackrabbit export remains open in
 [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 
@@ -313,9 +312,8 @@ file named `aqua_essence_jackrabbit_export.json` produced by Jackrabbit Exporter
 **Slot matching**. Supply a CSV with an `instructor_id` column for saved
 profiles or a complete instructor CSV. Keep leading zeroes. Select a default
 assignment choice and **Preview slots**. Check the registration periods and
-select non-overlapping slots. Open each slot to confirm current RSS levels
-from verified records and override the default by slot or booking. An
-unconfirmed level holds the entire booking. Reassign can return the same
+select non-overlapping slots. Open each slot to override the default by slot or booking.
+Reassign can return the same
 instructor without a lock. Preview the selection, resolve blocked Keeps and
 confirm the pool is available throughout before generating. Combined downloads
 include generated slots only. The summary also lists pending slots.
@@ -336,18 +334,19 @@ The development importer also accepts version 3 with its companion CSV. In
 what needs a correction or acknowledgement. Finalizing a slot requires
 acknowledging adjusted lesson times in it.
 
-- **Confirm as RSS** remembers the whole category locally. Use it only after
-  verifying that the category means Ready Set Swim.
+- The app recognizes RSS or Ready Set Swim anywhere in **CAT 1**, including semester
+  labels such as **RSS spring 26/winter 27**. If blank, the class
+  title can identify the program. A number in the title never sets a swimmer level.
+- If CAT 1 says Water Fitness but the title says RSS, or neither field identifies
+  a program, check the booking. Use **Confirm RSS for this booking** only after
+  verifying it. Your confirmation applies to this booking in this import.
+  Other programs stay excluded. Use **Slot matching** to review bookings
+  skipped by a direct or dated-week import.
 - Open **Confirm recurring starts** and tick each booking you have checked.
   Each tick confirms that booking's listed start across its own weekdays.
   The app checks duration separately. Review the original and proposed times
   under **Time adjusted**. Use **Return to source time** to undo a confirmation.
   A varying or unverified start still needs individual review.
-- **Current RSS level unresolved** counts each affected booking once. It groups
-  bookings by the histories of the unresolved members, then counts the reasons
-  for each member separately. For a pair, check both swimmers. A complete
-  history may have no parent level, only attained levels or several candidates.
-  Use the booking links to review evidence and confirm the current level.
 
 The bundle must contain exactly these four embedded CSV files:
 
@@ -385,8 +384,7 @@ After import, review every warning:
 - A fixed group with missing required information stays together and unassigned
   while complete groups are matched. Review the reason in the results or export.
   The manager can optionally use **Edit swimmers** beside the swimmer file to
-  correct names, age, current RSS level and survey type. Leave unknown age
-  or level blank.
+  correct names, age and survey type. Leave unknown age blank.
 - Set **Requires adapted teaching** to **Yes**, **No** or **Unknown**.
   Choose **Unknown** if the requirement is unresolved. Enter relevant guidance
   in **Adapted teaching details**. Editing this text leaves the requirement
@@ -398,8 +396,7 @@ After import, review every warning:
   to review the profile saved for that run. Existing results do not change
   until matching is rerun. A new import does not reuse these edits.
 - The editor preserves IDs and pair membership. Missing swimmer records or
-  enrollment links still require a corrected import. Non-RSS baby-program
-  levels are not yet supported; do not invent an RSS level for them.
+  enrollment links still require a corrected import.
 - All fixed roster rows must describe the same day and 30-minute slot.
   Correct mixed slots, invalid times or missing schedule metadata before import
   or generation; the app cannot establish availability from an ambiguous slot.
@@ -431,7 +428,7 @@ Before running a real session, verify:
 
 - The import summary reports the expected student, class, staff, and historical
   pairing counts.
-- Every warning about missing skill levels and special-needs values has been
+- Every warning about missing special-needs values has been
   reviewed.
 - Missing swimmer fields are completed, and every new instructor has an
   explicitly completed profile and teaching qualifications.
@@ -664,6 +661,5 @@ Check:
 
 - continuity history
 - swimmer type assignments
-- RSS skill levels
 - instructor profile completeness
 - review and urgent flags

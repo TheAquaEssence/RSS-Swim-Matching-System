@@ -5,7 +5,6 @@ import os
 import pandas as pd
 import pytest
 
-from core.roster_scope import InputValidationError
 from solvers.python_cpsat.engine.data_loader import DataLoader
 
 
@@ -100,16 +99,8 @@ def data_dirs(tmp_path):
     return str(tmp_path), source, generated
 
 
-@pytest.mark.parametrize(("level", "age", "error"), [
-    ("4", "10", None),
-    ("5", "10", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1"),
-    ("4", "10.5", None),
-    ("5", "10.5", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1"),
-    ("4", "", None),
-    ("", "10.5", "Row 3: skill_level is required"),
-    ("", "", "Row 3: skill_level is required"),
-], ids=["at-limit", "level", "age-is-review-only", "level-with-age", "missing-age", "missing-level", "both-missing"])
-def test_legacy_pair_data_validation(data_dirs, level, age, error):
+@pytest.mark.parametrize("level,age", [("4", "10"), ("5", "10.5"), ("", "10"), ("", "")])
+def test_legacy_pair_data_validation(data_dirs, level, age):
     data_dir, _, generated = data_dirs
     swimmers_path = os.path.join(generated, "swimmers.csv")
     with open(swimmers_path, "w", encoding="utf-8") as handle:
@@ -119,13 +110,8 @@ def test_legacy_pair_data_validation(data_dirs, level, age, error):
             f"002,Avery,Sample,1,{level},{age},0,1\n"
         )
     loader = DataLoader(data_dir)
-    if error is None:
-        loader.load_all()
-        assert loader.swimmers["002"].pair_id == 1
-    else:
-        with pytest.raises(InputValidationError) as rejected:
-            loader.load_all()
-        assert str(rejected.value) == error
+    loader.load_all()
+    assert loader.swimmers["002"].pair_id == 1
 
 
 class TestMissingFiles:
@@ -293,7 +279,7 @@ class TestFailSafeInputValidation:
             DataLoader(data_dir).load_all()
 
     @pytest.mark.parametrize('skill_level', [0, 13, 2.5, 'inf'])
-    def test_invalid_skill_level_is_rejected(self, data_dirs, skill_level):
+    def test_legacy_skill_level_is_ignored(self, data_dirs, skill_level):
         data_dir, _, generated = data_dirs
         path = self._csv(generated, 'swimmers')
         frame = pd.read_csv(path)
@@ -301,8 +287,7 @@ class TestFailSafeInputValidation:
         frame.loc[0, 'skill_level'] = skill_level
         frame.to_csv(path, index=False)
 
-        with pytest.raises(ValueError, match=r'skill_level must be'):
-            DataLoader(data_dir).load_all()
+        DataLoader(data_dir).load_all()
 
     @pytest.mark.parametrize(
         ('filename', 'key'),
@@ -335,15 +320,8 @@ class TestFailSafeInputValidation:
         with pytest.raises(ValueError, match=r'Pair 10 has 1 swimmers'):
             DataLoader(data_dir).load_all()
 
-    @pytest.mark.parametrize(
-        ('second_age', 'second_level', 'message'),
-        [
-            (8, 5, 'maximum skill-level difference'),
-        ],
-    )
-    def test_pair_hard_constraint_violations_are_rejected(
-        self, data_dirs, second_age, second_level, message
-    ):
+    def test_pair_gap_is_ignored(self, data_dirs):
+        second_age, second_level = 8, 5
         data_dir, _, generated = data_dirs
         path = self._csv(generated, 'swimmers')
         frame = pd.read_csv(path)
@@ -357,18 +335,16 @@ class TestFailSafeInputValidation:
         frame = pd.concat([frame, second.to_frame().T], ignore_index=True)
         frame.to_csv(path, index=False)
 
-        with pytest.raises(ValueError, match=message):
-            DataLoader(data_dir).load_all()
+        DataLoader(data_dir).load_all()
 
-    def test_from_files_uses_same_strict_validation(self, data_dirs):
+    def test_from_files_accepts_missing_level_column(self, data_dirs):
         _, source, generated = data_dirs
         swimmers_path = self._csv(generated, 'swimmers')
         swimmers = pd.read_csv(swimmers_path)
-        swimmers.loc[0, 'skill_level'] = 0
+        swimmers = swimmers.drop(columns=['skill_level'])
         swimmers.to_csv(swimmers_path, index=False)
 
-        with pytest.raises(ValueError, match=r'skill_level must be at least 1'):
-            DataLoader.from_files(
+        DataLoader.from_files(
                 classes_path=self._csv(generated, 'classes'),
                 swimmers_path=swimmers_path,
                 instructors_path=self._csv(generated, 'instructors'),

@@ -357,3 +357,36 @@ def test_verified_empty_count_in_bundle_and_student_companion(expected, accepted
         else:
             with pytest.raises(ValueError):
                 read()
+
+
+def test_v3_can_omit_skill_histories_entirely():
+    data = active()
+    data["evidence"]["retry"] = None
+    for student in data["evidence"]["students"]:
+        student.pop("skills")
+    staged = parse_jackrabbit_bundle(encode(data)).staging
+    assert all(student.skills.status == "not_captured" for student in staged.evidence.students)
+
+
+@pytest.mark.parametrize("standalone", [False, True])
+def test_program_conflict_preserves_selection_and_review_reason(tmp_path, standalone):
+    from backend.tests.test_booking_scope import v3
+
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    before = deepcopy(services.state.settings)
+    data = json.loads(v3([dict(category="Water Fitness", name="RSS Saturday")]))
+    if standalone:
+        path = tmp_path / CLASSES_FILE
+        path.write_bytes(data["files"][CLASSES_FILE].encode())
+        path.with_name(path.name + ".evidence.json").write_bytes(
+            encode(companion(data, CLASSES_FILE, path.read_bytes())))
+        result = client.post("/api/pick_file", json=dict(purpose="classes", selected_path=str(path))).json()
+    else:
+        result = _post_bundle(client, encode(data)).json()
+        assert result["held_classes"] == 1
+    assert result["review_only"]
+    assert any("CAT 1 disagrees" in warning for warning in result["warnings"])
+    assert services.state.settings == before
+    (saved,) = tmp_path.glob("data/imports/*/evidence.json")
+    assert "CAT 1 disagrees" in json.loads(saved.read_text())["held"]["000201"]

@@ -102,14 +102,14 @@ def test_preview_is_read_only_and_preserves_groups(slot, tmp_path):
 
     Path(files["classes"]).write_text(HEADER + PAIR + SINGLE + "003,Mon,09:00,09:30,,\n004,Mon,09:00,09:30,014,\n")
     swimmers = Path(files["swimmers"])
-    swimmers.write_text(swimmers.read_text().replace("Two,9,5,1", "Two,,,"))
+    swimmers.write_text(swimmers.read_text().replace("Sample,Two,9,5,1", ",Two,,,"))
     report = readiness(client)
     assert report["status"] == "partial" and report["can_generate"]
     assert report["group_count"] == 4
     groups = {row["class_id"]: row for row in report["incomplete_groups"]}
     assert set(groups) == {"001", "003", "004"}
     assert groups["001"]["ids"] == ["011", "012"]
-    assert groups["001"]["missing_information"] == {"012": ["skill_level"]}
+    assert groups["001"]["missing_information"] == {"012": ["first_name"]}
     assert groups["003"]["missing_information"] == {"class": ["registered_swimmers"]}
     assert groups["004"]["missing_information"] == {"014": ["swimmer_record"]}
     assert all(row["reason"] for row in groups.values())
@@ -131,7 +131,7 @@ def test_invalid_booking_is_selected_but_blocked(slot, classes, message):
 
 def test_bundle_student_conversion_and_saved_pool(slot):
     client, _, files = slot
-    bundle = mixed_files("level")
+    bundle = mixed_files("name")
     assert _post_bundle(client, make_bundle(files=bundle)).status_code == 200
     complete_profile(client, "00301")
     report = readiness(client)
@@ -139,7 +139,7 @@ def test_bundle_student_conversion_and_saved_pool(slot):
     assert report["pool"]["usable"] == 2 and report["pool"]["incomplete"] == 1
     group, = report["incomplete_groups"]
     assert group["ids"] == ["00101", "00102"]
-    assert group["missing_information"] == {"00101": ["skill_level"]}
+    assert group["missing_information"] == {"00101": ["first_name"]}
     source = Path(files["swimmers"]).parent / "standalone.csv"
     source.write_text(mixed_files("age")[STUDENTS_FILE], newline="")
     assert client.post("/api/pick_file", json={"purpose": "swimmers", "selected_path": str(source)}).is_success

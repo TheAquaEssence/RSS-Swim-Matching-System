@@ -13,7 +13,7 @@ Algorithm:
 
 from typing import Dict, List, Tuple, Optional, Set
 from .data_loader import Swimmer, Instructor, HistoricalPairing
-from .hard_constraints import instructor_is_qualified, instructor_qualification_gaps, pair_satisfies_constraints
+from .hard_constraints import instructor_is_qualified, instructor_qualification_gaps
 
 
 def continuity_pass(
@@ -121,11 +121,6 @@ def continuity_pass(
     # =========================================================================
 
     for swimmer1, swimmer2 in pairs:
-        if not pair_satisfies_constraints(swimmer1, swimmer2):
-            unmatched_swimmers.append(swimmer1)
-            unmatched_swimmers.append(swimmer2)
-            continue
-
         history1 = history_lookup.get(swimmer1.swimmer_id)
         history2 = history_lookup.get(swimmer2.swimmer_id)
 

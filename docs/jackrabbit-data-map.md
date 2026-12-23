@@ -1,5 +1,13 @@
 # Jackrabbit data sources and manager input
 
+> **23 December 2026 · Owner decision pending manager review.** The
+> [current matching specification](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+> supersedes earlier RSS requirements below. Skip skill capture and level
+> checks. Keep fixed private and semi-private swim lessons together, review
+> age gaps over two years and check both swimmers’ teaching requirements.
+> [Identify RSS](matching-spec.md#identifying-rss-bookings) from CAT 1 or,
+> when blank, the class title. Review conflicting or missing evidence per booking.
+
 Start with the [Phase 8 field verification](jackrabbit-field-verification.md)
 for dated exporter observations and current desktop evidence. The September observations below
 describe earlier capture paths. In particular, the local exporter now attempts

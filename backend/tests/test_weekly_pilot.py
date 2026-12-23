@@ -45,6 +45,16 @@ def test_dated_full_coverage_and_repeat_swimmers_across_slots():
     assert all(not s.overlap and s.roster().counts["swimmers"] == 1 for s in slots)
 
 
+def test_dated_week_uses_title_only_for_blank_category():
+    data = json.loads(week([("Mon", "16:00", "16:30"), ("Mon", "16:30", "17:00")]))
+    rows = list(csv.reader(io.StringIO(data["files"][CLASSES_FILE])))[1:]
+    rows[0][12], rows[1][12] = "", "Water Fitness"
+    data["files"][CLASSES_FILE] = _csv_text(CLASSES_FILE, rows)
+    slots, warnings = weekly_slots(parse_jackrabbit_bundle(json.dumps(data).encode()), MONDAY, {})
+    assert [slot.start for slot in slots] == [960]
+    assert any("CAT 1 disagrees" in warning for warning in warnings)
+
+
 def test_overlap_marks_both_slots_and_preserves_other_days():
     bundle = parse_jackrabbit_bundle(week([
         ("Mon", "16:00", "16:30"), ("Mon", "16:15", "16:45"), ("Tue", "16:00", "16:30"),

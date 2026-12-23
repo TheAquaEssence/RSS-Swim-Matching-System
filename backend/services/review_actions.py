@@ -17,7 +17,7 @@ from backend.services.booking_review import outstanding, reconcile, retain_draw
 from backend.services.generation_service import GenerationService
 from backend.services.slot_review import rows
 from backend.services.source_readiness import instructor_reference_paths, selected_path
-from backend.services.swimmer_review import REVIEW_HEADERS, level_facts, review_students
+from backend.services.swimmer_review import REVIEW_HEADERS, review_students
 from backend.services.weekly_matching import generate_slot, slot_folder
 from backend.weekly_pilot import csv_text
 from core.age import parse_day
@@ -45,7 +45,7 @@ class Action(TypedDict):
     issue: NotRequired[str]
     swimmer: NotRequired[str]
     field: NotRequired[
-        Literal["age", "skill_level", "swimmer_type_id", "has_special_needs", "dob", "history"]
+        Literal["age", "swimmer_type_id", "has_special_needs", "dob", "history"]
     ]
     value: NotRequired[str]
     missing: NotRequired[bool]
@@ -100,11 +100,10 @@ def remaining_undo(undo, protected):
 
 
 def corrected_students(folder, slot):
-    """Resolve again after a correction, because a partner's level can depend on it."""
+    """Apply the current corrections for this booking."""
     generated = "results" in slot
     students = rows(folder / ("confirmed.csv" if generated else "swimmers.csv"))
-    return review_students(students, rows(folder / "classes.csv"), slot.get("corrections"),
-                           slot.get("options", {}).get("levels"), confirmed=generated)
+    return review_students(students, rows(folder / "classes.csv"), slot.get("corrections"), confirmed=generated)
 
 
 def write_students(path, students):
@@ -259,8 +258,6 @@ def correct(root, settings, slot, ids, body, preview):
         raise ValueError("Choose an existing personality type.")
     if field == "has_special_needs" and value not in ("0", "1"):
         raise ValueError("Select yes or no for adapted teaching.")
-    if field == "skill_level" and value not in {str(i) for i in range(1, 13)}:
-        raise ValueError("Confirm RSS 1 to 12.")
     if field == "age" and (not value or not 0 <= float(value) <= 100):
         raise ValueError("Enter age in years from 0 to 100.")
     if field == "dob" and not ((born := parse_day(value)) and 1900 <= born.year and born <= date.today()):
@@ -385,7 +382,6 @@ def propose(current, body, deps):
                 exclude("Existing value retained")
                 continue
             slot["invalid"] = validate(root, slot, refs, correcting=True)
-            slot["rss"] = level_facts(corrected_students(slot_folder(root, slot), slot))
             if not results:
                 updates[index] = slot
                 preview["eligible"] += 1
@@ -401,8 +397,6 @@ def propose(current, body, deps):
                 if any(i["level"] == "block" for i in b["issues"]):
                     b["issues"] = [i for i in b["issues"] if i["level"] != "block"]
                     b["reason"] = "Required information complete. Regenerate to assign."
-                if body["field"] == "skill_level" and cid in ids:
-                    slot.get("level_issues", {}).pop(body["swimmer"], None)
         elif action == "export":
             pass
         elif action == "finalize":

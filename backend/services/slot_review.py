@@ -1,13 +1,13 @@
-"""Review the immutable staged roster. Only confirmed levels reach the worker."""
+"""Review the immutable staged roster. Use profile IDs to distinguish missing swimmers."""
 import csv
 from collections import Counter
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from backend.services.assignment_choice import (
     existing_assignments, keep_validator, link_instructors, unavailable_conflicts,
 )
 from backend.services.slot_selection import check_selection, conflicts
-from backend.services.swimmer_review import REVIEW_HEADERS, level_facts, review_students
+from backend.services.swimmer_review import REVIEW_HEADERS, review_students
 from backend.services.weekly_matching import slot_folder
 from backend.weekly_pilot import csv_text
 
@@ -22,7 +22,7 @@ class Evidence(TypedDict):
 class Decisions(TypedDict):
     default: Choice
     bookings: dict[str, Choice]
-    levels: dict[str, list[Evidence]]
+    levels: NotRequired[dict[str, list[Evidence]]]
 
 
 class Selection(TypedDict):
@@ -46,9 +46,8 @@ def describe_slots(root, slots):
         slot["status"] = "unprocessed"
         slot["source_messages"] = slot["messages"]
         folder = slot_folder(root, slot)
-        slot["levels"] = {s["swimmer_id"]: s["skill_level"] for s in rows(folder / "swimmers.csv")}
+        slot["profile_ids"] = [s["swimmer_id"] for s in rows(folder / "swimmers.csv")]
         classes = rows(folder / "classes.csv")
-        slot["rss"] = level_facts(review_students(rows(folder / "swimmers.csv"), classes))
         slot["existing"] = existing_assignments(classes)
         slot["linked_instructors"] = {r["class_id"]: ids for r in classes if (ids := link_instructors(r))}
         slot["membership"] = {r["class_id"]: [sid for sid in (r["swimmer_1_id"], r["swimmer_2_id"]) if sid]
@@ -98,14 +97,10 @@ def review_selection(root, slots, selection, references):
                 slot["status"] = slot.pop("previous_status", "unprocessed")
             continue
         options = selection[str(i)]
-        if options["levels"].keys() - slot["levels"].keys():
-            raise ValueError("Review swimmer membership.")
         folder = slot_folder(root, slot)
         classes = rows(folder / "classes.csv")
         students = review_students(
-            rows(folder / "swimmers.csv"), classes, slot.get("corrections"), options["levels"])
-        slot["level_issues"] = {s["swimmer_id"]: s["level_review"] for s in students if s["level_review"]}
-        slot["rss"] = level_facts(students)
+            rows(folder / "swimmers.csv"), classes, slot.get("corrections"))
         path = folder / "confirmed.csv"
         path.write_text(csv_text(students, REVIEW_HEADERS), encoding="utf-8", newline="")
         check = keep_validator(path, folder / "instructors.csv", references)

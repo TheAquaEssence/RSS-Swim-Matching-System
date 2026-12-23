@@ -208,7 +208,7 @@ def test_verified_empty_roster_is_not_a_missing_roster(client):
 
 @pytest.mark.parametrize("size,members,label", [
     (1, 1, "Private"), (2, 1, "Semi-private"), (2, 2, "Semi-private"), (None, 1, "Unknown"),
-    (None, 2, "Unknown"), (1, 2, "Unknown"), (3, 1, "Unknown"),
+    (None, 2, "Unknown"), (1, 2, "Unknown"),
 ])
 def test_only_a_listed_size_sets_the_type(client, size, members, label):
     base, slots = preview(client, v3([dict(size=size, members=["00101", "00102"][:members], name="Private RSS 4 1:1")]))
@@ -244,21 +244,58 @@ def test_verified_private_breaks_only_a_history_tie(client, size, counts, winner
 # 143 · Program labels, weekdays and durations
 
 
-def test_unknown_category_is_confirmed_once_and_remembered(tmp_path, client):
-    bundle = v3([dict(), dict(category="RSS (Winnipeg)")])
+def test_semester_categories_qualify_without_title_or_staff_confirmation(client):
+    _, slots = preview(client, v3([
+        dict(category="RSS spring 26/winter 27", name="Beginner"),
+        dict(category="Pool A Ready Set Swim Private", name="Private lesson"),
+    ]))
+    slot, = slots
+    assert slot["status"] == "unprocessed" and slot["bookings"] == 2
+
+
+def test_program_reviews_are_individual_and_scoped_to_this_import(client):
+    bundle = v3([dict(category="RSS", name="Beginner"), dict(category="", name="RSS 5 Saturday"),
+                 dict(category="Water Fitness", name="RSS 3 Monday"), dict(category="", name="Beginner"),
+                 dict(category="Water Fitness", name="Aqua aerobics"), dict(size=6)])
     _, slots = preview(client, bundle)
-    unknown = next(s for s in slots if s["status"] == "unsupported")
-    assert unknown["category"] == "RSS (Winnipeg)" and unknown["bookings"] == 1
-    assert sum(s["status"] == "unprocessed" for s in slots) == 1
-    assert adjust(client, categories=["Other"]).status_code == 400
-    assert adjust(client, categories=["RSS (Winnipeg)"]).status_code == 200
-    slots = report(client)["slots"]
-    assert len(slots) == 1 and slots[0]["bookings"] == 2
-    saved = json.loads((tmp_path / "settings/user_settings.json").read_text())
-    assert saved["rss_categories"] == ["RSS (Winnipeg)"]
-    assert server.load_settings(tmp_path / "settings/user_settings.json")["rss_categories"] == ["RSS (Winnipeg)"]
-    _, slots = preview(client, bundle.replace("RSS (Winnipeg)", "rss winnipeg"))
-    assert len(slots) == 1
+    assert next(s for s in slots if s["status"] == "unprocessed")["bookings"] == 2
+    problems = {s["problem"]: s for s in slots if "problem" in s}
+    assert set(problems) == {"category", "conflict", "lesson", "capacity"}
+    assert problems["conflict"]["category"] == "Water Fitness"
+    assert problems["conflict"]["status"] == problems["lesson"]["status"] == "blocked"
+    assert problems["capacity"]["status"] == problems["category"]["status"] == "unsupported"
+    for excluded in ("category", "capacity"):
+        cid, = problems[excluded]["names"]
+        assert adjust(client, lessons=[cid]).status_code == 400
+    assert adjust(client, lessons=[problems["conflict"]["lesson"]]).status_code == 200
+    changed = report(client)
+    assert next(s for s in changed["slots"] if s["status"] == "unprocessed")["bookings"] == 3
+    assert any(s.get("problem") == "lesson" for s in changed["slots"])
+    _, fresh = preview(client, bundle)
+    assert any(s.get("problem") == "conflict" for s in fresh)
+
+
+def test_only_eligible_rss_bookings_reach_the_solver(client):
+    base, slots = preview(client, v3([
+        dict(category="", name="Ready Set Swim Saturday"),
+        dict(category="Water Fitness", name="Water Fitness"),
+        dict(category="Water Fitness", name="RSS Saturday"),
+        dict(category="", name="Beginner"),
+    ]))
+    selected = [s["index"] for s in slots if s["status"] == "unprocessed"]
+    done = generate(client, base, selection(slots, selected))
+    assert {cid for slot in done for cid in slot.get("results", {})} == {"000201"}
+    reasons = {row["class_id"]: row["reason"] for row in exported(client, "unassigned")}
+    assert "different program" in reasons["000202"]
+    assert "CAT 1 disagrees" in reasons["000203"]
+    assert "CAT 1 is blank" in reasons["000204"]
+    assert sum(s["assigned_groups"] for s in done) == 1
+
+
+def test_confirming_missing_program_keeps_schedule_checks(client):
+    _, slots = preview(client, v3([dict(category="", name="Beginner", listed=False)]))
+    assert adjust(client, lessons=[slots[0]["lesson"]]).status_code == 200
+    assert report(client)["slots"][0]["problem"] == "time"
 
 
 def test_solver_boundary_needs_one_common_weekday():

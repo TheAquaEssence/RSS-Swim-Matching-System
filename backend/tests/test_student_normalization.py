@@ -16,8 +16,8 @@ from backend.tests.roster_support import (
 from solvers.python_cpsat.engine.data_loader import _coerce_bool
 
 
-def _student(sid="00101", *, age="7", level="4", notes="", needs=""):
-    return [sid, "Test", "Swimmer", "Family", "Active", "", age, "RSS 4", level, notes, needs]
+def _student(sid="00101", *, first="Test", age="7", level="4", notes="", needs=""):
+    return [sid, first, "Swimmer", "Family", "Active", "", age, "RSS 4", level, notes, needs]
 
 
 def _rows(text):
@@ -75,10 +75,10 @@ def test_age_and_level_require_valid_values():
         text, warnings = import_students(_csv_text(STUDENTS_FILE, [_student(age=age, level=level)]))
         row, = _rows(text)
         assert row["age"] == row["skill_level"] == ""
-        assert all(any("Row 2" in w and field in w for w in warnings) for field in ("age unknown", "skill_level"))
+        assert all(any("Row 2" in w and field in w for w in warnings) for field in ("age unknown",))
     text, _ = import_students(_csv_text(STUDENTS_FILE, [_student(age="0", level="RSS 1")]))
     assert float(_rows(text)[0]["age"]) == 0
-    assert _rows(text)[0]["skill_level"] == "1"
+    assert _rows(text)[0]["skill_level"] == ""
 
 
 def test_bundle_matches_standalone(tmp_path):
@@ -123,7 +123,7 @@ def test_incomplete_pair_keeps_ids_and_other_booking(tmp_path):
     complete_profile(client, "00301")
     source = tmp_path / "students.csv"
     original = _csv_text(STUDENTS_FILE, [
-        _student(needs="0"), _student("00102", age="", level="", needs="0"), _student("00103", needs="0"),
+        _student(needs="0"), ["00102", "", *_student("00102", age="", level="", needs="0")[2:]], _student("00103", needs="0"),
     ])
     source.write_text(original, encoding="utf-8", newline="")
     services.state.settings["last_selected_files"]["swimmers"] = str(source)
@@ -133,7 +133,7 @@ def test_incomplete_pair_keeps_ids_and_other_booking(tmp_path):
     assert len(result["unassigned_groups"]) == 1
     group = result["unassigned_groups"][0]
     assert group["ids"] == ["00101", "00102"]
-    assert group["missing_information"] == {"00102": ["skill_level"]}
+    assert group["missing_information"] == {"00102": ["first_name"]}
     match, = result["matches"]
     assert match["swimmer_id"] == "00103"
     assert "non_response_swimmer_type" in match["flag_codes"]
