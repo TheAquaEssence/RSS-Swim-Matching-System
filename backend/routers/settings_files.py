@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend import api_contracts as api
 from backend.jackrabbit_standalone import stage_companion
 from backend.request_validation import Purpose, RecordId, read_body
 from backend.services.source_readiness import source_readiness
@@ -55,7 +56,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
 
     # -- Settings --------------------------------------------------------
 
-    @router.get("/api/settings")
+    @router.get("/api/settings", **api.operation("settings", api.Settings))
     def get_settings():
         with deps._settings_lock:
             response_payload = json.loads(json.dumps(deps.settings))
@@ -115,7 +116,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         deps.save_settings(settings)
         deps.settings.update(settings)
 
-    @router.post("/api/pick_file")
+    @router.post("/api/pick_file", **api.operation("pickFile", api.FileSelected | api.Cancelled, FileSelection))
     async def pick_file(request: Request):
         body = await read_body(request, FileSelection)
         purpose = body["purpose"]
@@ -179,7 +180,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             save_file_selection(purpose, deps.settings["default_files"][purpose])
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
-    @router.post("/api/clear_file")
+    @router.post("/api/clear_file", **api.operation("clearFile", api.Success, Purpose))
     async def clear_file(request: Request):
         body = await read_body(request, Purpose)
         purpose = body["purpose"]

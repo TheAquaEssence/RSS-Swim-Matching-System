@@ -33,7 +33,7 @@ from core.reference_values import is_retired
 from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_primary_review_action
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
-from backend import assessment_store
+from backend import api_contracts, assessment_store
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
 from backend.xai_router import create_xai_router
 from backend.csv_import import (
@@ -1498,6 +1498,7 @@ def create_app(
 
     _include_dependency_routers(application, services)
     application.include_router(api_router)
+    api_contracts.document(application)
     return application
 
 

@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from backend import api_contracts as api
 from backend.history_reduction import link_problems, numbered_rows
 from backend.jackrabbit_roster import build_fixed_roster
 from backend.jackrabbit_staging import new_import_directory
@@ -124,7 +125,7 @@ class JackrabbitImportDependencies:
 def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/api/jackrabbit/import")
+    @router.post("/api/jackrabbit/import", **api.operation("importBundle", api.ImportResult | api.HeldImport, api.BundleUpload, multipart=True))
     async def import_jackrabbit_export(request: Request):
         staged = None
         try:

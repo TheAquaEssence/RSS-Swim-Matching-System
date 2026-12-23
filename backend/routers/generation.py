@@ -10,6 +10,7 @@ from typing import Callable, Literal, TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend import api_contracts as api
 from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.generation_service import GenerationService
 from backend.services.run_history import Edit, merge_edits
@@ -39,7 +40,7 @@ class GenerationRouterDependencies:
 def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/api/generate")
+    @router.post("/api/generate", **api.operation("generate", api.Generation, GenerationRequest, required=False))
     async def generate(request: Request):
         body = await read_body(request, GenerationRequest, allow_bodyless=True)
         source = body.get("history_source")

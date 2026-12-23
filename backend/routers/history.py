@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
+from backend import api_contracts as api
 from backend.history_reduction import HistoryConflict, excluded_rows, history_csv
 from backend.request_validation import RecordId, read_body
 from backend.routers.sessions import read_decisions
@@ -65,7 +66,7 @@ def create_history_router(services, resolve) -> APIRouter:
                              "csv": text if not isinstance(upload, UploadFile) else ""},
                             headers=headers)
 
-    @router.post("/relationships")
+    @router.post("/relationships", **api.operation("runRelationships", api.Relationships, Scope))
     async def review(request: Request):
         """List what the selected roster's swimmers would use in the next single-slot run."""
         body = await read_body(request, Scope)

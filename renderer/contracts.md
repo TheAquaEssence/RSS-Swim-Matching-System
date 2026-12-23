@@ -1,0 +1,154 @@
+# Renderer API and workflow state
+
+[Step 9C](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/167)
+provides data access for the opt-in renderer. The [route inventory](routes.md)
+lists the FastAPI methods in the application, including the dashboard. The
+static dashboard mount at `/xai/static` is outside OpenAPI. The 21 generated
+operations cover settings and file selection, bundle import, single-slot
+relationships and generation, and the weekly workspace through reviewed
+reports. Maintenance, archived results and dashboard contracts remain for
+their respective screens. This slice adds no controls or automatic data loads.
+
+## Generate and check
+
+Use Python 3.14 with the repository requirements and the locked renderer install.
+From the repository root run
+
+```sh
+npm --prefix renderer run api:generate
+npm --prefix renderer run api:check
+npm --prefix renderer run typecheck
+npm --prefix renderer test
+npm --prefix renderer run build
+python -m pytest -q -rs backend/tests/test_renderer_contracts.py
+```
+
+[The generator](generate_api.py) imports the application under a disposable
+data root, reads `app.openapi()` in process and closes log handlers before
+cleanup. No server, desktop token, captured requests or checked-in build are
+needed. CI compares both generated files without rewriting them. An intentional
+contract change should fail that check until regeneration. Commit the regenerated
+[client and validators](src/api/generated.ts) and inventory with the change.
+
+Register new operations on their route with `api.operation`. Reuse the actual
+request type passed to `read_body`. Describe the fields the renderer needs in
+[the Pydantic projections](../backend/api_contracts.py), including absence,
+nulls, enumerations, optional legacy shapes and non-JSON media. The OpenAPI
+extension describes manual request readers and raw responses. FastAPI continues
+to send the original JSON, headers and file bytes. Returning a JSONResponse
+bypasses response filtering, so exercise each new projection against its actual
+route using strict TypeAdapter validation. Add a malformed case in Vitest.
+Keep the empty workspace strict. An arbitrary broken object must never parse as
+an empty review.
+
+### Generator decision
+
+The [earlier pilot](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/50)
+found incomplete success schemas. For this slice an isolated Orval 8.55.0 trial
+generated fetch and Zod targets from the import, review and generation OpenAPI
+operations. Multipart files and instructor tuples were recognized. Default
+output had two concrete problems.
+
+- The empty status alternative became `z.object({})`. Running the generated
+  validator on `{shared: true, slots: 42}` succeeded and returned `{}`.
+- The report client used `res.blob()` on every nonempty status, including a
+  JSON 409. The fetch target also required separate wiring to validate JSON.
+
+Those two targets produced about 268 KB of source, with the workspace validators
+repeated across operations. Customization is possible. For this pilot the
+small Python emitter shares named definitions and derives TypeScript from Zod,
+uses strict input objects and an explicit transport, and stops on unsupported
+schema keywords. It adds no generator dependency. Revisit the choice before
+adding recursive models or broader OpenAPI features.
+
+New runtime pins are Zod 4.6.7, Zustand 5.1.1 and TanStack React Query 5.108.9
+with query-core 5.108.9, all MIT. Include their notices at packaging integration.
+Zod runs with dynamic compilation disabled under the desktop CSP. Vite can warn
+about TanStack's `use client` directives on this client-only build.
+
+## Using the boundary
+
+Import operations and types from `./api/generated` under `src`. Each operation
+takes a single object with the documented `body`, `path` and/or `query` and an
+optional second AbortSignal. Pass `{}` to operations without parameters.
+The transport only calls relative routes on the authenticated origin. Keep
+record data, file paths and capabilities out of navigation, storage, analytics,
+console output and error text. Never log a Zod issue or raw response. Use
+`safeError(error).kind` and its fixed message for feedback.
+
+- Call `openInputFile(purpose)` from [the native adapter](src/api/native.ts).
+  On cancellation leave the source alone. Otherwise pass the returned path
+  straight to `pickFile({body: {purpose, selected_path: result.path}})`. Select
+  classes first because that clears run history. Check for cancellation and
+  review-only imports before replacing active inputs.
+- `importBundle` and `previewWeek` take browser File objects. The transport
+  creates FormData with original filenames. For a weekly preview encode a
+  selected list of database session numbers as JSON in `selected_session_ids`.
+  Omit that field for every stored term. CSV, no history and an empty saved
+  database are distinct states.
+- `generate({body})` returns either validated results or an explicit Keep prompt
+  with existing assignments and an assignment fingerprint. Ask for the choice
+  and include that fingerprint on resubmission. Preserve class, instructor and
+  swimmer IDs as strings, including `001` and `1`. Slot indices and database
+  session numbers remain numeric. A null score is unassessed. Zero is measured.
+- `downloadReport` and `downloadWeek` return a Blob after checking attachment,
+  media type and the beginning of the file. Use the displayed version and pool
+  index for the report API. These checks do not prove row or audience parity.
+  Delivery UI still needs the existing Electron download handler and save dialog.
+  Keep the report query local to the request.
+
+## Working with a review
+
+[The provider](src/state/WorkflowProvider.tsx) is mounted once in the renderer
+entry point. Use `useWorkspace()` for the validated snapshot, including progress,
+and `useProposal()` for the current preview. Both read TanStack Query without
+initiating fetches. Read choices with `useStore(workflow.choices, s => s.selected)`
+and call `workflow.select(indices)` or `workflow.setBulk(scope)`. Use local React
+state or refs for draft fields, focus, pending actions and messages. Do not
+copy server results into Zustand or another component store.
+
+```ts
+const workflow = useWorkflow();
+const report = useWorkspace();
+
+// In separate event handlers, each bound to the snapshot shown to the operator.
+await workflow.preview({ mode: "shared", choice: "reassign", bundle, profiles });
+workflow.select(indices);
+if (report) await workflow.reviewChoices(report.version, slots);
+if (report?.revision) await workflow.run(report.revision); // after explicit pool confirmation
+```
+
+- Use `restore()` explicitly at startup. Handle an empty result and the dated
+  pilot separately. Use `reviewRun(job_id)` for a standalone job. Call
+  `refresh()` for the current weekly run only, including deliberate progress
+  checks during generation. Stop polling once paused or finished. Retries and
+  automatic refetch on mount, reconnect, focus and timers are disabled.
+- Pass the displayed version to `adjust` and `propose`. Review the proposed
+  fields, exclusions and alternatives before `confirm(plan.token, apply)`.
+  A changed selection invalidates confirmation. Use `select` again when
+  editing Keep choices. Recheck choices after a change.
+- `cancel()` abandons a request locally. `pause()` requests a server stop
+  between slots. A cancelled write may already have committed. Refresh before
+  any further change. A 409 requires a fresh review. Do not replay the write.
+- `reset()` discards the matching cache and selection on an intentional source
+  change. A failed replacement, malformed reply or different run returned by a
+  refresh leaves the last valid snapshot intact. Requests capture the source,
+  job and revision and check request ownership before publishing. Writes are
+  serialized. Keep unrelated reads under Query keys scoped by the same
+  `workflow.choices.getState().scope` and pass the query signal to the client.
+
+## Compatibility and rollback
+
+[Route tests](../backend/tests/test_renderer_contracts.py) exercise the old
+unversioned choice body, the optional version check, outdated pool confirmation,
+stale review and report versions, token replay and attempted regeneration of a
+finalized slot. They also exercise the existing single-slot and dated paths.
+[Transport tests](src/api/client.test.ts) and [state tests](src/state/workflow.test.tsx)
+cover malformed and out-of-order replies, source changes, failed replacements,
+cancellation, bridge validation and explicit refresh behavior.
+
+For the current UI retain the [legacy behavior checks](README.md#baseline-and-parity-checks).
+Close the preview before restarting without `--react-renderer`. Never point two
+writers at the same profile. No migration, storage reset or data conversion
+is required. Actual screen parity and Windows package verification remain
+separate steps.

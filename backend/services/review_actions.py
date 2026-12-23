@@ -26,20 +26,23 @@ from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID
 from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
 
 
+ReviewAction = Literal[
+    "manual",
+    "lock",
+    "unlock",
+    "accept",
+    "acknowledge",
+    "correct",
+    "regenerate",
+    "finalize",
+    "undo",
+    "export",
+]
+
+
 class Action(TypedDict):
     version: str
-    action: Literal[
-        "manual",
-        "lock",
-        "unlock",
-        "accept",
-        "acknowledge",
-        "correct",
-        "regenerate",
-        "finalize",
-        "undo",
-        "export",
-    ]
+    action: ReviewAction
     scope: dict[str, list[str]]
     instructor: NotRequired[str]
     issue: NotRequired[str]

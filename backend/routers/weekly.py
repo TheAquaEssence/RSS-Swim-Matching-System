@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend import assessment_store
+from backend import api_contracts as api
 from backend.history_reduction import history_csv, history_records
 from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES
 from backend.services import import_adjustments, import_summary, review_actions, review_reports, run_history, single_review
@@ -221,7 +222,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             shutil.rmtree(root, ignore_errors=True)
             raise
 
-    @router.post("/preview")
+    @router.post("/preview", **api.operation("previewWeek", api.Workspace | api.DatedWeek, api.WeeklyUpload, multipart=True))
     async def preview(request: Request):
         try:
             async with request.form(max_files=4, max_fields=8) as form:
@@ -272,7 +273,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             state.student_roster = current["root"] / "students.csv"
             return response()
 
-    @router.get("")
+    @router.get("", **api.operation("weekStatus", api.Workspace | api.DatedWeek | api.NoWorkspace))
     def status():
         with lock:
             if not current:
@@ -332,7 +333,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 report["phase"] = "paused" if pending else "finished"
                 state.finish_generation()
 
-    @router.post("/{batch_id}/choices")
+    @router.post("/{batch_id}/choices", **api.operation("reviewChoices", api.Workspace, Selection))
     async def choices(batch_id: str, request: Request):
         body = await read_body(request, Selection)
         return await run_in_threadpool(review, batch_id, body)
@@ -343,6 +344,8 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             if (report.get("id") != batch_id or not report.get("shared") or report.get("readonly")
                     or report["phase"] not in ("preview", "paused", "finished")):
                 return error("Preview the current inputs again.", 409)
+            if "version" in body and body["version"] != report["version"]:
+                return error("Results changed. Refresh the review.", 409)
             if any(str(i) in body["slots"] and s.get("results") for i, s in enumerate(report["slots"])):
                 return error("Use review actions to regenerate existing results.", 409)
             current.pop("pending", None)
@@ -364,7 +367,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Check local storage and preview again.", 409)
             return response()
 
-    @router.post("/{batch_id}/adjust")
+    @router.post("/{batch_id}/adjust", **api.operation("adjustImport", api.Workspace, import_adjustments.Adjustment))
     async def adjust(batch_id: str, request: Request):
         body = await read_body(request, import_adjustments.Adjustment)
         return await run_in_threadpool(restage, batch_id, body)
@@ -420,7 +423,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             shutil.rmtree(old, ignore_errors=True)
             return response()
 
-    @router.get("/{batch_id}/history")
+    @router.get("/{batch_id}/history", **api.operation("weekHistory", api.Relationships))
     def run_relationships(batch_id: str):
         with lock:
             batch = workspace(batch_id)
@@ -429,7 +432,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             return JSONResponse(dict(rows=history_rows(batch), summary=batch["report"]["history_summary"]),
                                 headers=headers)
 
-    @router.get("/{batch_id}/import-summary")
+    @router.get("/{batch_id}/import-summary", **api.operation("importSummary", api.ImportSummary))
     def import_decisions(batch_id: str):
         """Group recoveries, exclusions, open fields and confirmed changes. Fixed text and IDs only."""
         with lock:
@@ -448,7 +451,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
         text = run_history.corrections(report.get("history_edits", []), report["slots"])
         return text if history_records(text) else ""
 
-    @router.get("/{batch_id}/history-corrections")
+    @router.get("/{batch_id}/history-corrections", **api.operation("historyCorrections", api.Corrections))
     def history_corrections(batch_id: str):
         """Summarize staff corrections to past teaching. Never lists an assignment."""
         with lock:
@@ -462,7 +465,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Cannot read saved history. Check the corrections and try again.", 409)
             return JSONResponse({"outcomes": outcomes}, headers=headers)
 
-    @router.post("/{batch_id}/history-corrections")
+    @router.post("/{batch_id}/history-corrections", **api.operation("saveHistoryCorrections", api.Corrections, SaveHistory))
     async def save_history_corrections(batch_id: str, request: Request):
         body = await read_body(request, SaveHistory)
         return await run_in_threadpool(store_corrections, batch_id, body)
@@ -484,7 +487,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Could not save history. Nothing was changed.", 409)
             return JSONResponse({"outcomes": outcomes}, headers=headers)
 
-    @router.post("/{batch_id}/run")
+    @router.post("/{batch_id}/run", **api.operation("runWeek", api.Workspace | api.DatedWeek, Confirmation, required=False))
     async def run(batch_id: str, tasks: BackgroundTasks, request: Request):
         body = dict(await read_body(request, Confirmation)) if await request.body() else {}
         return await run_in_threadpool(begin, batch_id, tasks, body)
@@ -517,7 +520,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             tasks.add_task(process)
             return response()
 
-    @router.post("/{batch_id}/pause")
+    @router.post("/{batch_id}/pause", **api.operation("pauseWeek", api.Workspace | api.DatedWeek | api.NoWorkspace))
     def pause(batch_id: str):
         with lock:
             report = current.get("report", {})
@@ -526,7 +529,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 report["phase"] = "stopping"
             return response()
 
-    @router.post("/from-run/{job_id}")
+    @router.post("/from-run/{job_id}", **api.operation("reviewRun", api.Workspace))
     def from_run(job_id: str):
         with lock:
             job = Path(state.last_job_dir or "")
@@ -550,12 +553,12 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
     def workspace(batch_id):
         return standalone if standalone.get("report", {}).get("id") == batch_id else current
 
-    @router.post("/{batch_id}/review")
+    @router.post("/{batch_id}/review", **api.operation("proposeReview", api.Proposal, review_actions.Action))
     async def propose(batch_id: str, request: Request):
         body = await read_body(request, review_actions.Action)
         return await run_in_threadpool(change, batch_id, body, False)
 
-    @router.post("/{batch_id}/confirm")
+    @router.post("/{batch_id}/confirm", **api.operation("confirmReview", api.Workspace, review_actions.Confirm))
     async def confirm(batch_id: str, request: Request):
         body = await read_body(request, review_actions.Confirm)
         return await run_in_threadpool(change, batch_id, body, True)
@@ -629,9 +632,9 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
         return Response(content, media_type=mime,
                         headers={**headers, "Content-Disposition": f'attachment; filename="{name}"'})
 
-    @router.get("/{batch_id}/reports/{kind}.{extension}")
-    def report_file(batch_id: str, kind: str, extension: str, version: str,
-                    slots: str = "all", layout: str = "time", audience: str = "management",
+    @router.get("/{batch_id}/reports/{kind}.{extension}", **api.operation("downloadReport", None, files=("text/csv", "application/pdf")))
+    def report_file(batch_id: str, kind: api.ReportKind, extension: api.Extension, version: str,
+                    slots: str = "all", layout: api.Layout = "time", audience: api.Audience = "management",
                     instructor: int | None = None, finalized: bool = False, selection: str | None = None):
         with lock:
             batch = workspace(batch_id)
@@ -668,7 +671,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 indices &= {s["index"] for s in report["slots"] if s.get("finalized") and not s.get("stale")}
             return reviewed_download(batch, kind, extension, indices, layout == "instructor", iid, scope)
 
-    @router.get("/{batch_id}/{item}.csv")
+    @router.get("/{batch_id}/{item}.csv", **api.operation("downloadWeek", None, files=("text/csv",)))
     def download(batch_id: str, item: str):
         with lock:
             current = workspace(batch_id)

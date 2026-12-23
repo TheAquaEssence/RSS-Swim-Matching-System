@@ -26,6 +26,7 @@ class Decisions(TypedDict):
 
 
 class Selection(TypedDict):
+    version: NotRequired[str]
     slots: dict[str, Decisions]
 
 
