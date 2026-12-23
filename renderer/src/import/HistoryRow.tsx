@@ -5,7 +5,7 @@ import { Notice } from "../ui/Page";
 import { Help } from "../ui/Tooltip";
 import { explain, useSessions } from "./context";
 import { FileRow } from "./FileRow";
-import { Choices } from "./Issues";
+import { Choices } from "./ImportChecks";
 import { plural } from "./issues";
 import type { HistorySource } from "./source";
 

@@ -15,7 +15,7 @@ import { FileButton } from "./FileButton";
 import { FileRow } from "./FileRow";
 import { HistoryUpdate } from "./HistoryUpdate";
 import styles from "./import.module.css";
-import { ImportChecks, useApply } from "./Issues";
+import { ImportChecks, useApply } from "./ImportChecks";
 import { editable, hasWork, plural } from "./issues";
 import { ProfileReview } from "./Profiles";
 import { RelationshipEditor } from "./Relationships";

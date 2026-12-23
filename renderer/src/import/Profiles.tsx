@@ -5,7 +5,7 @@ import { Card } from "../ui/Page";
 import { ChangeDialog } from "./ChangeDialog";
 import { useDraft, useRefreshSources } from "./context";
 import styles from "./import.module.css";
-import { useApply } from "./Issues";
+import { useApply } from "./ImportChecks";
 import { editable, plural } from "./issues";
 
 const FIELDS: Record<string, string> = {
