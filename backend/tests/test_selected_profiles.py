@@ -39,7 +39,7 @@ def test_only_selected_saved_profiles_reach_the_worker(tmp_path, monkeypatch):
     result = generate(client)
     assert result.status_code == 200
     assert [m["instructor_id"] for m in result.json()["matches"]] == ["00302"]
-    assert [i["instructor_id"] for i in result.json()["excluded_instructors"]] == ["302"]
+    assert [i["instructor_id"] for i in result.json()["incomplete_instructors"]] == ["302"]
     with (Path(services.state.last_job_dir) / "instructors_db.csv").open() as handle:
         rows = list(csv.DictReader(handle))
     assert [r["instructor_id"] for r in rows] == ["00302", "302"]
@@ -48,23 +48,29 @@ def test_only_selected_saved_profiles_reach_the_worker(tmp_path, monkeypatch):
     assert generate(client, "keep").status_code == 400
 
 
-def test_absent_saved_profile_cannot_borrow_csv_qualifications(tmp_path, monkeypatch):
+def test_supplied_profile_serves_an_unsaved_instructor_without_saving_it(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
     select(services, tmp_path, HEADER + PROFILE.replace("00301", "00099"))
     result = generate(client)
     assert result.status_code == 200
-    assert len(result.json()["matches"]) == 0
-    assert result.json()["excluded_instructors"][0]["instructor_id"] == "00099"
+    assert [m["instructor_id"] for m in result.json()["matches"]] == ["00099"]
+    assert services.repository.get_instructor("00099") is None
+    select(services, tmp_path, "instructor_id\n00099\n")
+    result = generate(client)
+    assert result.json()["matches"] == []
+    assert result.json()["incomplete_instructors"][0]["instructor_id"] == "00099"
     with (Path(services.state.last_job_dir) / "classes_filled.csv").open() as handle:
         row, = csv.DictReader(handle)
     assert (row["class_id"], row["swimmer_1_id"], row["swimmer_2_id"]) == ("00201", "00101", "00102")
     assert row["instructor_id"] == ""
 
 
-def test_empty_database_never_keeps_from_pool_file(tmp_path, monkeypatch):
+def test_empty_database_uses_only_the_supplied_profile_evidence(tmp_path, monkeypatch):
     services, client, _ = ready_run(tmp_path, monkeypatch)
     services.repository.undo_instructors_import()
     select(services, tmp_path, HEADER + PROFILE)
+    assert generate(client, "keep").json()["matches"][0]["instructor_id"] == "00301"
+    select(services, tmp_path, "instructor_id\n00301\n")
     assert generate(client, "keep").status_code == 400
     result = generate(client)
     assert result.status_code == 200
@@ -187,11 +193,11 @@ def test_csv_editor_completes_only_confirmed_instructors(tmp_path, monkeypatch):
     save(version, 2, can_teach_adults=True, can_teach_adapted=True)
     result = generate(client).json()
     assert [m["instructor_id"] for m in result["matches"]] == ["00301"]
-    assert [e["instructor_id"] for e in result["excluded_instructors"]] == ["00302"]
+    assert [e["instructor_id"] for e in result["incomplete_instructors"]] == ["00302"]
 
 
 @pytest.mark.parametrize("database", [True, False])
-def test_unknown_trait_excludes_only_affected_instructor(tmp_path, monkeypatch, database):
+def test_unknown_trait_removes_the_score_and_never_the_instructor(tmp_path, monkeypatch, database):
     services, client, _ = ready_run(tmp_path, monkeypatch)
     if database:
         services.repository.update_instructor("00301", {"primary_color_id": 999})
@@ -200,13 +206,14 @@ def test_unknown_trait_excludes_only_affected_instructor(tmp_path, monkeypatch, 
         select(services, tmp_path, HEADER + profiles, database=False)
     report = client.get("/api/settings").json()["source_readiness"]
     assert report["status"] == "partial"
-    assert report["pool"]["usable"] == report["pool"]["excluded"] == 1
-    assert generate(client, "keep").status_code == 400
-    result = generate(client)
-    assert result.is_success
-    assert [m["instructor_id"] for m in result.json()["matches"]] == ["00302"]
-    excluded, = result.json()["excluded_instructors"]
-    assert excluded["instructor_id"] == "00301" and "primary_color_id" in excluded["missing_fields"]
+    assert report["pool"]["usable"] == 2 and report["pool"]["incomplete"] == 1
+    result = generate(client, "keep")
+    match, = result.json()["matches"]
+    assert match["instructor_id"] == "00301" and match["traits_missing"]
+    assert match["compatibility_score"] is None and match["assessed_count"] == 0
+    assert [m["score"] for m in match["member_review"]] == [None, None]
+    incomplete, = result.json()["incomplete_instructors"]
+    assert incomplete["instructor_id"] == "00301" and "primary_color_id" in incomplete["missing_fields"]
 
 
 @pytest.mark.parametrize(("kind", "key"), [("color", "personality_colors"), ("style", "instructor_styles")])

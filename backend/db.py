@@ -25,6 +25,7 @@ from typing import Any, Optional
 from backend.history_reduction import HistoryConflict, history_records, history_csv, enrollment_rows
 from backend.history_update import columns, plan, stored_events
 from backend.instructor_source_schema import validate_trait_changes
+from core.instructor_profile import is_placeholder
 
 
 _INITIAL_SCHEMA = """
@@ -775,6 +776,9 @@ def delete_session(session_id: int) -> bool:
 
 def _instructor_row_to_dict(row: sqlite3.Row) -> dict:
     d = dict(row)
+    # Migrations cleared unconfirmed permissions, so a known one marks a staff edit.
+    if d.get("profile_source") == 1 and any(d.get(f) in (0, 1) for f in _QUALIFICATIONS):
+        d["profile_source"] = 2
     # Expose a convenience flag for the frontend
     d["needs_update"] = bool(d.get("profile_source", 1) != 0)
     return d
@@ -855,9 +859,12 @@ def _resolve_reference_value(
 
 
 def _derived_profile_fields(row: dict) -> tuple[int, int]:
-    """Return (used_default_profile, profile_source). Zeroes mean complete."""
-    if any(row.get(f) not in (0, 1) for f in _QUALIFICATIONS):
+    """Return (used_default_profile, profile_source). Zeroes mean complete, 2 partly completed."""
+    if not any(row.get(f) in (0, 1) for f in _QUALIFICATIONS) and not any(
+            str(row.get(f) or "").strip() for f in _PROFILE_FIELDS):
         return 1, 1
+    if any(row.get(f) not in (0, 1) for f in _QUALIFICATIONS):
+        return 1, 2
     if not all(str(row.get(f) or "").strip() for f in _IMPORT_NAME_FIELDS):
         return 1, 2
     if not all(str(row.get(f) or "").strip() for f in _PROFILE_FIELDS):
@@ -919,21 +926,19 @@ def parse_instructors_csv_text(
             row[f] = _resolve_reference_value(
                 r.get(column), lookups[f], f, row_num, warnings, from_id_column=column == f,
             )
+        # A blank machine value says nothing about a saved captain.
         row["is_team_captain"] = _parse_capability(
-            r.get("is_team_captain"), "is_team_captain", row_num, warnings, blank=0
-        ) or 0
+            r.get("is_team_captain"), "is_team_captain", row_num, warnings,
+            blank=0 if human_format and "is_team_captain" in r else None,
+        )
         for f in _QUALIFICATIONS:
             # Human X/blank exports explicitly use a blank for No. In machine
             # inputs an absent or blank qualification is unknown.
             row[f] = _parse_capability(
                 r.get(f), f, row_num, warnings, blank=0 if human_format and f in r else None
             )
-        defaulted = (
-            (r.get("profile_source") or "").strip() not in {"", "0"}
-            or (r.get("used_default_profile") or "").strip().lower() not in {"", "0", "false", "no", "n"}
-        )
-        if defaulted:
-            row.update(dict.fromkeys(_PROFILE_FIELDS + _QUALIFICATIONS), is_team_captain=0)
+        if is_placeholder(r):
+            row.update(dict.fromkeys(_PROFILE_FIELDS + _QUALIFICATIONS), is_team_captain=None)
         row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
         if row["profile_source"]:
             warnings.append(f"Row {row_num}: complete the instructor profile and teaching qualifications")
@@ -968,7 +973,7 @@ def preview_instructors_import(
         seen_ids.add(row["instructor_id"])
         current = existing.get(row["instructor_id"])
         if current is None:
-            new_rows.append(dict(row))
+            new_rows.append(dict(row, is_team_captain=row["is_team_captain"] or 0))
             continue
         # An identity refresh must not propose clearing curated fields.
         if row["profile_source"] == 1:
@@ -982,7 +987,8 @@ def preview_instructors_import(
                 old_val = str(old_val or "").strip()
             elif f == "is_team_captain":
                 old_val = 1 if old_val else 0
-            if old_val != new_val:
+            # A blank never clears a saved value.
+            if new_val not in (None, "") and old_val != new_val:
                 changes.append({"field": f, "old": old_val, "new": new_val})
         if changes:
             changed.append(
@@ -1084,6 +1090,19 @@ def _write_imported_instructor(con: sqlite3.Connection, values: dict) -> None:
     )
 
 
+def save_profile_fields(
+    updates: dict[str, dict[str, str]], *, retired: dict[str, set[str]] | None = None,
+) -> dict:
+    """Write only the given fields of saved profiles, as one import that can be undone."""
+    rows = [
+        {**dict.fromkeys(_IMPORT_FIELDS), "instructor_id": iid, "profile_source": 2,
+         **{f: int(v) if f in _QUALIFICATIONS else v for f, v in fields.items()}}
+        for iid, fields in updates.items() if get_instructor(iid) is not None
+    ]
+    accepted = [{"instructor_id": iid, "fields": list(fields)} for iid, fields in updates.items()]
+    return _apply_instructor_rows(rows, accepted, None, retired=retired)
+
+
 def _apply_instructor_rows(
     rows: list[dict], accepted: list, imported_by: Optional[str],
     *, connection=None, retired: dict[str, set[str]] | None = None,
@@ -1124,14 +1143,15 @@ def _apply_instructor_rows(
                     "SELECT * FROM instructors WHERE instructor_id = ?", (iid,)
                 ).fetchone())
                 previous_rows.append(before)
-                if fields is not None:
-                    row = {**before, **{f: row[f] for f in fields}}
-                    row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
+                row = {**before, **{f: row[f] for f in (_IMPORT_FIELDS if fields is None else fields)
+                                    if row[f] not in (None, "")}}
+                row["used_default_profile"], row["profile_source"] = _derived_profile_fields(row)
             else:
                 before = {}
                 created_ids.append(iid)
             validate_trait_changes(before, row, retired)
-            _write_imported_instructor(con, {**row, "updated_at": now, "updated_by": imported_by})
+            _write_imported_instructor(con, {**row, "is_team_captain": row["is_team_captain"] or 0,
+                                             "updated_at": now, "updated_by": imported_by})
             if row["instructor_id"] in existing_ids:
                 updated += 1
             else:

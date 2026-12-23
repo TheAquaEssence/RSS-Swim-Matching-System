@@ -224,29 +224,6 @@ def test_import_students_uses_special_needs_column_when_present():
     assert not _is_truthy_csv(no["has_special_needs"])
 
 
-def test_import_students_warns_when_notes_count_nonzero_and_no_special_needs_column():
-    """Warn the user when Notes is a nonzero count but there's no Special Needs column."""
-    csv_text = (
-        "Student ID,Student First Name,Student Last Name,Status,Age,Family,Notes\n"
-        "00101,Synthetic,Student,Active,8,Synthetic Family,2\n"
-    )
-    _, warnings = import_students(csv_text)
-    assert any("notes count" in w.lower() for w in warnings)
-    assert any("special needs" in w.lower() for w in warnings)
-
-
-def test_import_students_text_notes_preserved_for_solver():
-    """Text-valued Notes are passed through to the notes field for the solver's notes_parser."""
-    csv_text = (
-        "Student ID,Student First Name,Student Last Name,Status,Age,Family,Notes\n"
-        "00101,Synthetic,Student,Active,10,Synthetic Family,prefer Synthetic Instructor A\n"
-    )
-    converted, _ = import_students(csv_text)
-    row = next(csv.DictReader(io.StringIO(converted)))
-    assert row["notes"] == "prefer Synthetic Instructor A"
-    assert not _is_truthy_csv(row["has_special_needs"])
-
-
 def test_import_students_text_notes_do_not_set_has_special_needs():
     """Text in Notes must not cause has_special_needs to be set."""
     csv_text = (
@@ -256,16 +233,6 @@ def test_import_students_text_notes_do_not_set_has_special_needs():
     converted, _ = import_students(csv_text)
     row = next(csv.DictReader(io.StringIO(converted)))
     assert not _is_truthy_csv(row["has_special_needs"])
-
-
-def test_import_students_notes_count_zero_no_warning():
-    """Notes=0 should not produce any notes-count warning."""
-    csv_text = (
-        "Student ID,Student First Name,Student Last Name,Status,Age,Family,Notes\n"
-        "00101,Synthetic,Student,Active,5,Synthetic Family,0\n"
-    )
-    _, warnings = import_students(csv_text)
-    assert not any("notes count" in w.lower() for w in warnings)
 
 
 def test_import_instructors_leaves_missing_profile_fields_blank():

@@ -106,6 +106,9 @@ class SqliteRepository:
     ) -> dict:
         return db.apply_instructors_import(csv_text, accepted_ids, **kwargs)
 
+    def save_profile_fields(self, updates: dict[str, dict[str, str]], **kwargs: Any) -> dict:
+        return db.save_profile_fields(updates, **kwargs)
+
     def last_instructor_import(self) -> Optional[dict]:
         return db.last_instructor_import()
 

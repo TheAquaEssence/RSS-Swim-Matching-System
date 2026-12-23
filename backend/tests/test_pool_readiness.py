@@ -57,8 +57,8 @@ def test_selected_profiles(pool):
     assert data["missing_ids"] == ["7"]
     assert data["incomplete_ids"] == ["008", "009"]
     assert data["missing_fields"] == {
-        "008": ["secondary_color_id", "profile_completion"],
-        "009": ["can_teach_adapted", "profile_completion"],
+        "008": ["secondary_color_id"],
+        "009": ["can_teach_adapted"],
     }
     for private in ("Synthetic", "Ignored", "unselected", str(source.parent)):
         assert private not in response.text

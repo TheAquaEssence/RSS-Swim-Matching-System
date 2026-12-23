@@ -9,14 +9,11 @@ from fastapi.testclient import TestClient
 from backend import server
 from backend.csv_import import import_students, is_partner_students_csv
 from backend.jackrabbit_bundle import STUDENTS_FILE
-from backend.services.generation_service import GenerationService
 from backend.tests.roster_support import (
     _csv_text, _post_bundle, _selected_csv, _test_services, complete_profile, make_bundle,
     mixed_files, pair_files,
 )
-from backend.tests.test_generation_service import _dependencies, _settings
 from solvers.python_cpsat.engine.data_loader import _coerce_bool
-from solvers.python_cpsat.engine.notes_parser import parse_notes
 
 
 def _student(sid="00101", *, age="7", level="4", notes="", needs=""):
@@ -34,10 +31,7 @@ def test_details_stay_out_of_requests():
     row, = _rows(text)
     assert row["has_special_needs"] == "True"
     assert row["special_needs_details"] == details
-    assert row["notes"] == notes
-    assert parse_notes(row["notes"]) == {
-        "never": ["Other Coach"], "prefer": ["Test Coach"], "avoid": [], "always": [],
-    }
+    assert "notes" not in row and "Other Coach" not in text
     assert all("visual cues" not in warning and "Other Coach" not in warning for warning in warnings)
 
 
@@ -45,7 +39,7 @@ def test_capture_distinguishes_empty_from_unknown():
     source = _csv_text(STUDENTS_FILE, [_student(), _student("00102"), _student("00103")])
     text, warnings = import_students(source)
     assert all(row["has_special_needs"] == "" for row in _rows(text))
-    assert any("Special Needs" in warning and "review" in warning.lower() for warning in warnings)
+    assert any("adapted requirement unknown" in warning for warning in warnings)
 
     text, _ = import_students(source, special_needs_capture={"00101": True, "00102": False})
     assert [row["has_special_needs"] for row in _rows(text)] == ["False", "", ""]
@@ -57,41 +51,15 @@ def test_absent_and_truncated_fields_stay_unknown():
         text, warnings = import_students(header + "\n00101,Test,Swimmer,F,Active,7,4,2\n")
         row, = _rows(text)
         assert row["has_special_needs"] == ""
-        assert row["special_needs_details"] == row["notes"] == ""
-        assert any("Special Needs" in warning for warning in warnings)
+        assert row["special_needs_details"] == ""
+        assert any("adapted requirement unknown" in warning for warning in warnings)
 
 
-def test_count_is_not_a_request():
-    text, warnings = import_students(_csv_text(STUDENTS_FILE, [_student(notes="3", needs="cues")]))
-    assert _rows(text)[0]["notes"] == ""
-    assert any("notes count" in warning.lower() and "request" in warning.lower() for warning in warnings)
-
-
-def test_request_review_covers_unsupported_and_mixed_text():
-    for note in ("same as last time", "prefer Pat", "avoid Test Coach; any morning instructor"):
-        text, warnings = import_students(_csv_text(STUDENTS_FILE, [_student(notes=note)]))
-        assert _rows(text)[0]["notes"] == note
-        assert any("request" in w.lower() and "review" in w.lower() for w in warnings)
-        assert all(note not in warning for warning in warnings)
-
-
-def test_duplicate_instructor_names_need_review(tmp_path):
-    swimmers = tmp_path / "swimmers.csv"
-    swimmers.write_text(
-        "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs,notes\n"
-        "00101,Test,Swimmer,8,4,7,False,prefer Test Coach\n", encoding="utf-8",
-    )
-    instructors = tmp_path / "instructors.csv"
-    instructors.write_text(
-        "instructor_id,first_name,last_name\n00301,Test,Coach\n00302,Test,Coach\n", encoding="utf-8",
-    )
-    settings = _settings()
-    settings["last_selected_files"].update(swimmers=str(swimmers), instructors=str(instructors))
-    service = GenerationService(_dependencies(tmp_path, run_solver=None))
-    warnings = []
-    assert service._convert_partner_files(settings, tmp_path, warnings, "job_test") is None
-    assert any("00101" in w and "ambiguous" in w.lower() and "request" in w.lower() for w in warnings)
-    assert all("Test Coach" not in warning for warning in warnings)
+def test_notes_never_change_the_import():
+    """Decision 26 defers general notes. Counts and text leave rows and warnings identical."""
+    results = [import_students(_csv_text(STUDENTS_FILE, [_student(notes=note, needs="cues")]))
+               for note in ("", "3", "same as last time", "prefer Pat", "avoid Test Coach; any instructor")]
+    assert all(result == results[0] for result in results)
 
 
 def test_internal_booleans_bypass_partner_conversion():
@@ -107,7 +75,7 @@ def test_age_and_level_require_valid_values():
         text, warnings = import_students(_csv_text(STUDENTS_FILE, [_student(age=age, level=level)]))
         row, = _rows(text)
         assert row["age"] == row["skill_level"] == ""
-        assert all(any("Row 2" in w and field in w for w in warnings) for field in ("Age", "skill_level"))
+        assert all(any("Row 2" in w and field in w for w in warnings) for field in ("age unknown", "skill_level"))
     text, _ = import_students(_csv_text(STUDENTS_FILE, [_student(age="0", level="RSS 1")]))
     assert float(_rows(text)[0]["age"]) == 0
     assert _rows(text)[0]["skill_level"] == "1"
@@ -165,7 +133,7 @@ def test_incomplete_pair_keeps_ids_and_other_booking(tmp_path):
     assert len(result["unassigned_groups"]) == 1
     group = result["unassigned_groups"][0]
     assert group["ids"] == ["00101", "00102"]
-    assert group["missing_information"] == {"00102": ["age", "skill_level"]}
+    assert group["missing_information"] == {"00102": ["skill_level"]}
     match, = result["matches"]
     assert match["swimmer_id"] == "00103"
     assert "non_response_swimmer_type" in match["flag_codes"]
@@ -198,17 +166,7 @@ def test_edit_standalone_student_without_mutating_original(tmp_path):
     })
     assert saved.is_success
     row, = saved.json()["swimmers"]
-    assert row["age"] == "8" and row["notes"] == "prefer Test Coach"
+    assert row["age"] == "8" and row["age_precision"] == "" and "notes" not in row
     assert row["special_needs_details"] == "Cues\r\nwith breaks"
     assert source.read_bytes() == original.encode()
     assert Path(services.state.settings["last_selected_files"]["swimmers"]) != source
-
-
-def test_case_insensitive_exclusion_reports_ambiguous_names():
-    from backend.student_conversion import request_warnings
-
-    warnings = request_warnings(
-        "swimmer_id,notes\n007,avoid Pat Example\n",
-        "instructor_id,first_name,last_name\n01,Pat,Example\n02,PAT,Example\n", already_reviewed=False,
-    )
-    assert any("ambiguous" in message for message in warnings)

@@ -3,16 +3,12 @@
 from pathlib import Path
 from typing import Callable
 
-from backend.instructor_source_schema import STYLE_COLOR_PROFILE_COLUMNS
 from backend.services.repository import SqliteRepository
 from backend.services.instructor_pool import (
-    DuplicateInstructorID, available_for_slot, read_instructor_pool,
+    DuplicateInstructorID, available_for_slot, merge_profile, read_instructor_pool,
 )
 from backend.services.source_readiness import synthetic_source
-from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
-
-
-_QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
+from core.instructor_profile import NAMES, PROFILE_FIELDS
 
 
 def pool_readiness(
@@ -33,6 +29,7 @@ def pool_readiness(
         "incomplete_ids": [],
         "duplicate_ids": [],
         "missing_fields": {},
+        "conflict_fields": {},
     }
     if not selected:
         return dict(result, status="no_pool")
@@ -67,7 +64,7 @@ def pool_readiness(
             return dict(result, status="empty_database", missing_ids=selected_ids)
     else:
         profiles = rows
-        required = {"first_name", "last_name", *STYLE_COLOR_PROFILE_COLUMNS, *_QUALIFICATIONS}
+        required = {*NAMES, *PROFILE_FIELDS}
         if not required.issubset(rows[selected_ids[0]]):
             return dict(result, status="csv_needs_profiles")
 
@@ -76,10 +73,14 @@ def pool_readiness(
         return dict(result, status="references_unavailable")
     trait_ids = {"color": references["color_names"], "style": references["style_names"]}
     for instructor_id in selected_ids:
-        profile = profiles.get(instructor_id)
-        if profile is None:
+        saved = profiles.get(instructor_id)
+        merged, _, conflicts = merge_profile(rows[instructor_id], saved, trait_ids)
+        missing = [field for field, value in merged.items() if not value]
+        if conflicts:
+            result["conflict_fields"][instructor_id] = [conflict["field"] for conflict in conflicts]
+        if saved is None and set(PROFILE_FIELDS) <= set(missing):
             result["missing_ids"].append(instructor_id)
-        elif missing := missing_instructor_fields(profile, trait_ids):
+        elif missing:
             result["incomplete_ids"].append(instructor_id)
             # Identify the fields to complete without returning names or values.
             result["missing_fields"][instructor_id] = missing

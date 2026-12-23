@@ -136,7 +136,7 @@ def test_desktop_import_preserves_leading_zero_ids_quoted_newlines_and_multi_ins
 
     swimmers = _selected_csv(services, "swimmers")
     assert swimmers[0]["swimmer_id"] == "00101"
-    assert swimmers[0]["notes"] == 'Line one\r\nLine "two"'
+    assert "notes" not in swimmers[0]
     assert swimmers[0]["has_special_needs"] == ""
 
     classes = _selected_csv(services, "classes")
@@ -184,7 +184,9 @@ def test_header_only_staff_is_supplemented_from_class_identity_without_invented_
     )
     assert generation.status_code == 200, generation.text
     assert generation.json()['matches'] == []
-    assert generation.json()['excluded_instructors'][0]['instructor_id'] == '00009'
+    # A class can name staff for review but never adds them to the pool.
+    assert generation.json()['incomplete_instructors'] == []
+    assert any('00009 is not in the available pool' in w for w in generation.json()['warnings'])
     assert generation.json()['unassigned_groups'][0]['flag_codes'] == ['missing_required_information']
 
 
@@ -340,7 +342,7 @@ def test_v2_needs_evidence_is_independent_of_missing_notes(tmp_path, status, exp
     response = _post_bundle(client, make_bundle(version=2, files=files))
     assert response.status_code == 200
     assert response.json()["format_version"] == 2
-    assert any("Notes unavailable" in warning for warning in response.json()["warnings"])
+    assert not any("Notes" in warning for warning in response.json()["warnings"])
     student, = _selected_csv(services, "swimmers")
     assert student["has_special_needs"] == expected
     assert student["special_needs_details"] == details

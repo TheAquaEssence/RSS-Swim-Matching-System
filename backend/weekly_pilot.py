@@ -10,9 +10,8 @@ from datetime import date, timedelta
 from backend.csv_import import import_classes
 from backend.jackrabbit_bundle import CLASSES_FILE, FILE_HEADERS, PAIRINGS_FILE
 from backend.jackrabbit_roster import build_fixed_roster
-from core.roster_scope import slot_key
+from core.roster_scope import DAYS as DAYS, slot_key
 
-DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def csv_text(rows, fields):
@@ -80,6 +79,8 @@ def weekly_slots(bundle, monday, ranges):
             seen[row["class_id"]] = None
             continue
         weekday, start, end = slot_key(row)
+        if weekday not in DAYS:
+            raise ValueError("Use detected slots for a class that repeats on several weekdays")
         day = monday + timedelta(days=DAYS.index(weekday))
         first, last = date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
         cid = row["class_id"]
@@ -100,14 +101,18 @@ def weekly_slots(bundle, monday, ranges):
         warnings.append(f"{len(outside)} active classes outside the selected week.")
     links = csv.DictReader(io.StringIO(bundle.files[PAIRINGS_FILE], newline=""))
     members = defaultdict(list)
+    unlisted = 0
     for link in links:
         status = link["status"].strip().lower()
         if status == "archived":
             continue
         cid = link["class_id"].strip()
-        if status != "active" or cid not in seen:
-            raise ValueError("Verify active enrollment links against the exported classes")
-        members[cid].append(link)
+        if cid in seen:
+            members[cid].append(link)
+        else:
+            unlisted += 1
+    if unlisted:
+        warnings.append(f"{unlisted} enrollment links outside the exported classes. Excluded.")
 
     planned = []
     for day, start, end in sorted(slots):

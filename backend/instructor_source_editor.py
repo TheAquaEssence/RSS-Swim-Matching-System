@@ -19,11 +19,8 @@ from backend.instructor_source_schema import (
     validate_trait_changes,
 )
 from backend.spreadsheet_import import read_tabular_file_text, write_tabular_file_text
-from solvers.python_cpsat.engine.data_loader import _coerce_bool
-from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
+from core.instructor_profile import PROFILE_FIELDS as PROFILE_COLUMNS, QUALIFICATIONS, is_placeholder, missing_fields, permission
 
-QUALIFICATION_COLUMNS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
-PROFILE_COLUMNS = STYLE_COLOR_PROFILE_COLUMNS + QUALIFICATION_COLUMNS
 _MARKERS = ("used_default_profile", "profile_source")
 
 
@@ -74,25 +71,14 @@ def _is_editable(mode: str, row: dict[str, str]) -> bool:
     return row.get("Instructor", "").strip().lower() in {"1", "true", "yes", "y"}
 
 
-def _holds_placeholders(row: dict[str, str]) -> bool:
-    """Match the profile import, which also discards a marked row's values."""
-    return (
-        row.get("profile_source", "").strip() not in {"", "0"}
-        or row.get("used_default_profile", "").strip().lower() not in {"", "0", "false", "no", "n"}
-    )
-
-
 def _profile_value(row: dict[str, str], field: str) -> str | bool | None:
-    try:
-        if field in QUALIFICATION_COLUMNS:
-            return _coerce_bool(row.get(field), field, 0)
-        return row.get(field, "").strip() or None
-    except ValueError:
-        return None
+    if field in QUALIFICATIONS:
+        return permission(row.get(field))
+    return row.get(field, "").strip() or None
 
 
 def _payload_row(number: int, mode: str, row: dict[str, str], trait_ids: dict[str, set[str]]) -> dict[str, Any]:
-    if _holds_placeholders(row):
+    if is_placeholder(row):
         row = {**row, **dict.fromkeys(PROFILE_COLUMNS, "")}
     if mode == "partner":
         row["first_name"], row["last_name"] = _split_person_name(" ".join(row["Name"].split()))
@@ -103,7 +89,7 @@ def _payload_row(number: int, mode: str, row: dict[str, str], trait_ids: dict[st
         "name": " ".join(f"{row['first_name']} {row['last_name']}".split()),
         "position": " ".join(row.get("Position", "").split()),
         **profile,
-        "missing_fields": missing_instructor_fields(
+        "missing_fields": missing_fields(
             {**row, **dict.fromkeys(_MARKERS, "")}, trait_ids
         ),
     }
@@ -160,7 +146,7 @@ def save_profiles(
                 fields[field] = trait_id
         if not fields:
             continue
-        if _holds_placeholders(record):
+        if is_placeholder(record):
             # Staff never confirmed these values, so only their edits remain.
             record.update(dict.fromkeys(PROFILE_COLUMNS, ""))
         validate_trait_changes(record, fields, retired)

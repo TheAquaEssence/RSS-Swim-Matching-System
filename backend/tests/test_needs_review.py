@@ -69,7 +69,7 @@ def test_legacy_edit_reopens_without_changing_unknown_or_source(tmp_path):
     assert first["has_special_needs"] == "0"
     assert second["special_needs_details"] == DETAILS
     assert second["has_special_needs"] == ""
-    assert second["notes"] == REQUEST
+    assert "notes" not in second
 
 
 def test_free_text_and_eligibility_edit_independently(tmp_path):
@@ -81,10 +81,9 @@ def test_free_text_and_eligibility_edit_independently(tmp_path):
     assert response.status_code == 200
     copy = Path(services.state.settings["last_selected_files"]["swimmers"])
     saved = copy.read_bytes()
-    updated = save(client, response.json(), notes="", has_special_needs="0").json()
+    updated = save(client, response.json(), has_special_needs="0").json()
     second = updated["swimmers"][1]
     assert second["special_needs_details"] == changed
-    assert second["notes"] == ""
     assert second["has_special_needs"] == "0"
     cleared = save(client, updated, special_needs_details="").json()
     assert cleared["swimmers"][1]["special_needs_details"] == ""
@@ -111,14 +110,14 @@ def test_profile_reader_preserves_unknown_and_optional_fields(tmp_path):
     profiles = build_profiles(swimmers, instructors)["swimmers"]
     assert profiles["0002"]["has_special_needs"] is None
     assert profiles["0002"]["special_needs_details"] == DETAILS
-    assert profiles["0002"]["notes"] == REQUEST
+    assert "notes" not in profiles["0002"]
     assert profiles["0001"]["has_special_needs"] is False
     swimmers.write_text(
         "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs\n"
         "0002,Second,Example,8,,,1\n", encoding="utf-8")
     partial = build_profiles(swimmers, instructors)["swimmers"]["0002"]
     assert partial["age"] is None and partial["skill_level"] is None
-    assert partial["special_needs_details"] == partial["notes"] == ""
+    assert partial["special_needs_details"] == ""
     assert partial["has_special_needs"] is True
 
 
@@ -136,7 +135,7 @@ def test_job_review_survives_restart_and_only_changes_on_rerun(tmp_path, monkeyp
     profile = client.get(PROFILE).json()["profile"]
     assert profile.get("special_needs_details") == DETAILS
     assert profile["has_special_needs"] is True
-    assert profile["notes"] == REQUEST
+    assert "notes" not in profile
 
     response = save(client, client.get(EDITOR).json(), special_needs_details="New cues")
     assert response.status_code == 200

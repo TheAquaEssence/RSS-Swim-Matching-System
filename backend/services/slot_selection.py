@@ -1,84 +1,160 @@
 """Detect recurring slots without inventing an occurrence or a shift schedule."""
-import csv
-import io
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from backend.csv_import import import_classes
-from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE
+from backend.jackrabbit_bundle import CLASSES_FILE, FILE_HEADERS
+from backend.jackrabbit_roster import scope_links
+from backend.services.booking_scope import converted_rows, scope_bookings, show
 from backend.weekly_pilot import DAYS, PilotSlot
-from core.roster_scope import slot_key
+from core.program import is_rss
 
 
 def enrollment_groups(links):
     """Retain active membership even when a slot cannot enter matching."""
     groups = defaultdict(dict)
     for link in links:
-        sid = link["swimmer_id"].strip()
-        groups[link["class_id"].strip()][sid if sid.isascii() and sid.isdigit() else "Unknown"] = None
+        if link["status"].strip().lower() == "active":
+            sid = link["swimmer_id"].strip()
+            groups[link["class_id"].strip()][sid if sid.isascii() and sid.isdigit() else "Unknown"] = None
     return {cid: list(ids) for cid, ids in groups.items()}
 
 
-def detect_slots(bundle, pool):
-    converted, warnings = import_classes(bundle.files[CLASSES_FILE])
+@dataclass
+class Booked:
+    cid: str
+    rows: list
+    schedule: object
+    first: dict = field(default_factory=dict)
+    last: str = ""
+    term: str = ""
+    problem: str = ""
+    kind: str = ""
+
+    def joins(self, other):
+        """Same time, term and window on a weekday both bookings use."""
+        shared = self.first.keys() & other.first.keys()
+        return (bool(shared) and (self.schedule.start, self.term, self.last) ==
+                (other.schedule.start, other.term, other.last)
+                and all(self.first[day] == other.first[day] for day in shared))
+
+
+def _booked(cid, rows, schedule, categories):
+    row = rows[0]
+    item = Booked(cid, rows, schedule, last=row["end_date"], term=row["session"])
+    if not is_rss(row["cat_1"], categories):
+        item.problem = "Unsupported or unknown program. Verify the RSS category."
+        item.kind = "category"
+    elif schedule.problem:
+        item.problem, item.kind = schedule.problem, "time"
+    try:
+        start, last = date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"])
+        for day in schedule.days:
+            occurs = start + timedelta(days=(DAYS.index(day) - start.weekday()) % 7)
+            if occurs <= last:
+                item.first[day] = occurs.isoformat()
+        if not item.term or not schedule.days or len(item.first) != len(schedule.days):
+            raise ValueError
+    except (ValueError, OverflowError):
+        if not item.problem:
+            item.problem = "Verify the registration period and applicable dates."
+            item.kind = "period"
+    return item
+
+
+def _slots(items):
+    """Bookings that all meet on a common weekday compete in one slot.
+
+    A Monday class and a Wednesday class never compete, even when a third class
+    covers both days. Those stay separate and are shown as overlapping.
+    """
+    pending = list(items)
+    while pending:
+        group = [pending.pop(0)]
+        for item in group:
+            linked = [other for other in pending if item.joins(other)]
+            group.extend(linked)
+            pending = [other for other in pending if other not in linked]
+        if all(a.joins(b) for i, a in enumerate(group) for b in group[i + 1:]):
+            yield group
+            continue
+        exact = defaultdict(list)
+        for item in group:
+            exact[tuple(item.first.items())].append(item)
+        yield from exact.values()
+
+
+def detect_slots(bundle, pool, adjustments=None, categories=()):
+    scope = scope_bookings(bundle, adjustments, categories)
+    rows, warnings = converted_rows(scope, FILE_HEADERS[CLASSES_FILE], bundle.staging is not None)
     grouped = defaultdict(list)
-    seen = {}
-    for row in csv.DictReader(io.StringIO(converted, newline="")):
-        cid = row["class_id"]
-        problem = ""
-        try:
-            weekday, start, _ = slot_key(row)
-        except ValueError as exc:
-            weekday, start, problem = row["day_of_week"], -1, str(exc)
-        first, last, term = row["start_date"], row["end_date"], row["session"]
-        if not problem:
-            try:
-                day = date.fromisoformat(first)
-                day += timedelta(days=(DAYS.index(weekday) - day.weekday()) % 7)
-                if not term or day > date.fromisoformat(last):
-                    raise ValueError
-                first = day.isoformat()
-            except (ValueError, OverflowError):
-                problem = "Verify the registration period and applicable dates."
-        if row["cat_1"].casefold() not in ("rss", "ready set swim", "ready, set, swim!"):
-            problem = "Unsupported or unknown program. Verify the RSS category."
-        key = (first, weekday, start, last, term, problem, cid if problem else "")
-        if seen.setdefault(cid, key) != key:
-            raise ValueError("Conflicting registration periods or times for one class.")
-        grouped[key].append(row)
+    for row in rows:
+        grouped[row["class_id"]].append(row)
     if not grouped:
         raise ValueError("No active classes found.")
-    members = defaultdict(list)
-    for link in csv.DictReader(io.StringIO(bundle.files[PAIRINGS_FILE], newline="")):
-        status = link["status"].strip().lower()
-        if status == "archived":
-            continue
-        cid = link["class_id"].strip()
-        if status != "active" or cid not in seen:
-            raise ValueError("Verify active enrollment links against the exported classes.")
-        members[cid].append(link)
-    for index, (key, rows) in enumerate(sorted(grouped.items())):
-        first, weekday, start, last, term, problem, _ = key
-        ids = dict.fromkeys(row["class_id"] for row in rows)
-        links = [link for cid in ids for link in members[cid]]
-        meta = dict(index=index, weekday=weekday, term=term, through=last,
-                    date=first, start=rows[0]["start_time"], end=rows[0]["end_time"])
-        if problem:
-            meta["blocked_members"] = enrollment_groups(links)
-            meta.update(status="unsupported" if problem.startswith("Unsupported") else "blocked",
-                        classes=len(ids), bookings=len({r["class_id"] for r in links}),
-                        enrolled=len({r["swimmer_id"] for r in links}), available=len(pool),
-                        messages=[problem], exported=False, assigned_groups=0)
-            yield None, meta, warnings
+    booked = []
+    for cid, members in grouped.items():
+        if len({(r["start_date"], r["end_date"], r["session"], r["cat_1"]) for r in members}) > 1:
+            raise ValueError("Conflicting registration periods or times for one class.")
+        booked.append(_booked(cid, members, scope.schedules[cid], categories))
+    groups = [*_slots([b for b in booked if not b.problem]), *([b] for b in booked if b.problem)]
+
+    def order(group):
+        item = group[0]
+        starts = min((min(b.first.values()) for b in group if b.first), default=item.rows[0]["start_date"])
+        return (starts, -1 if item.problem else item.schedule.start, item.last, item.term, item.cid)
+
+    links = defaultdict(list)
+    for link in scope.links:
+        links[link["class_id"].strip()].append(link)
+    slots = []
+    for index, group in enumerate(sorted(groups, key=order)):
+        first, item = group[0], group[0].schedule
+        ids = [b.cid for b in group]
+        members = [link for cid in ids for link in links[cid]]
+        linked, held, _, _ = scope_links(members, ids, scope.held)
+        days = [day for day in DAYS if any(day in b.schedule.days for b in group)]
+        meta = dict(index=index, weekday=", ".join(days) or first.rows[0]["day_of_week"], weekdays=days,
+                    term=first.term, through=first.last, date=order(group)[0],
+                    start=show(item.start) or first.rows[0]["start_time"].replace("?", "") or "Unknown",
+                    end=show(item.end) or "Unknown",
+                    schedules={b.cid: b.schedule.describe() for b in group
+                               if b.schedule.problem or b.schedule.reason or len(days) > 1},
+                    suggestions={cid: scope.suggestions[cid] for cid in ids
+                                 if cid in scope.suggestions and cid in held},
+                    placed=[cid for cid in ids if cid in scope.placed],
+                    names={b.cid: b.rows[0]["class_name"] for b in group},
+                    listed_sizes=bundle.staging is not None)
+        if first.problem:
+            meta["blocked_members"] = {**enrollment_groups(members),
+                                       **{cid: linked[cid] for cid in ids if cid in held}}
+            meta.update(status="unsupported" if first.kind == "category" else "blocked", problem=first.kind,
+                        category=first.rows[0]["cat_1"].strip() if first.kind == "category" else "",
+                        held_rosters={cid: dict(ids=linked[cid], reason=held[cid]) for cid in ids if cid in held},
+                        classes=len(ids), bookings=len(meta["blocked_members"]),
+                        enrolled=len({sid for m in meta["blocked_members"].values() for sid in m}),
+                        available=len(pool), messages=[first.problem], exported=False, assigned_groups=0)
+            slots.append((None, meta))
         else:
-            meta.update(start=f"{start//60:02}:{start%60:02}", end=f"{(start+30)//60:02}:{(start+30)%60:02}")
-            held = {cid: bundle.staging.held[cid] for cid in ids if bundle.staging and cid in bundle.staging.held}
-            yield PilotSlot(date.fromisoformat(first), start, rows, links, pool, False, held), meta, warnings
+            slot_rows = [row for b in group for row in b.rows]
+            slot = PilotSlot(date.fromisoformat(meta["date"]), item.start, slot_rows, members, pool, False,
+                             {cid: held[cid] for cid in ids if cid in held})
+            slots.append((slot, meta))
+    return slots, warnings, scope
+
+
+def weekdays(slot):
+    return slot.get("weekdays") or [slot["weekday"]]
 
 
 def conflicts(a, b):
-    return (a["weekday"] == b["weekday"] and a["start"] < b["end"] and b["start"] < a["end"]
-            and max(a["date"], b["date"]) <= min(a["through"], b["through"]))
+    if a["start"] >= b["end"] or b["start"] >= a["end"]:
+        return False
+    # Overlapping registration windows may share no actual lesson date.
+    first = date.fromisoformat(max(a["date"], b["date"]))
+    last = date.fromisoformat(min(a["through"], b["through"]))
+    return any((DAYS.index(day) - first.weekday()) % 7 <= (last - first).days
+               for day in set(weekdays(a)) & set(weekdays(b)))
 
 
 def check_selection(slots, selected):

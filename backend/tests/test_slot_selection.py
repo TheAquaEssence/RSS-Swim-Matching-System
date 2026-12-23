@@ -117,7 +117,7 @@ def test_mixed_and_stale(tmp_path, monkeypatch):
     ([("non-RSS", 4)], ""), ([], ""), ([("failed", 0), ("current", 5)], ""),
 ])
 def test_level_evidence(statuses, expected):
-    from backend.services.slot_review import current_level
+    from backend.services.swimmer_review import current_level
     assert current_level([dict(status=s, level=n) for s, n in statuses])[0] == expected
 
 
@@ -204,11 +204,15 @@ def test_competing_locks_require_explicit_resolution(tmp_path):
     assert client.post(base + "/run", json=dict(confirmed=True, revision=report["revision"])).status_code == 409
 
 
-def test_booking_label_cannot_establish_or_contradict_level():
-    from backend.services.slot_review import current_level
-    assert current_level([], "RSS 4 Monday")[0] == ""
-    result, reason = current_level([dict(status="current", level=5)], "RSS 4 Monday")
-    assert result == "" and "conflicts" in reason
+def test_older_exports_need_a_confirmed_level_even_when_the_class_names_one():
+    from backend.services.swimmer_review import REVIEW_HEADERS, review_students
+    student = dict.fromkeys(REVIEW_HEADERS, "") | dict(swimmer_id="001", skill_level="4")
+    booking = dict(class_id="01", class_name="RSS 4 Monday", swimmer_1_id="001", swimmer_2_id="")
+    row, = review_students([student], [booking])
+    assert row["skill_level"] == "" and row["level_review"] == "current RSS unconfirmed"
+    confirmed = {"001": [dict(status="current", level=5)]}
+    row, = review_students([student], [booking], levels=confirmed)
+    assert (row["skill_level"], row["level_source"], row["level_review"]) == ("5", "confirmed", "")
 
 
 def test_missing_active_profile_does_not_erase_enrollment(tmp_path):

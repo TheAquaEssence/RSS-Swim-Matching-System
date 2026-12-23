@@ -250,7 +250,7 @@ def test_grouped_retry_followed_by_clean_export(tmp_path):
     assert summary.count("000102 — Special Needs") == 1
     assert "Synthetic" not in summary
     old = services.state.settings["last_selected_files"]["swimmers"]
-    assert _selected_csv(services, "swimmers")[1]["adapted_precaution"] == "1"
+    assert _selected_csv(services, "swimmers")[1]["support_evidence"].startswith("special_needs:failed")
     # Duplicated failure keys cannot inflate the one reconciled summary.
     retry["unresolved"] *= 2
     counts.update(eligible=6, attempted=6, unresolved=2)
