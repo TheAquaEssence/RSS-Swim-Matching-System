@@ -120,7 +120,7 @@ Select **Choose history** in Matching to open **Historical pairings** in
 
 - **Saved history** is the default and uses every stored term. Check individual
   terms to narrow it. Archived links from a bundle are stored for review and do
-  not count as lessons.
+  not count as lessons. They never cancel lessons you have confirmed.
 - **Select file** chooses a history CSV for the next successful run only. It
   replaces saved history for that run and changes nothing stored. Select it
   again to use it again. Selecting a different class file also clears it.
@@ -141,6 +141,8 @@ A repeated legacy count for the same relationship and session counts once. On a 
 keep the stored value or use the file, one at a time or in bulk. The bulk choice
 to use the file skips counts staff verified. Confirm each verified replacement
 individually. Saving leaves undecided values unchanged. Counts do not establish calendar order.
+If the file has invalid rows, nothing is used or saved. The message lists the
+row numbers and [what to correct](docs/teaching-history.md#unusable-rows).
 
 For multiple slots, choose saved history, one CSV or no history before
 **Preview slots**. Preview captures that choice for the whole selection. To

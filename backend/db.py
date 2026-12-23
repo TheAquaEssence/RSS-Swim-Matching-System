@@ -22,10 +22,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from backend.history_reduction import HistoryConflict, history_records, history_csv, enrollment_rows
+from backend.history_reduction import (
+    HistoryConflict, enrollment_rows, excluded_rows, history_csv, history_records, link_problems, numbered_rows,
+)
 from backend.history_update import columns, plan, stored_events
 from backend.instructor_source_schema import validate_trait_changes
 from core.instructor_profile import is_placeholder
+from core.roster_scope import validate_csv_shape
 
 
 _INITIAL_SCHEMA = """
@@ -685,14 +688,18 @@ def import_jackrabbit_pairings_csv(csv_text: str, imported_by: Optional[str] = N
             raise ValueError("Use the history CSV importer for counted rows.")
         return import_history_csv(csv_text, imported_by=imported_by)
 
+    validate_csv_shape(io.StringIO(csv_text, newline=""), "Pairings")
     rows = list(enrollment_rows(csv_text))
     total = sum(1 for _ in reader)
+    # Name unusable links by row. Nothing fills in a missing term or ID.
+    invalid, problems = link_problems(numbered_rows(csv_text))
+    problems += excluded_rows(csv_text)
     if not rows:
-        return {"imported": 0, "skipped": total, "sessions": []}
+        return {"imported": 0, "skipped": total, "sessions": [], "invalid": invalid, "problems": problems}
     result = import_history_csv(history_csv(rows), imported_by=imported_by,
                                 source="jackrabbit_import", connection=connection)
     result.pop("ids")
-    result["skipped"] = total - result["imported"]
+    result.update(skipped=total - result["imported"], invalid=invalid, problems=problems)
     return result
 
 

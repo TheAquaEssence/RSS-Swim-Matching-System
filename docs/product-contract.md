@@ -282,6 +282,7 @@ Use [teaching history](teaching-history.md) for evidence, chronology and
 fallback rules. Only explicitly selected stored sessions feed a new run.
 Unordered instructors remain familiar alternatives without automatic
 continuity. Enrollment and saved proposals establish no lesson counts.
+Enrollment links never invalidate confirmed history.
 
 Selected reference files are now copied into each job's `reference_inputs`
 directory under canonical names, with original paths and SHA-256 hashes recorded

@@ -5,7 +5,7 @@ import io
 import shutil
 
 from backend.csv_import import import_classes, import_instructors, import_students
-from backend.history_reduction import enrollment_rows, history_csv
+from backend.history_reduction import enrollment_rows, history_csv, link_problems
 from backend.jackrabbit_bundle import (
     CLASSES_FILE,
     FILE_HEADERS,
@@ -33,7 +33,8 @@ def _convert(name, text, stage):
         return import_instructors(text)
     if name == PAIRINGS_FILE:
         return history_csv(enrollment_rows(text)), [
-            "Only archived enrollment links are used for this history input."
+            "Only archived enrollment links are used for this history input.",
+            *link_problems(enumerate(stage.links, 2))[1],
         ]
     classes, warnings = import_classes(text)
     if stage.unready and not next(csv.DictReader(io.StringIO(classes)), None):

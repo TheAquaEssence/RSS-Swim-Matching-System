@@ -68,6 +68,8 @@ the optimization algorithm cannot recover fields lost before matching.
   archived enrollment, reported counts and dated events. SQLite indexes and
   duplicate checks exist. CSV and database paths agreed in the scoped pilot.
   Enrollment alone confers no lesson count or familiarity advantage.
+  It never cancels confirmed lessons, as the
+  [link tests](../backend/tests/test_unverified_links.py) verify.
 - **Partial.** The [selector](../frontend/session_selector.js) starts with no
   history. The [weekly route](../backend/routers/weekly.py) supports database,
   CSV and none. SQLite should be the default with visible scope. A one-run

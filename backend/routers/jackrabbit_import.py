@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from backend.history_reduction import link_problems, numbered_rows
 from backend.jackrabbit_roster import build_fixed_roster
 from backend.jackrabbit_staging import new_import_directory
 
@@ -225,10 +226,14 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 + instructor_warnings
             )
             skipped_pairings = int(pairing_result.get("skipped", 0))
-            if skipped_pairings:
+            # Staging can drop active rows, so number the rows of the original file.
+            invalid_links, problems = link_problems(
+                enumerate(stage.links, 2) if stage else numbered_rows(bundle.files[PAIRINGS_FILE]))
+            warnings.extend(problems)
+            if repeated := skipped_pairings - invalid_links:
                 warnings.append(
-                    f"{skipped_pairings} historical pairing row(s) were skipped because "
-                    "required IDs/session values were missing, invalid, or duplicated."
+                    f"Archived rows that repeat a relationship already saved or listed in this file: {repeated}. "
+                    "Different class links are kept."
                 )
             return JSONResponse(
                 {

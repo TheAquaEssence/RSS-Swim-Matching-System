@@ -505,6 +505,24 @@ and retain the original enrollment evidence separately. Never add a count
 for the enrollment itself or infer lesson dates from the reported total.
 Apply the comparability and chronology rules in Decisions 9 and 10.
 
+**Clarified 23 December 2026.** Confirmed teaching history keeps priority
+over unverified enrollment links. Once a swimmer has a counted lesson
+(`actual`, `scheduled` or `reported`), their links have no effect on the
+instructor, count or review flag, in any term and with any instructor.
+The links stay stored and listed for review. A swimmer with links and no
+counted lesson keeps the insufficient or ambiguous flag. Conflicts between
+confirmed records still follow the rules for review, chronology, cover,
+missed terms and comparability. Other unknown evidence is unchanged.
+
+For example, four confirmed lessons with Alice in Fall keep her claim when
+an archived link names Bob in Spring. Reversing the rows, repeating the link
+or adding one for Alice in another term must leave the result unchanged.
+
+Reject a history file that has unusable rows. State the reason, count and
+row numbers without repeating their values. Never drop those rows silently
+or supply a missing term. A bundle import saves its usable links and reports
+the others the same way.
+
 Apply manual teaching-history corrections to the current review immediately.
 At finalization, offer one consolidated summary of newly confirmed
 relationships, corrected counts and conflicts. Let staff review and save
