@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from backend import api_contracts as api
+from backend import import_contracts as imports
 from backend.jackrabbit_standalone import stage_companion
 from backend.request_validation import Purpose, RecordId, read_body
 from backend.services.source_readiness import source_readiness
@@ -56,7 +57,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
 
     # -- Settings --------------------------------------------------------
 
-    @router.get("/api/settings", **api.operation("settings", api.Settings))
+    @router.get("/api/settings", **api.operation("settings", imports.ImportSettings))
     def get_settings():
         with deps._settings_lock:
             response_payload = json.loads(json.dumps(deps.settings))
@@ -66,7 +67,8 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         )
         return JSONResponse(response_payload, headers=deps.NO_CACHE)
 
-    @router.post("/api/settings/use_db_instructors")
+    @router.post("/api/settings/use_db_instructors", **api.operation(
+        "useSavedProfiles", imports.ProfileSource, DatabaseToggle, diagnostics=True))
     async def save_use_db_instructors(request: Request):
         """Toggle whether the solver reads instructors from the app database."""
         body = await read_body(request, DatabaseToggle)
@@ -116,7 +118,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         deps.save_settings(settings)
         deps.settings.update(settings)
 
-    @router.post("/api/pick_file", **api.operation("pickFile", api.FileSelected | api.Cancelled, FileSelection))
+    @router.post("/api/pick_file", **api.operation("pickFile", api.FileSelected | api.Cancelled, FileSelection, diagnostics=True))
     async def pick_file(request: Request):
         body = await read_body(request, FileSelection)
         purpose = body["purpose"]

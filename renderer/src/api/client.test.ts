@@ -115,3 +115,14 @@ test("preload purpose list agrees with desktop and dialog cancellation is explic
   for (let i = 0; i < 3; i++) await expect(openInputFile("historical_pairings")).rejects.toMatchObject({ kind: "malformed" });
   await expect(openInputFile("classes")).rejects.toMatchObject({ kind: "failed" });
 });
+
+test("only operations marked for the operator show the service's refusal", async () => {
+  const refusal = () => Response.json({ ok: false, error: "Line 2:\u0000 check the time." + "x".repeat(2000) }, { status: 400 });
+  vi.stubGlobal("fetch", vi.fn(async () => refusal()));
+  const file = new File(["{}"], "export.json");
+  const shown = await api.importBundle({ body: { file } }).catch((error: unknown) => error);
+  expect(shown).toMatchObject({ kind: "invalid", detail: expect.stringMatching(/^Line 2: check the time\./) });
+  expect((shown as { detail: string }).detail.length).toBeLessThanOrEqual(1000);
+  const hidden = await api.clearFile({ body: { purpose: "classes" } }).catch((error: unknown) => error);
+  expect(hidden).toMatchObject({ kind: "invalid", detail: undefined });
+});

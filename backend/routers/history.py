@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
 from backend import api_contracts as api
+from backend import import_contracts as imports
 from backend.history_reduction import HistoryConflict, excluded_rows, history_csv
 from backend.request_validation import RecordId, read_body
 from backend.routers.sessions import read_decisions
@@ -38,7 +39,8 @@ def create_history_router(services, resolve) -> APIRouter:
         value = selected_path(settings, key)
         return resolve(value) if value else None
 
-    @router.post("/preview")
+    @router.post("/preview", **api.operation(
+        "previewHistory", imports.HistoryPreview, imports.HistoryUpload, multipart=True, diagnostics=True))
     async def preview(request: Request):
         """Compare a chosen file, or the CSV selected for this run, with saved history."""
         try:
@@ -66,7 +68,7 @@ def create_history_router(services, resolve) -> APIRouter:
                              "csv": text if not isinstance(upload, UploadFile) else ""},
                             headers=headers)
 
-    @router.post("/relationships", **api.operation("runRelationships", api.Relationships, Scope))
+    @router.post("/relationships", **api.operation("runRelationships", api.Relationships, Scope, diagnostics=True))
     async def review(request: Request):
         """List what the selected roster's swimmers would use in the next single-slot run."""
         body = await read_body(request, Scope)

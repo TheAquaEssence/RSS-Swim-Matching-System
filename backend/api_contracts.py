@@ -525,10 +525,15 @@ class Settings(TypedDict):
 _operations: dict[str, tuple] = {}
 
 
-def operation(name, result, body=None, *, multipart=False, required=True, files=()):
-    """Record the types alongside their routes. Defer schema work until OpenAPI is requested."""
+def operation(name, result, body=None, *, multipart=False, required=True, files=(), diagnostics=False):
+    """Record the types alongside their routes. Defer schema work until OpenAPI is requested.
+
+    Set ``diagnostics`` only where every 400 and 409 message is written for the operator and names
+    rows, columns or IDs without repeating other source values. The client may then show it.
+    """
     _operations[name] = (result, body, multipart, required, files)
-    return {"operation_id": name, "openapi_extra": {"x-renderer": True}}
+    extra = {"x-renderer": True, **({"x-diagnostics": True} if diagnostics else {})}
+    return {"operation_id": name, "openapi_extra": extra}
 
 
 def document(application):

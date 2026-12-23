@@ -9,6 +9,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import Field
 
+from backend import api_contracts as api
+from backend import import_contracts as imports
 from backend.instructor_source_schema import retired_trait_ids
 from core.reference_values import reference_label
 from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
@@ -184,7 +186,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                     entry["name"] = (names or {}).get(entry["id"], str(entry["id"]))
         return JSONResponse({"ok": True, **stats}, headers=deps.NO_CACHE)
 
-    @router.get("/api/instructors/pool-readiness")
+    @router.get("/api/instructors/pool-readiness", **api.operation("poolReadiness", imports.PoolReadiness))
     def api_pool_readiness():
         with deps._settings_lock:
             settings = deps.settings

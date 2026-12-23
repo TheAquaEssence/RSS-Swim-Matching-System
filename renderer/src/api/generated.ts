@@ -2,6 +2,66 @@
 import { z } from "./zod";
 import { endpoint } from "./transport";
 
+export const AssessmentType = z.object({
+  "id": z.string().min(1),
+  "name": z.string(),
+});
+export type AssessmentType = z.infer<typeof AssessmentType>;
+
+export const SavedAssessment = z.object({
+  "swimmer_id": z.string().min(1),
+  "name": z.string(),
+  "type_name": z.string(),
+  "swimmer_type_id": z.string(),
+  "assessment_date": z.union([z.string(), z.null()]),
+  "active": z.int().min(0).max(1),
+  "current": z.boolean(),
+});
+export type SavedAssessment = z.infer<typeof SavedAssessment>;
+
+export const Assessments = z.object({
+  "types": z.array(AssessmentType),
+  "swimmers": z.int().min(0),
+  "assessed": z.int().min(0),
+  "assessments": z.array(SavedAssessment),
+});
+export type Assessments = z.infer<typeof Assessments>;
+
+export const ApiError = z.object({
+  "error": z.string(),
+  "ok": z.literal(false).optional(),
+  "error_kind": z.string().optional(),
+});
+export type ApiError = z.infer<typeof ApiError>;
+
+export const AssessmentUpload = z.strictObject({
+  "file": z.file(),
+  "decisions": z.string().optional(),
+  "apply": z.literal("1").optional(),
+});
+export type AssessmentUpload = z.infer<typeof AssessmentUpload>;
+
+export const AssessmentOutcome = z.object({
+  "line": z.int().min(0),
+  "status": z.literal(["new", "newer", "dated", "duplicate", "older", "conflict", "removed", "suggested", "unmatched", "invalid", "empty", "use_file", "kept"]),
+  "swimmer_id": z.string(),
+  "message": z.string(),
+  "candidates": z.array(z.string().min(1)).optional(),
+  "incoming": z.string().optional(),
+  "incoming_date": z.string().optional(),
+  "saved": z.union([z.string(), z.null()]).optional(),
+  "saved_date": z.string().optional(),
+  "linked": z.boolean().optional(),
+});
+export type AssessmentOutcome = z.infer<typeof AssessmentOutcome>;
+
+export const AssessmentReview = z.object({
+  "outcomes": z.array(AssessmentOutcome),
+  "saving": z.int().min(0),
+  "applied": z.boolean(),
+});
+export type AssessmentReview = z.infer<typeof AssessmentReview>;
+
 export const Purpose = z.strictObject({
   "purpose": z.string().regex(new RegExp("\\S")),
 });
@@ -11,13 +71,6 @@ export const Success = z.object({
   "ok": z.literal(true),
 });
 export type Success = z.infer<typeof Success>;
-
-export const ApiError = z.object({
-  "error": z.string(),
-  "ok": z.literal(false).optional(),
-  "error_kind": z.string().optional(),
-});
-export type ApiError = z.infer<typeof ApiError>;
 
 export const MediaError = z.object({
   "detail": z.string(),
@@ -163,6 +216,50 @@ export const ChoiceRequired = z.object({
 });
 export type ChoiceRequired = z.infer<typeof ChoiceRequired>;
 
+export const HistoryUpdate = z.strictObject({
+  "file": z.file(),
+  "decisions": z.string(),
+  "operator": z.string().optional(),
+});
+export type HistoryUpdate = z.infer<typeof HistoryUpdate>;
+
+export const HistorySaved = z.object({
+  "ok": z.literal(true),
+  "imported": z.int().min(0),
+  "skipped": z.int().min(0),
+  "unresolved": z.int().min(0),
+  "sessions": z.array(z.string()),
+});
+export type HistorySaved = z.infer<typeof HistorySaved>;
+
+export const HistoryUpload = z.strictObject({
+  "file": z.file().optional(),
+  "decisions": z.string().optional(),
+});
+export type HistoryUpload = z.infer<typeof HistoryUpload>;
+
+export const HistoryOutcome = z.object({
+  "swimmer_id": z.string().min(1),
+  "instructor_id": z.string().min(1),
+  "session": z.string(),
+  "id": z.string(),
+  "status": z.literal(["use_incoming", "kept", "conflict", "duplicate", "added", "new"]),
+  "kind": z.string(),
+  "stored": z.string(),
+  "incoming": z.string(),
+  "origin": z.string().optional(),
+  "verified": z.string().optional(),
+});
+export type HistoryOutcome = z.infer<typeof HistoryOutcome>;
+
+export const HistoryPreview = z.object({
+  "ok": z.literal(true),
+  "outcomes": z.array(HistoryOutcome),
+  "notices": z.array(z.string()),
+  "csv": z.string(),
+});
+export type HistoryPreview = z.infer<typeof HistoryPreview>;
+
 export const Scope = z.strictObject({
   "history_source": z.literal(["csv", "database", "none"]),
   "selected_session_ids": z.union([z.array(z.int().gt(0).max(9007199254740991)), z.null()]).optional(),
@@ -198,6 +295,20 @@ export const Relationships = z.object({
   "summary": Coverage,
 });
 export type Relationships = z.infer<typeof Relationships>;
+
+export const PoolReadiness = z.object({
+  "ok": z.literal(true),
+  "status": z.literal(["no_pool", "demo_pool", "invalid_pool", "duplicate_ids", "database_unavailable", "empty_database", "references_unavailable", "csv_needs_profiles", "complete", "needs_completion"]),
+  "mode": z.literal(["database", "csv"]),
+  "selected_ids": z.array(z.string().min(1)),
+  "complete_ids": z.array(z.string().min(1)),
+  "missing_ids": z.array(z.string().min(1)),
+  "incomplete_ids": z.array(z.string().min(1)),
+  "duplicate_ids": z.array(z.string().min(1)),
+  "missing_fields": z.record(z.string(), z.array(z.string())),
+  "conflict_fields": z.record(z.string(), z.array(z.string())),
+});
+export type PoolReadiness = z.infer<typeof PoolReadiness>;
 
 export const BundleUpload = z.strictObject({
   "file": z.file(),
@@ -253,6 +364,20 @@ export const Cancelled = z.object({
 });
 export type Cancelled = z.infer<typeof Cancelled>;
 
+export const Session = z.object({
+  "id": z.int().gt(0),
+  "label": z.string(),
+  "pairing_count": z.int().min(0),
+  "sources": z.array(z.string()),
+});
+export type Session = z.infer<typeof Session>;
+
+export const Sessions = z.object({
+  "ok": z.literal(true),
+  "sessions": z.array(Session),
+});
+export type Sessions = z.infer<typeof Sessions>;
+
 export const SourceState = z.object({
   "selected": z.boolean(),
   "synthetic": z.boolean(),
@@ -279,20 +404,40 @@ export const Ready = z.object({
 });
 export type Ready = z.infer<typeof Ready>;
 
-export const Blocked = z.object({
+export const BlockedSource = z.object({
   "status": z.literal("blocked"),
   "can_generate": z.literal(false),
   "sources": z.record(z.string(), SourceState).optional(),
   "error_kind": z.string(),
+  "error": z.string(),
 });
-export type Blocked = z.infer<typeof Blocked>;
+export type BlockedSource = z.infer<typeof BlockedSource>;
 
-export const Settings = z.object({
-  "source_readiness": z.union([Ready, Blocked]),
-  "use_db_instructors": z.boolean(),
-  "deselected_session_ids": z.array(z.int()),
+export const RunFiles = z.object({
+  "classes": z.string(),
+  "swimmers": z.string(),
+  "instructors": z.string(),
+  "historical_pairings": z.string(),
 });
-export type Settings = z.infer<typeof Settings>;
+export type RunFiles = z.infer<typeof RunFiles>;
+
+export const ImportSettings = z.object({
+  "source_readiness": z.union([Ready, BlockedSource]),
+  "last_selected_files": RunFiles,
+  "use_db_instructors": z.boolean(),
+});
+export type ImportSettings = z.infer<typeof ImportSettings>;
+
+export const DatabaseToggle = z.strictObject({
+  "enabled": z.boolean(),
+});
+export type DatabaseToggle = z.infer<typeof DatabaseToggle>;
+
+export const ProfileSource = z.object({
+  "ok": z.literal(true),
+  "use_db_instructors": z.boolean(),
+});
+export type ProfileSource = z.infer<typeof ProfileSource>;
 
 export const Times = z.object({
   "days": z.union([z.array(z.string()), z.string()]),
@@ -614,20 +759,6 @@ export const Confirm = z.strictObject({
 });
 export type Confirm = z.infer<typeof Confirm>;
 
-export const HistoryOutcome = z.object({
-  "swimmer_id": z.string().min(1),
-  "instructor_id": z.string().min(1),
-  "session": z.string(),
-  "id": z.string(),
-  "status": z.literal(["use_incoming", "kept", "conflict", "duplicate", "added", "new"]),
-  "kind": z.string(),
-  "stored": z.string(),
-  "incoming": z.string(),
-  "origin": z.string().optional(),
-  "verified": z.string().optional(),
-});
-export type HistoryOutcome = z.infer<typeof HistoryOutcome>;
-
 export const Corrections = z.object({
   "outcomes": z.array(HistoryOutcome),
 });
@@ -659,10 +790,35 @@ export const ImportGroup = z.object({
 });
 export type ImportGroup = z.infer<typeof ImportGroup>;
 
-export const ImportSummary = z.object({
-  "groups": z.array(ImportGroup),
+export const BookingCounts = z.object({
+  "usable": z.int().min(0),
+  "held": z.int().min(0),
+  "excluded": z.int().min(0),
 });
-export type ImportSummary = z.infer<typeof ImportSummary>;
+export type BookingCounts = z.infer<typeof BookingCounts>;
+
+export const RetryFile = z.object({
+  "file": z.string(),
+  "records": z.int().min(0),
+  "eligible": z.int().min(0),
+  "recovered": z.int().min(0),
+  "unresolved": z.int().min(0),
+});
+export type RetryFile = z.infer<typeof RetryFile>;
+
+export const RetryResult = z.object({
+  "outcome": z.literal(["not_needed", "complete", "auth_lost", "no_source"]),
+  "records_without_id": z.int().min(0),
+  "files": z.array(RetryFile),
+});
+export type RetryResult = z.infer<typeof RetryResult>;
+
+export const ReconciledSummary = z.object({
+  "groups": z.array(ImportGroup),
+  "counts": BookingCounts,
+  "retry": z.union([RetryResult, z.null()]),
+});
+export type ReconciledSummary = z.infer<typeof ReconciledSummary>;
 
 export const Action = z.strictObject({
   "version": z.string(),
@@ -709,6 +865,20 @@ export const Confirmation = z.strictObject({
 });
 export type Confirmation = z.infer<typeof Confirmation>;
 
+export const assessments = endpoint(
+  {"method": "GET", "path": "/api/assessments"},
+  z.strictObject({}),
+  Assessments,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
+export const importAssessments = endpoint(
+  {"method": "POST", "path": "/api/assessments/import", "diagnostics": true, "media": "multipart/form-data"},
+  z.strictObject({body: AssessmentUpload}),
+  AssessmentReview,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
 export const clearFile = endpoint(
   {"method": "POST", "path": "/api/clear_file", "media": "application/json"},
   z.strictObject({body: Purpose}),
@@ -724,32 +894,67 @@ export const generate = endpoint(
   ChoiceRequired.omit({ error: true }),
 );
 
+export const importHistory = endpoint(
+  {"method": "POST", "path": "/api/history/import", "diagnostics": true, "media": "multipart/form-data"},
+  z.strictObject({body: HistoryUpdate}),
+  HistorySaved,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
+export const previewHistory = endpoint(
+  {"method": "POST", "path": "/api/history/preview", "diagnostics": true, "media": "multipart/form-data"},
+  z.strictObject({body: HistoryUpload}),
+  HistoryPreview,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
 export const runRelationships = endpoint(
-  {"method": "POST", "path": "/api/history/relationships", "media": "application/json"},
+  {"method": "POST", "path": "/api/history/relationships", "diagnostics": true, "media": "application/json"},
   z.strictObject({body: Scope}),
   Relationships,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
 );
 
+export const poolReadiness = endpoint(
+  {"method": "GET", "path": "/api/instructors/pool-readiness"},
+  z.strictObject({}),
+  PoolReadiness,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
 export const importBundle = endpoint(
-  {"method": "POST", "path": "/api/jackrabbit/import", "media": "multipart/form-data"},
+  {"method": "POST", "path": "/api/jackrabbit/import", "diagnostics": true, "media": "multipart/form-data"},
   z.strictObject({body: BundleUpload}),
   z.union([ImportResult, HeldImport]),
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
 export const pickFile = endpoint(
-  {"method": "POST", "path": "/api/pick_file", "media": "application/json"},
+  {"method": "POST", "path": "/api/pick_file", "diagnostics": true, "media": "application/json"},
   z.strictObject({body: FileSelection}),
   z.union([FileSelected, Cancelled]),
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
 );
 
+export const sessions = endpoint(
+  {"method": "GET", "path": "/api/sessions"},
+  z.strictObject({}),
+  Sessions,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
 export const settings = endpoint(
   {"method": "GET", "path": "/api/settings"},
   z.strictObject({}),
-  Settings,
+  ImportSettings,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
+export const useSavedProfiles = endpoint(
+  {"method": "POST", "path": "/api/settings/use_db_instructors", "diagnostics": true, "media": "application/json"},
+  z.strictObject({body: DatabaseToggle}),
+  ProfileSource,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
 );
 
 export const weekStatus = endpoint(
@@ -769,14 +974,14 @@ export const reviewRun = endpoint(
 );
 
 export const previewWeek = endpoint(
-  {"method": "POST", "path": "/api/weekly/preview", "media": "multipart/form-data"},
+  {"method": "POST", "path": "/api/weekly/preview", "diagnostics": true, "media": "multipart/form-data"},
   z.strictObject({body: WeeklyUpload}),
   z.union([Workspace, DatedWeek]),
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
 export const adjustImport = endpoint(
-  {"method": "POST", "path": "/api/weekly/{batch_id}/adjust", "media": "application/json"},
+  {"method": "POST", "path": "/api/weekly/{batch_id}/adjust", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 }), body: Adjustment}),
@@ -834,7 +1039,7 @@ export const importSummary = endpoint(
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 })}),
-  ImportSummary,
+  ReconciledSummary,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 

@@ -11,7 +11,8 @@ const messages = {
 } as const;
 
 export class WorkflowError extends Error {
-  constructor(readonly kind: keyof typeof messages) {
+  /** `detail` is set only by operations whose server messages are written for the operator. Show it as text, never log it. */
+  constructor(readonly kind: keyof typeof messages, readonly detail?: string) {
     super(messages[kind]);
   }
 }
@@ -32,6 +33,7 @@ type Operation = {
   path: string;
   media?: "application/json" | "multipart/form-data";
   files?: string[];
+  diagnostics?: boolean;
 };
 
 type Input = {
@@ -64,6 +66,12 @@ function payload(op: Operation, { body }: Input): RequestInit {
     else if (value !== undefined) throw new WorkflowError("invalid");
   }
   return { body: form };
+}
+
+/** Keep line breaks, which separate listed rows. Anything else that is not printable goes. */
+function operatorText(value: unknown) {
+  if (!value || typeof value !== "object" || !("error" in value) || typeof value.error !== "string") return undefined;
+  return value.error.replace(/[^\P{C}\n]/gu, "").trim().slice(0, 1000) || undefined;
 }
 
 async function readFile(response: Response, media: string, allowed: string[], path: string) {
@@ -111,7 +119,10 @@ export function endpoint<I extends Input, T, C = never>(
       if (response.status === 200) return validated(output, data);
       if (response.status === 409 && choice) return validated(choice, data);
       const schema = errors[response.status];
-      if (schema) validated(schema, data);
+      const detail = schema && operatorText(validated(schema, data));
+      if (op.diagnostics && detail && (response.status === 400 || response.status === 409)) {
+        throw new WorkflowError(response.status === 400 ? "invalid" : "outdated", detail);
+      }
       switch (response.status) {
         case 409: throw new WorkflowError("outdated");
         case 429: throw new WorkflowError("busy");

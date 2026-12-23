@@ -3,10 +3,12 @@
 import csv
 import json
 import sqlite3
+import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NotRequired, TypedDict
+from zipfile import BadZipFile
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -14,7 +16,9 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from backend import api_contracts as api
 from backend import assessment_store as store
+from backend import import_contracts as imports
 from backend.request_validation import NonBlank, RecordId, read_body
 from backend.services.assessments import WRITES, read_roster, reconcile
 from backend.services.review_actions import personality_types
@@ -87,11 +91,12 @@ def create_assessments_router(services, resolve) -> APIRouter:
         except (OSError, sqlite3.Error):
             return error("Cannot read or save local assessments. Check local storage.", 409)
 
-    @router.get("")
+    @router.get("", **api.operation("assessments", imports.Assessments))
     def current():
         return respond(lambda: JSONResponse(listing(), headers=headers))
 
-    @router.post("/import")
+    @router.post("/import", **api.operation(
+        "importAssessments", imports.AssessmentReview, imports.AssessmentUpload, multipart=True, diagnostics=True))
     async def import_file(request: Request):
         """Preview a file, or save the same reconciled result when apply is set."""
         async with request.form(max_files=1, max_fields=2) as form:
@@ -112,7 +117,10 @@ def create_assessments_router(services, resolve) -> APIRouter:
             with TemporaryDirectory(dir=services.paths.app_data_root) as temp:
                 path = Path(temp) / f"assessments{suffix}"
                 path.write_bytes(data)
-                text = read_tabular_file_text(path)
+                try:
+                    text = read_tabular_file_text(path)
+                except (BadZipFile, ET.ParseError, KeyError, IndexError):
+                    raise ValueError("This workbook could not be read. Save it again as CSV or XLSX.") from None
             saved, names = store.latest(), types()
             outcomes, entries = reconcile(text, roster(), saved, names, chosen)
             if apply and entries:

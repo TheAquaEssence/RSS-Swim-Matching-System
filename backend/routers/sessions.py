@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend import api_contracts as api
+from backend import import_contracts as imports
 from backend.history_reduction import HistoryConflict
 from backend.request_validation import NonBlank, read_body
 
@@ -99,7 +101,7 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
         hdrs["Content-Disposition"] = 'attachment; filename="historical_pairings.csv"'
         return Response(content=csv_text, media_type="text/csv", headers=hdrs)
 
-    @router.get("/api/sessions")
+    @router.get("/api/sessions", **api.operation("sessions", imports.Sessions))
     def api_list_sessions():
         """List all recorded sessions with pairing counts, newest first."""
         return JSONResponse({"ok": True, "sessions": deps.repository.list_sessions_with_counts()}, headers=deps.NO_CACHE)
@@ -124,7 +126,8 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
             return JSONResponse({"ok": False, "error": "Session not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
-    @router.post("/api/history/import")
+    @router.post("/api/history/import", **api.operation(
+        "importHistory", imports.HistorySaved, imports.HistoryUpdate, multipart=True, diagnostics=True))
     async def import_counted_history(request: Request):
         """Store an explicitly chosen history CSV without selecting it for a run."""
         try:
