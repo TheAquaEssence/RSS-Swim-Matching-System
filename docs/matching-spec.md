@@ -1,6 +1,6 @@
 # Aqua Essence matching specification
 
-Consolidated target · 20 December 2026
+Consolidated target · Phase 8 decisions through 22 December 2026
 
 Use this specification for the agreed build. The [product contract](product-contract.md)
 and [matching rules](matching-process-rules-and-guidelines.md) describe the
@@ -12,6 +12,8 @@ Unchanged safety, privacy, security, worker and persistence requirements apply.
 | Task | Requirements |
 | --- | --- |
 | Import and select bookings | [Inputs and slots](#inputs-and-slots) |
+| Recover failed reads | [One retry pass per export](#one-retry-pass-per-export) |
+| Determine purchased booking type | [Booking type and size](#booking-type-and-size) |
 | Resolve competing claims | [Assignment priorities](#assignment-priorities) |
 | Score the remaining alternatives | [Compatibility and fairness](#compatibility-and-fairness) |
 | Edit, approve and finalize | [Staff review](#staff-review) |
@@ -45,7 +47,17 @@ selected slot and obtain confirmation of availability across that selection.
 The primary workflow does not require the dated availability CSV used in
 the [weekly pilot](jackrabbit-exporter.md). The app does not schedule shifts.
 
-Match each selected slot independently. An instructor can teach one booking
+When one class lists multiple weekdays within the same registration
+period, match its fixed booking once and use the same instructor on every
+listed weekday. This requires the same swimmers, 30-minute time range and
+confirmed instructor pool throughout. Show all covered weekdays in review
+and reports. Check eligibility and double-booking on every applicable day.
+If the schedule or roster varies, flag it for review before applying a
+shared assignment. Never merge distinct classes just because times match.
+Each dated lesson remains a separate event for teaching history. A recurring
+assignment alone does not establish attendance.
+
+Match each distinct selected slot independently. An instructor can teach one booking
 per slot and can teach again in any non-overlapping slot. Flag overlapping
 intervals before generation and prevent double-booking. Apply coverage,
 continuity, fairness and locks within each slot. Reassigning a booking
@@ -66,8 +78,13 @@ Keep, generation, overrides, regeneration and combined validation.
   and adult capability from age 18. Check both partners. A failed capture
   of required information is unknown. Preserve the [input rules](product-contract.md#subsequent-owner-clarification-integration-changes)
   for verified Special Needs text and keep request notes separate.
-- Pairs must be within one RSS level and two years of age. Isolate invalid
-  pairs under Decision 26 without making them eligible.
+- Pairs must be within one RSS level. For an existing fixed semi-private
+  booking, an age difference greater than two years is an authorized
+  exception (owner decision, 22 December 2026). Keep the swimmers together
+  and flag the booking in its slot for staff review. The gap alone must
+  neither block assignment nor reduce priority. Exactly two years needs
+  no flag. Missing age evidence and each swimmer's qualification checks
+  still apply. Isolate other invalid pairs under Decision 26.
 
 - Respect valid Keep decisions. Use only the supplied pool and the selected
   history source. Preserve string IDs, booking times and membership.
@@ -80,11 +97,128 @@ Keep, generation, overrides, regeneration and combined validation.
 
 ### Acceptance example
 
+For an existing semi-private booking with swimmers aged two and five at
+the same RSS level, show the age-gap warning and require a baby-qualified
+instructor. A gap of two RSS levels still holds the pair. This decision
+supersedes the age hold in the initial flow build.
+
 With five eligible instructors and three, five and six individual bookings
 in consecutive slots, expect three, five and five assignments respectively.
 Show one unassigned booking in the last slot. Selecting only the first
 and last slots leaves the middle slot unprocessed. Each selected slot must
 match its standalone result given identical inputs and choices.
+
+### One retry pass per export
+
+Every automatic capture retry in this specification belongs to the same
+export-wide process. The exporter owns retries. Importing a saved file in
+the desktop app never contacts Jackrabbit. A standalone CSV is one export.
+For a bundle, collect failures across its selected files in one pass.
+
+1. Finish the initial capture. Collect eligible failures by file, stable
+   record ID and field, including incomplete roster and skill reads. Do
+   not retry inline or prompt staff for each cell. Preserve successful
+   values and verified blanks. Exclude deferred notes and missing external
+   assessments. A missing or invalid purchased size is explicitly retryable.
+2. Collect duplicate failures once. Retry all affected records together
+   in one automatic pass, sharing each source read across affected fields
+   where possible. Separate pages or records may need separate requests.
+   Never rescan the entire export or schedule a third attempt. If the
+   source record cannot be identified reliably, report it as unresolved.
+3. Reconcile by stable ID and field, never row position. Replace only
+   failed values with verified results. Check paginated sets for completeness
+   before accepting them. Retain each unresolved field's status and apply
+   its specific fallback below. Clear retry state between exports.
+4. Show one export summary with counts of affected records, distinct fields
+   retried, recovered and still unresolved, grouped by file and field.
+   Let staff inspect affected rows locally. Pass unresolved statuses to
+   the app for booking-level review without exposing sensitive text.
+
+For example, if three students have five failed cells, show one retry pass
+covering three students and five cells. If four cells recover, only the
+remaining failure needs a fallback. Do not retry a successful blank
+Special Needs field or convert a failed read into a blank. Explicitly
+rerunning a failed solver slot is a separate operation under Decision 26.
+
+### Recognizing RSS categories
+
+Compare the full Cat 1 label with verified RSS names after normalizing
+capitalization, punctuation and spacing. Preserve the original label for
+review. If an unfamiliar variation appears, ask staff to confirm the
+category once before including its classes. Remember the confirmed name
+locally for subsequent imports. A label containing RSS alongside other
+words does not qualify by substring alone. Continue processing recognized
+categories while others await confirmation.
+
+### Booking type and size
+
+Use the purchased Size from the class record. A value of 1 means private
+and 2 means semi-private, even if only one swimmer is enrolled. Count
+actual enrolled swimmers for coverage. Neither headcount nor vacancies
+establish purchased type.
+
+For an occupied booking with missing or invalid Size, including zero,
+include Size in the [export retry pass](#one-retry-pass-per-export).
+If still unresolved, preserve the verified group, continue matching with
+type **Unknown**, flag it for staff review and withhold private priority
+on tied teaching-history claims. Show the unknown type in reports. Never
+change membership or bypass the two-swimmer limit or eligibility checks.
+
+### Classes with zero size
+
+When Size is zero and the complete roster has no active enrollment, list
+the class in the import summary as excluded. Continue without requiring
+acknowledgement. Do not allocate an instructor or count it as an unassigned
+booking. If an active swimmer is linked, apply the unknown-type rule above
+if the retry still returns zero. An incomplete roster cannot establish
+that the class is empty.
+
+### Active enrollment scope
+
+Match active enrollment links to the selected classes by exact Class ID,
+preserving leading zeroes. Automatically exclude valid links to other
+classes from this run and show included and excluded record counts in
+the import summary. No acknowledgement is required for those exclusions.
+Report missing or invalid IDs separately. Process archived relationships
+under the selected teaching-history rules, independently of this filter.
+
+### Missing active enrollment links
+
+An active link between a swimmer ID and a class ID establishes the swimmer's
+existing place in that booking. It does not establish an instructor assignment.
+Archived links cannot establish current membership.
+
+When a booking appears occupied but its active membership is missing or
+incomplete, include it in the export retry pass. If unresolved,
+show possible matches from the swimmer's Current Classes and the booked
+class name. Require explicit staff confirmation of the existing placement
+before using any suggestion. Never infer membership from vacancy counts,
+family relationships or equal numbers of unmatched swimmers and bookings.
+Keep unresolved bookings visible and continue matching unaffected bookings.
+Confirmation reconciles an existing placement locally. Changing who is
+booked requires correction at the source.
+
+### Provisional duration correction
+
+If a recorded duration differs from 30 minutes, use the recorded start
+plus 30 minutes as the provisional end only when the start is valid and
+consistent with the surrounding schedule. Otherwise require time confirmation
+before matching that booking. Never move a booking to make it fit.
+
+Before generation, show a prominent **Time adjusted** notice with the
+affected booking, weekdays, original time range, proposed range and reason.
+Explain that the app assumed a 30-minute lesson and left Jackrabbit unchanged.
+Provide a direct action to review or correct the time. Keep the notice
+visible on the affected slot and in the final review summary. Preserve
+the source values separately from the times used for matching.
+
+Matching may proceed with the provisional range after normal slot and
+overlap checks. Require explicit acknowledgement of the displayed time
+adjustment before finalizing the affected slot. If the proposed range
+changes, require fresh acknowledgement. Unaffected slots may finalize
+independently. Allow staff to correct the assumption locally. Recheck
+duration, slot grouping and conflicts across all affected weekdays and
+retained assignments before using any correction.
 
 ### Decision 30 · Select non-overlapping slots
 
@@ -109,33 +243,190 @@ Before generation, show the number of supplied instructors and selected
 slots. Ask the manager to confirm that every listed instructor is available
 for every selected slot. Availability does not establish teaching eligibility.
 
+Check each instructor's baby, adult and adapted permissions independently.
+Flag missing permissions for review and keep the instructor available for
+bookings where every required capability is confirmed. An unknown permission
+cannot satisfy a requirement for either swimmer, including a precautionary
+requirement. Distinguish unknown from a confirmed negative in the review.
+For example, missing adult permission alone does not prevent teaching a
+baby when baby permission and all other required capabilities are confirmed.
+
 If the pool differs, process those slots separately with the appropriate
 list. Defer per-slot exceptions and shift management. For example, with
 12 instructors and eight selected slots, show both counts and use the
 same 12 candidates in every slot, subject to qualifications and capacity.
 
+### Updating saved instructor profiles
+
+Match enriched staff rows to saved profiles by Staff ID. Compare fields
+individually. Fill missing values from valid incoming data, skip identical
+values and preserve stored values when incoming cells are blank. An explicit
+No is a value, not a blank.
+
+Show conflicting stored and incoming values side by side. Let staff choose
+which to retain individually or in bulk, with a preview of affected fields.
+Until resolved, apply the more restrictive teaching permission to affected
+bookings without overwriting the stored value. Continue matching eligible
+bookings and revalidate affected assignments after resolution.
+
+### Age across recurring lessons
+
+Use each swimmer's date of birth to calculate age on every applicable
+lesson date. Compare calendar dates at 30 months and 18 years before
+rounding. Require the shared instructor to meet every qualification needed
+by either swimmer on any of those dates. For example, a swimmer who turns
+30 months during the series still requires a baby-qualified instructor.
+A swimmer turning 18 on the last lesson requires an adult-qualified
+instructor for the series.
+
+When a valid DOB and supplied age disagree for the same reference date,
+use the DOB-derived age and flag the discrepancy for staff review. Compare
+at the precision supplied. If the disagreement changes whether baby or
+adult capability is required on any applicable date, require every
+capability indicated by either source until staff confirm the correct
+information. Show the reason for the precaution and revalidate corrections.
+Do not treat ages measured on different dates as conflicting without
+accounting for elapsed time.
+
+If DOB is missing, use a valid supplied age provisionally and flag the
+booking for review. Show the source, precision and reference date when
+available. Do not invent a birth date or assume the age was measured at
+the start of the term.
+
+When supplied age is imprecise, consider the possible age range on each
+applicable lesson date. If any plausible age is under 30 months, require
+baby capability. If any plausible age is at least 18 years, require adult
+capability. Flag the uncertainty for review and continue matching with
+qualified instructors. For example, two completed years without months
+can include an age below 30 months. Do not assume an exact birthday.
+
+If neither DOB nor age is usable, include age capture in the export retry pass.
+If still unresolved, keep age unknown and flag **Data capture failed**.
+Continue matching only with instructors qualified for both babies and
+adults. Apply all other eligibility checks as usual. If no such instructor
+is available, show the unassigned booking and explain the restriction.
+For a pair, flag that the age difference could not be verified. Allow
+staff to correct the missing information and revalidate the booking.
+
+### Adapted teaching evidence
+
+Check Special Needs and Disabilities separately for each swimmer. If either
+field contains descriptive information, require an adapted-qualified
+instructor for the whole booking and continue matching. Flag the decision
+for review even if both fields are populated. Identify the source field
+without displaying sensitive text in the warning. Authorized staff can
+correct the requirement under Decisions 27 and 28. Acknowledging the
+warning alone does not change eligibility.
+
+Include failed reads in the export retry pass. Preserve successful
+field reads. A successfully read blank field needs no retry. Two verified
+blanks indicate no adapted requirement from these sources.
+
+If a read still fails, flag the booking in its slot as **Data capture
+failed** and identify the affected field. If neither field supplies
+affirmative evidence, keep the swimmer's requirement **Unknown**. Continue
+matching using only adapted-qualified instructors as a precaution. Apply
+the same precaution to omitted evidence, identifying it as missing. Never
+write a positive swimmer classification from a capture failure or omission.
+If one field contains descriptive information, retain that evidence even
+when the other read fails.
+
+Explain the precaution whether or not an instructor was assigned. If no
+eligible instructor is available, show the unassigned booking and offer
+staff confirmation or correction. Revalidate after corrections. Acknowledging
+the capture issue does not remove the qualification check.
+
+When an adapted-qualified instructor is assigned and all other mandatory
+checks pass, keep **Data capture failed** visible for optional review.
+Staff can finalize without acknowledging it. Recheck the assigned
+instructor after any change. Separate unassigned or eligibility issues
+retain their own finalization rules.
+
 ### Decision 29 · Identify the current RSS level
 
-Use the level the swimmer is learning for the booking. Deduplicate
-equivalent records for the same active RSS level. Select automatically
-only when one clearly active level remains and the booking evidence
-agrees. Never infer the next level from completion, row order, the highest
-number or the latest start date alone.
+Use the level the swimmer is learning for this booking. Compare distinct
+active parent RSS levels for this swimmer, retaining each record's class
+link. Select a single active level when the booking evidence agrees.
 
-If several levels remain unfinished, all are attained, no records exist
-or class and swimmer levels conflict, hold the affected booking and
+When several levels are unfinished, give precedence to the currently
+booked class. Match the swimmer's skill records to the booking by Class ID.
+If exactly one distinct active level is linked to that class, use it for
+this booking. Duplicate entries for that level count once. Do not carry
+the choice into another booking. Never infer the next level from completion,
+row order, the highest number or the latest start date alone.
+
+If several levels are unfinished and none links to the booked Class ID,
+check the booked class name after verifying complete skill capture. When
+the name identifies exactly one RSS level among the unfinished candidates
+and names no other level, use it provisionally and continue matching.
+Flag the booking in its slot for review. Show the selected level, the
+class-name source and the other candidates so staff can confirm or correct
+the choice. Keep the provisional choice local to this booking.
+
+If a complete capture confirms the swimmer has no skill records and the
+booked class name identifies exactly one RSS level from 1 to 12, use that
+level provisionally for this booking and continue matching. Flag the slot
+for review and explain that the class name is the only source. For example,
+show “Provisional RSS 4 from booked class. No skill records found.”
+Staff can confirm or correct the level. A blank export cell alone does
+not establish that the swimmer has no records.
+
+If complete capture shows only attained RSS levels, use the single RSS
+level explicitly named in the booked class provisionally for this booking.
+Continue matching and flag the choice for review. For example, show
+“Provisional RSS 5 from booked class. All recorded RSS levels are complete.”
+Never calculate the next level from the highest completed level. If the
+class names no RSS level or more than one, hold for confirmation.
+
+When a single active RSS level conflicts with the single level explicitly
+named in the booked class, use the booked level provisionally after complete
+capture. Flag both levels and their sources for review. For example, an
+active RSS 4 and a booked RSS 6 yield provisional RSS 6 for this booking.
+
+For a semi-private booking, compare the possible levels for both swimmers.
+If the conflict could change whether the pair is within one RSS level,
+require confirmation before assignment. In the example above, a partner at
+RSS 4 requires confirmation, while a partner at RSS 5 passes either way.
+If every interpretation exceeds one level, hold the pair under the RSS rule.
+
+If skill capture fails or is incomplete, include it in the export retry
+pass. If the retry fails and the booked class explicitly names exactly
+one RSS level from 1 to 12, use it provisionally for this booking and
+continue matching. Show **Data capture failed** with the provisional level
+and its source. Never treat a failed read as a verified empty history.
+Apply the same semi-private eligibility checks to any known conflict.
+If the class names no level or several levels, require staff confirmation.
+
+Keep provisional RSS levels, their sources and any capture warnings visible
+for optional review. When mandatory checks pass, staff can finalize without
+acknowledging these flags. Finalization does not confirm a provisional level
+or carry it into another booking. A conflict that could change semi-private
+eligibility still requires confirmation before assignment.
+
+If no level can be identified or multiple candidates remain unresolved,
+hold the affected booking and
 continue with valid bookings. Show the candidate levels, statuses and
 reason for review. Offer source review and manual confirmation or entry
 under Decisions 27 and 28. Keep non-RSS programs separate without
 inventing an RSS equivalent.
 
-For example, attained RSS 3 and 4 with started RSS 5 and 6 requires
-confirmation. Two equivalent active RSS 5 records with no conflict yield
-RSS 5. Verify the [Jackrabbit field mapping](jackrabbit-data-map.md)
-against the export. Ask the aquatics manager which record staff trust when the
-current level is ambiguous.
+For example, with RSS 5 and 6 both unfinished, choose RSS 5 when only
+RSS 5 links to the booked class and there is no conflicting evidence.
+If both levels link to it, require confirmation. If neither links and the
+booked class name specifies only RSS 5, use RSS 5 provisionally and flag it.
+If the name specifies RSS 5 and 6, hold the booking for confirmation.
+See the [field verification](jackrabbit-field-verification.md) for capture limits.
 
 ### Decision 32 · Keep or Reassign with selective overrides
+
+When Classes and an active Pairings row for the same booking identify
+different instructors, use the Classes assignment and flag the discrepancy
+in the slot preview. If the Classes instructor is outside the confirmed
+pool, automatically mark that booking Reassign and explain why Keep is
+unavailable. Match normally within the pool. The conflicting Pairings
+instructor has no special priority. Preserve the original assignment for
+review and show an unassigned booking if no eligible instructor is available.
+A blank instructor on an active membership link is not a conflict.
 
 Before generation, summarize existing assignments in the selected slots.
 Show counts of eligible assignments and conflicts, with links to affected
@@ -145,9 +436,9 @@ preview the resulting choices.
 
 Lock valid Keep assignments. Rematch bookings marked Reassign and match
 unassigned bookings normally. Preserve original assignments separately from generated results.
-Block Keep when the instructor is absent from the supplied pool or lacks
-a required qualification. Explain the conflict and offer reassignment or
-input correction. Flag competing Keep choices for the same instructor
+For other Keep conflicts, block Keep when the instructor is absent from
+the supplied pool or lacks a required qualification. Explain the conflict
+and offer reassignment or input correction. Flag competing Keep choices for the same instructor
 in one slot and require resolution before honoring either.
 
 For 60 existing assignments and 40 open bookings, if 55 are eligible,
@@ -170,10 +461,31 @@ lock. In the future comparison view, classify the assignment as unchanged.
 
 ### Decision 33 · Shared teaching history
 
-Choose one history source for all selected slots in a run. Offer selected
-sessions from stored history, one supplied historical pairings CSV or no
-history. Show the source, selected sessions where applicable and number
-of slots covered. Process slots requiring a different selection separately.
+Default each new matching run to the local SQLite database. Allow staff
+to review, correct or exclude stored history before matching and import
+incremental updates. Keep the option to run without history.
+
+Staff may instead choose one historical pairings CSV for this run alone.
+Use only that file for teaching history across the selected slots, even
+for swimmers with no rows in the file. Offer a separate **Update database
+from this CSV** action. Selecting the file or running the match must never
+save its history to the database. Require explicit confirmation to update
+stored history and preserve the source used for the completed run.
+Default the next new run to SQLite whether or not the file was saved.
+
+When staff confirm a database update, add new evidence and skip identical
+records. For conflicting counts covering the same swimmer, instructor
+and term, show both counts, their sources and any manual verification.
+Let staff keep the stored count or use the incoming count individually
+or in bulk. Preview which conflicts a bulk choice covers. Preserve the
+stored value until staff explicitly resolve the conflict. Bulk replacement excludes
+staff-verified counts. Require individual confirmation for each verified
+count before replacing it, including with dated evidence. Never sum
+overlapping counts. Count
+additional lessons only when the evidence establishes distinct events.
+
+Show the source, selected sessions where applicable and number of slots
+covered. Process slots requiring a different selection separately.
 
 Use only relevant relationships for each swimmer. Never silently merge
 sources or treat current assignments as evidence of previous teaching.
@@ -185,6 +497,28 @@ Verify that two slots use the same selected sessions, that unselected
 sessions cannot affect either result and that choosing no history ignores
 stored relationships in both slots.
 
+Show archived enrollment links as previous relationships for review.
+Enrollment alone gives neither continuity priority nor a familiarity
+preference. Let staff confirm the relationship and enter a positive
+lesson count for the swimmer, instructor and term. Label it staff-reported
+and retain the original enrollment evidence separately. Never add a count
+for the enrollment itself or infer lesson dates from the reported total.
+Apply the comparability and chronology rules in Decisions 9 and 10.
+
+Apply manual teaching-history corrections to the current review immediately.
+At finalization, offer one consolidated summary of newly confirmed
+relationships, corrected counts and conflicts. Let staff review and save
+selected changes to SQLite or keep them for this run only. Apply the same
+conflict checks as for CSV updates. Finalization alone never saves
+corrections to shared history.
+
+Exclude the app's proposed, edited and finalized assignments from the
+teaching-history database. Never offer them as part of the corrections
+summary or convert them into scheduled or completed lessons. Staff may
+change the schedule outside the app. Only independently supplied history
+and explicitly saved corrections to past teaching belong in SQLite.
+Keep normal result recovery and reporting separate from teaching history.
+
 ### Decision 26 · Isolate failures
 
 Process valid bookings wherever the affected records can be isolated
@@ -192,7 +526,7 @@ reliably. Never drop a held booking or split a pair to continue matching.
 
 | Issue | Response |
 | --- | --- |
-| Missing mandatory swimmer information or invalid pair | Hold the whole booking for correction and match other valid bookings |
+| Missing mandatory information after applying the approved fallbacks, or an ineligible pair | Hold the whole booking for correction and match other valid bookings |
 | Missing mandatory instructor qualification information | Exclude the affected instructor where eligibility cannot be established and show why |
 | Insufficient staff | Return partial results and identify unassigned bookings |
 | Overlapping slots | Block the conflicting slots pending review |
@@ -459,6 +793,40 @@ With higher priorities tied, a private score of 70 and a pair score of
 80 give (70 + 2 × 80) / 3 = 76.7%. Prefer this over a private score of
 100 and a pair score of 60, which give (100 + 2 × 60) / 3 = 73.3%.
 
+### Linking external swimmer assessments
+
+Match an assessment automatically only when its Jackrabbit Student ID
+identifies a unique swimmer. Preserve leading zeroes. If the ID is absent,
+use the swimmer's name and date of birth to suggest candidates. Require
+explicit staff confirmation before linking even a single suggestion.
+Do not bypass a conflicting or unmatched ID with a name match. Flag
+unresolved links for review. A swimmer without a confirmed assessment
+remains Unknown with equal assignment priority.
+
+Save confirmed assessments in local SQLite under the swimmer's Jackrabbit
+Student ID. Record the assessment date when supplied and the last update
+date separately. Leave an unknown assessment date blank. Automatically
+reuse the saved assessment on future imports for the same ID. Let staff
+review, update or remove it. Never save an unconfirmed candidate link.
+After removal, use Unknown unless another assessment is confirmed.
+
+For the same confirmed Student ID, skip identical records. Compare
+assessment dates, never import or update dates. Automatically apply a
+strictly newer dated assessment and identify the change in the import
+summary. An older assessment must not replace a newer one. When values
+conflict and either date is missing or both dates are equal, flag the
+conflict and retain the current assessment pending staff review. Keep
+previous versions available for staff to inspect and restore.
+
+Keep a confirmed assessment active until staff update or remove it.
+Its age alone never triggers a review flag, reduces its influence on
+matching or resets it to Unknown. Defer automatic reassessment reminders.
+
+Default removal to deactivation. Use Unknown for matching and retain
+previous versions for explicit restoration. Offer permanent deletion as
+a separate choice that requires explicit confirmation and removes the
+assessment and its version history from the local assessment store.
+
 ### Decision 17 · Missing personality assessments
 
 Use the existing Non-Response / Unknown type as a neutral placeholder.
@@ -466,6 +834,17 @@ It has no colour or style preferences. Missing assessment data must neither
 increase nor decrease assignment priority, including during shortages.
 Apply eligibility, Keep, coverage and verified continuity as usual.
 Preserve evidence of familiarity without inventing a compatibility gap.
+
+If an instructor's required personality colours or teaching styles are
+incomplete, flag the profile for review and keep the instructor eligible
+for bookings they are qualified to teach. Show compatibility as unavailable
+for every swimmer matched with that instructor, including both members of
+a pair. Do not calculate a partial score or substitute zero. Missing traits
+must confer no advantage or penalty. Preserve coverage, Keep and verified
+teaching history. Check teaching permissions independently.
+
+For an instructor with a complete personality profile, apply these rules
+to the swimmers' assessments.
 
 | Assessed members of a fixed pair | Compatibility contribution | Coverage |
 | --- | --- | --- |
@@ -620,9 +999,10 @@ Flag conflicting existing values and never overwrite them silently.
 | Date of birth or personality type | All occurrences |
 | Adapted teaching requirement | All relevant occurrences |
 | Current RSS level | Relevant bookings confirmed by staff |
-| Instructor request | Current booking or explicitly selected bookings |
+| Independently confirmed instructor restriction | Current booking or explicitly selected bookings |
 | Teaching history | Relevant history for this review |
-| Booking membership or scheduled time | Require correction at the source |
+| Booking membership or rescheduling | Require correction at the source |
+| Incorrect duration | Review or override the [provisional duration correction](#provisional-duration-correction) locally |
 
 Mark manual corrections visibly. Keep them local to the review unless
 explicitly saved through an approved persistence workflow. Never write
@@ -718,7 +1098,10 @@ and label them clearly as drafts.
 | Issue | Required action before finalization |
 | --- | --- |
 | Safety or qualification violation, invalid booking or conflicting assignment | Resolve and revalidate |
+| Automatic duration correction | Acknowledge the displayed adjustment or correct and revalidate the time |
 | Unassigned booking, shortage draw without a common term, continuity dispute or compatibility below 50% | Resolve or explicitly acknowledge |
+| Failed adapted-needs capture with an adapted-qualified instructor assigned and all other mandatory checks passed | Optional review, no acknowledgement required |
+| Provisional RSS level, including a fallback after failed capture, with all mandatory checks passed | Optional review, no acknowledgement required |
 | Compatibility from 50% to below 70%, or missing personality assessment | Suggest review |
 | Familiarity preference or fairness adjustment applied | Explain the decision |
 
@@ -824,22 +1207,36 @@ distinct from confirmed staffing shortages.
 
 ## Required migrations
 
-After the agreed application functionality is implemented, complete both
-migrations as part of this build.
+The [revised sequence](decisions.md#minimum-cost-flow-for-fixed-slots--22-december-2026)
+puts the solver migration first. Fixed slots now use minimum-cost flow.
+CP-SAT remains the comparison and rollback path. Compare eligibility,
+coverage, claim ordering, fairness, reproducibility and explanations on
+identical cases under the [slot objectives](CP_SAT_specification.md#objective).
 
-- Migrate the frontend technology and redesign the interface around the
-  multi-slot workflow, corrections, review flags, locks and reports.
-- Replace CP-SAT with minimum-cost flow. Use the same synthetic cases to
-  verify eligibility, coverage, continuity ordering, fairness, deterministic
-  results and explanations before switching. Benchmark runtime and compare
-  implementation complexity. Preserve the agreed rules if the formulation
-  requires additional optimization steps.
+The frontend migration and redesign around multi-slot review, corrections,
+flags, locks and reports remain pending.
 
 ## Deferred scope
 
 Defer saved review drafts, ZIP packaging, availability exceptions, structured
 request administration, additional program rules and automatic interpretation
 of substitutions. Keep existing recovery and mandatory exclusions intact.
+
+### General swimmer notes
+
+Defer all use of notes in matching, including previously imported notes.
+Do not parse note text or counts into preferences, exclusions or solver
+inputs. Changing only notes must leave Keep, eligibility, continuity,
+scoring, assignment, manual alternatives, regeneration, review flags and
+final validation unchanged. Missing notes require no retry, hold or
+acknowledgement. Only independently confirmed structured restrictions and
+the separate Special Needs and Disabilities rules apply.
+
+### Saving assignments as teaching history
+
+Revisit this only when the aquatics manager is confident in the solver
+and the owner elects to reconsider it. Finalization does not verify which
+assignments were ultimately scheduled or taught.
 
 ### Assignment comparison
 
@@ -918,9 +1315,11 @@ Keep unsupported claims flagged. Confirm unresolved field meanings with the aqua
 
 ### Booking type verification
 
-Verify that the source identifies a private booking versus a semi-private
-booking with a vacant place. Preserve actual membership for coverage. Do
-not infer purchase type from headcount or grant unsupported private priority.
+The owner confirmed the [Size mapping](#booking-type-and-size). Verify
+that exporter fallbacks distinguish a source value from a ratio parsed
+from a label and that the desktop passes the verified type through to
+claims and reports. A single enrolled swimmer in a size-two class still
+counts once for coverage and receives no private preference.
 
 ### Decision 5 · Temporary cover · Deferred question for the aquatics manager
 
