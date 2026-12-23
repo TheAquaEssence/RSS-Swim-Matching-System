@@ -247,7 +247,7 @@ function setGenerateEnabled(settings) {
     if (!settings) {
       status.textContent = "Checking files…";
     } else if (checked && historyPending) {
-      status.textContent = "Check the selected history sessions in Data & settings before generating.";
+      status.textContent = "Choose at least one history term in Data & settings before generating.";
     } else if (checked) {
       const summary = `Bookings: ${report.group_count} · Usable instructors: ${pool.usable} · Excluded: ${pool.excluded}.`;
       status.textContent = (complete ? "Ready to generate. " :

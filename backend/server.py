@@ -33,6 +33,7 @@ from core.reference_values import is_retired
 from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_primary_review_action
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
+from backend import assessment_store
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
 from backend.xai_router import create_xai_router
 from backend.csv_import import (
@@ -209,6 +210,8 @@ def validate_and_fixup(settings: dict) -> None:
     settings["deselected_session_ids"] = _sanitize_session_id_list(
         settings.get("deselected_session_ids")
     )
+    labels = settings.get("rss_categories")
+    settings["rss_categories"] = [v for v in labels if isinstance(v, str)] if isinstance(labels, list) else []
 
 
 def load_settings(settings_path: Path | None = None) -> dict:
@@ -231,6 +234,7 @@ def load_settings(settings_path: Path | None = None) -> dict:
         settings["deselected_session_ids"] = _sanitize_session_id_list(
             parsed.get("deselected_session_ids")
         )
+        settings["rss_categories"] = parsed.get("rss_categories")
     except Exception:
         pass
     return settings
@@ -623,6 +627,7 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             db_export_instructors_csv=services.repository.export_instructors_solver_csv,
             db_history_snapshot=services.repository.history_snapshot,
             db_generation_read=services.repository.generation_read,
+            saved_assessments=assessment_store.active,
             set_last_job_dir=lambda path: setattr(services.state, "last_job_dir", path),
         )
     )
@@ -1067,12 +1072,31 @@ from backend.routers.jackrabbit_import import (  # noqa: E402
     create_jackrabbit_import_router,
 )
 
+def release_history(services: ApplicationServices, path: str) -> None:
+    """Stop using a one-run history CSV unless staff already chose a different file."""
+    state = services.state
+    with state.settings_lock:
+        if state.settings["last_selected_files"].get("historical_pairings") != path:
+            return
+        candidate = json.loads(json.dumps(state.settings))
+        candidate["last_selected_files"]["historical_pairings"] = ""
+        try:
+            save_settings(candidate, services.paths.settings_path)
+        except OSError:
+            get_logger().warning("Could not save the history selection", extra={"event": "history_release_failed"})
+        state.settings["last_selected_files"]["historical_pairings"] = ""
+
+
 def _include_dependency_routers(application: FastAPI, services: ApplicationServices) -> None:
+    from backend.routers.assessments import create_assessments_router
+    from backend.routers.history import create_history_router
     from backend.routers.swimmers import create_swimmers_router
     from backend.routers.weekly import create_weekly_router
 
     application.include_router(create_weekly_router(
         services, lambda: create_generation_service(services), GENERATE_RATE_LIMIT_SECONDS,
+        lambda value: save_settings(value, services.paths.settings_path),
+        lambda: retired_trait_ids(*_trait_options(services.state)),
     ))
 
     state = services.state
@@ -1103,6 +1127,8 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
             raise
 
     application.include_router(create_swimmers_router(services, save_swimmer_edit))
+    application.include_router(create_assessments_router(services, resolve_from_root))
+    application.include_router(create_history_router(services, resolve_from_root))
     application.include_router(
         create_rankings_router(
             get_setting_path=lambda key: get_setting_path(key, state, storage=storage),
@@ -1139,6 +1165,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 finish=state.finish_generation,
                 clear_rate_limit=lambda: setattr(state, 'last_generate_started_at', 0),
                 create_service=lambda: create_generation_service(services),
+                release_history=lambda path: release_history(services, path),
             )
         )
     )

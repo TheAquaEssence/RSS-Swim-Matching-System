@@ -22,6 +22,7 @@ from backend.csv_import import (
     is_partner_students_csv,
 )
 from backend.spreadsheet_import import read_tabular_file_text
+from backend.services.assessments import apply_saved
 from backend.services.input_snapshot import finish_manifest, freeze_inputs, record_effective, review_fingerprint
 from backend.services.instructor_pool import prepare_instructor_pool
 from backend.services.source_readiness import (
@@ -29,8 +30,10 @@ from backend.services.source_readiness import (
     synthetic_source, validate_sources,
 )
 from backend.services.result_files import expose_result_files
+from backend.services.swimmer_review import evidence_warnings, resolve_source_levels
 from core.aqua_logging import diagnostic_exception_type, with_log_context
 from core.roster_scope import InputValidationError, validate_single_slot
+from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,8 @@ class GenerationDependencies:
     db_history_snapshot: Callable | None = None
     # Exclude concurrent writes while reading saved profiles and selected sessions.
     db_generation_read: Callable = nullcontext
+    # Return the confirmed assessment in use for each Student ID.
+    saved_assessments: Callable[[], dict] | None = None
 
 
 @dataclass(frozen=True)
@@ -110,7 +115,7 @@ class GenerationService:
 
         try:
             origins, manifest, saved_profiles = freeze_inputs(
-                settings_snapshot, job_dir, self.deps.resolve_from_root, selected_session_ids or [],
+                settings_snapshot, job_dir, self.deps.resolve_from_root, selected_session_ids,
                 self.deps.db_history_snapshot, self.deps.db_generation_read,
                 lambda: self._saved_profiles(settings_snapshot, warnings),
             )
@@ -135,6 +140,10 @@ class GenerationService:
         if failure:
             return failure
 
+        # Job copies lose the demo path marker. Check the original before looking up IDs.
+        if "classes" not in origins or not synthetic_source(origins["classes"]):
+            self._apply_assessments(settings_snapshot, job_dir, warnings)
+
         booked = set()
         try:
             if selected_path(settings_snapshot, 'classes'):
@@ -148,7 +157,9 @@ class GenerationService:
                 rows = frame.to_dict('records')
                 booked = {row.get(key, "").strip() for row in rows for key in ("swimmer_1_id", "swimmer_2_id")}
                 validate_single_slot(rows)
-                from backend.services.assignment_choice import existing_assignments, apply_choice
+                from backend.services.assignment_choice import (
+                    apply_choice, existing_assignments, unavailable_conflicts,
+                )
                 assignments = existing_assignments(rows)
                 if assignments or {"swimmer_1_id", "swimmer_2_id"} & set(frame):
                     validate_membership(frame)
@@ -166,6 +177,13 @@ class GenerationService:
                         'error': 'Existing instructors were found. Keep these assignments or reassign them?',
                         'existing_assignments': assignments, 'assignment_fingerprint': fingerprint}, status_code=409, job_id=job_id)
                 if assignments:
+                    pool = DataLoader('')._read_csv(str(self.deps.resolve_from_root(
+                        selected_path(settings_snapshot, 'instructors'))), 'instructors')
+                    forced = unavailable_conflicts(rows, assignments, set(pool.get('instructor_id', ())))
+                    if forced:
+                        choice = {a["class_id"]: "reassign" if a["class_id"] in forced else
+                                  choice[a["class_id"]] if isinstance(choice, dict) else choice for a in assignments}
+                        warnings.extend(f"Class {cid}: {reason}" for cid, reason in forced.items())
                     apply_choice(frame, assignments, choice)
                     if choice == 'keep' or (isinstance(choice, dict) and 'keep' in choice.values()):
                         from backend.services.assignment_choice import validate_kept
@@ -299,8 +317,39 @@ class GenerationService:
             return
         source = self.deps.resolve_from_root(selected_path(settings_snapshot, "instructors"))
         destination = job_dir / ("instructors_db.csv" if use_database else "instructors_selected.csv")
-        prepare_instructor_pool(source, destination, warnings, saved_profiles)
+        try:
+            trait_ids = instructor_trait_ids(*instructor_reference_paths(settings_snapshot, self.deps.resolve_from_root))
+        except (OSError, ValueError):
+            trait_ids = None  # The reference check reports the unreadable table.
+        prepare_instructor_pool(source, destination, warnings, saved_profiles, trait_ids)
         settings_snapshot["last_selected_files"]["instructors"] = str(destination)
+
+    def _apply_assessments(self, settings_snapshot, job_dir, warnings):
+        """Reuse confirmed assessments by exact Student ID. Slot imports froze theirs at preview."""
+        selected = selected_path(settings_snapshot, "swimmers")
+        if not selected or settings_snapshot.get("assessments_applied") or self.deps.saved_assessments is None:
+            return
+        saved = self.deps.saved_assessments()
+        if not saved:
+            return
+        try:
+            reader = csv.DictReader(io.StringIO(
+                read_source_text(self.deps.resolve_from_root(selected), "swimmers"), newline=""))
+            rows, headers = list(reader), list(reader.fieldnames or [])
+        except (OSError, ValueError, csv.Error):
+            return  # The roster checks report unreadable files.
+        if "swimmer_id" not in headers or any(None in r or None in r.values() for r in rows):
+            return
+        before = [r.get("swimmer_type_id") for r in rows]
+        warnings.extend(apply_saved(rows, saved))
+        if before == [r.get("swimmer_type_id") for r in rows]:
+            return
+        path = job_dir / "swimmers_assessed.csv"
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, list(dict.fromkeys([*headers, "swimmer_type_id"])))
+            writer.writeheader()
+            writer.writerows(rows)
+        settings_snapshot["last_selected_files"]["swimmers"] = str(path)
 
     def _is_fixed_roster(self, settings_snapshot: dict) -> bool:
         selected = selected_path(settings_snapshot, 'classes')
@@ -356,10 +405,6 @@ class GenerationService:
         warnings: list[str],
         job_id: str,
     ) -> GenerationResult | None:
-        from backend.student_conversion import request_warnings
-
-        review_inputs = {}
-        students_converted = False
         conversions = (
             ("classes", is_partner_classes_csv, import_classes, "classes_converted.csv"),
             ("swimmers", is_partner_students_csv, import_students, "swimmers_converted.csv"),
@@ -376,8 +421,6 @@ class GenerationService:
             try:
                 raw_text = read_source_text(path, key)
                 if not detect(raw_text):
-                    if key in {"swimmers", "instructors"}:
-                        review_inputs[key] = raw_text
                     continue
                 self.deps.logger.info("Detected partner format for '%s', converting…", key)
                 converted, import_warnings = importer(raw_text)
@@ -395,10 +438,6 @@ class GenerationService:
                 destination = job_dir / output_name
                 destination.write_text(converted, encoding="utf-8", newline="" if key == "swimmers" else None)
                 settings_snapshot["last_selected_files"][key] = str(destination)
-                if key in {"swimmers", "instructors"}:
-                    review_inputs[key] = converted
-                if key == "swimmers":
-                    students_converted = True
             except Exception as exc:
                 self.deps.logger.error(
                     "Partner CSV import failed",
@@ -417,15 +456,26 @@ class GenerationService:
                     500,
                     job_id=job_id,
                 )
-        if "swimmers" in review_inputs:
-            try:
-                warnings.extend(request_warnings(
-                    review_inputs["swimmers"], review_inputs.get("instructors", ""),
-                    already_reviewed=students_converted,
-                ))
-            except csv.Error:
-                return self._failure("Invalid CSV while reviewing instructor requests", 400, job_id=job_id)
+        self._review_evidence(settings_snapshot, job_dir, warnings)
         return None
+
+    def _review_evidence(self, settings_snapshot, job_dir, warnings):
+        """Choose levels for the selected slot, then list the evidence staff should check."""
+        files = [selected_path(settings_snapshot, key) for key in ("swimmers", "classes")]
+        if not all(files):
+            return
+        try:
+            swimmers, classes = (read_source_text(self.deps.resolve_from_root(path), key)
+                                 for path, key in zip(files, ("swimmers", "classes"), strict=True))
+            if resolved := resolve_source_levels(swimmers, classes):
+                destination = job_dir / "swimmers_reviewed.csv"
+                destination.write_text(resolved, encoding="utf-8", newline="")
+                settings_snapshot["last_selected_files"]["swimmers"] = str(destination)
+                swimmers = resolved
+            if not settings_snapshot.get("review_issues"):
+                warnings.extend(evidence_warnings(swimmers, classes))
+        except (OSError, UnicodeError, csv.Error, KeyError) as exc:
+            raise InputValidationError("Check the swimmer and class files' headers and rows.") from exc
 
     def _prepare_historical_pairings(
         self,
@@ -442,7 +492,10 @@ class GenerationService:
                                              details=details, booked=booked)
             (job_dir / "history_evidence.json").write_text(json.dumps(details), encoding="utf-8")
             if booked and not details and not settings_snapshot.get("history_notice_shown"):
-                warnings.append("No teaching history available. Continuity matching is unavailable.")
+                reason = {"none": "No history chosen.", "csv": "The history CSV has nothing for these swimmers.",
+                          "database": "Saved history has nothing for these swimmers."}.get(
+                              settings_snapshot.get("history_source", "none"), "")
+                warnings.append(f"No teaching history available. {reason} Continuity matching is unavailable.")
             path = job_dir / 'historical_pairings_current.csv'
             path.write_text(csv_text, encoding='utf-8')
             (job_dir / 'history_review.json').write_text(json.dumps(reviews), encoding='utf-8')
