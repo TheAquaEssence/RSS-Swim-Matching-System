@@ -3,7 +3,8 @@
 This document records the production interface introduced by the staged desktop
 redesign. Aqua Essence is a Windows desktop application; the interface targets
 desktop widths of 980 pixels and above and does not define a mobile product
-experience.
+experience. The opt-in React preview has its own
+[design system](renderer-design-system.md).
 
 ## Information Architecture
 

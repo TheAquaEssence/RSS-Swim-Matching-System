@@ -1,10 +1,14 @@
 # Matching preview
 
 [Step 9A](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/165)
-adds an opt-in connection check for the [parallel migration](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/136).
+adds an opt-in preview for the [parallel migration](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/136).
+[Step 9B](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/166)
+adds its four-step shell and shared components. See the
+[design system](../docs/renderer-design-system.md) to add views.
 The original renderer remains the default and owns all booking workflows.
 The preview sends only the existing local heartbeat. It has no matching,
-import, download or review actions. It stores no operator or booking data.
+import, download or review actions. It stores only the theme choice, never
+operator or booking data.
 
 ## Try it and return to the original app
 
@@ -17,15 +21,20 @@ npm --prefix renderer ci --ignore-scripts
 npm --prefix renderer run typecheck
 npm --prefix renderer test
 npm --prefix renderer run build
+npm --prefix renderer run build:fixture
 node desktop/tests/renderer-launch.smoke.cjs
+node desktop/tests/renderer-design.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
 removes one temporary profile. It waits for the original app, the preview
 and the original app again, closing each process before the next. It checks
-the sandbox, preload, authentication, asset origin, keyboard focus and
-disclosure. The Windows CI renderer job runs this sequence without Vite
-serving requests.
+the sandbox, preload, authentication, asset origin, keyboard focus and return
+instructions. The Windows CI renderer job runs this sequence without Vite
+serving requests. CI does not yet run the
+[design smoke](../desktop/tests/renderer-design.smoke.cjs). Give it a folder
+argument to save screenshots. Its [synthetic fixture](fixture/main.tsx) builds
+into `.dist/` and is never part of the preview build.
 
 For a manual check in a fresh PowerShell session, keep the same scratch
 folder for both commands. Close the window and wait for the first command
@@ -37,7 +46,7 @@ npm --prefix desktop start -- --react-renderer
 npm --prefix desktop start
 ```
 
-Expect **Matching preview** and a connected status. Press Tab and Enter to
+Expect **Import** with no connection message. Select **Show how to return** to
 read the restart instructions. The second launch opens the usual Matching
 view. Close this PowerShell session afterwards. Never copy or reset storage
 to change renderers. Finish or discard unsaved work before quitting.
@@ -52,7 +61,7 @@ Do not point an independent browser development backend at its data folder.
 - A backend or window startup error ends the launch through the bounded
   shutdown path. There is no automatic second launch. If JavaScript cannot load,
   the HTML includes instructions for returning to the original app.
-- A missing or malformed heartbeat response shows a connection warning.
+- A missing or malformed heartbeat response shows a warning in the status bar.
   The preview retries after ten seconds and cancels pending work on unmount.
   If the service exited, quit and relaunch. This check never retries an edit.
 
@@ -80,7 +89,8 @@ tree and add only these files under the resolved resource root.
 
 Keep the fixed names and host allowlist in sync when adding chunks or fonts.
 Exclude dependency trees, source, tests and private files. Include the MIT
-notices from `react`, `react-dom` and `scheduler` in distribution metadata.
+notices from `react`, `react-dom` and `scheduler`, and the MIT and 0BSD notices
+from the Radix graph below, in distribution metadata.
 The [packaged smoke](../packaging/electron/README.md#packaged-renderer-smoke)
 covers legacy workflows. Verify the opt-in and rollback separately on Windows
 before any cutover. This source change does not build an installer.
@@ -94,6 +104,8 @@ Vite transforms TSX directly. CSS Modules emit a separate stylesheet.
 | Packages | License | Purpose |
 | --- | --- | --- |
 | react and react-dom 19.3.1, scheduler 0.28.0 (transitive) | MIT | Strict Mode and browser rendering |
+| @radix-ui/react-dropdown-menu 2.3.1, @radix-ui/react-tooltip 1.5.1 | MIT | Menu and tooltip positioning, focus and dismissal |
+| 36 transitive packages of those two, including @floating-ui/dom 1.8.1 and react-remove-scroll 2.7.2 | MIT, tslib 2.9.1 0BSD | Pinned in the lockfile. The menu is not modal, so the scroll lock never injects its style element |
 | typescript 7.1.2 | Apache-2.0 | Strict checks including optional properties and indexed access |
 | @types/react 19.3.4, @types/react-dom 19.3.0, @types/node 24.19.5 | MIT | React, tooling and test types |
 | vite 8.4.5, vitest 5.1.2 | MIT | One build and test transform configuration |
@@ -102,11 +114,11 @@ Vite transforms TSX directly. CSS Modules emit a separate stylesheet.
 Source observations on Linux with Python 3.14.10, Node 24.24.0, npm 11.21.3
 and Electron 43.8.1, using the synthetic smoke above on 23 December 2026.
 
-- Two builds, including a clean locked install, produced byte-identical HTML
-  (525 bytes), JS (219,964) and CSS (610). The additional payload is 221,099
-  bytes before packaging. The baseline frontend tree at `9b019d9` contains
+- Two builds after a clean locked install produced byte-identical HTML (514
+  bytes), JS (333,047) and CSS (11,261), 344,822 bytes before packaging. Step 9A
+  was 221,099. These builds used Node 26.15.0. React, Radix and all shared components are in one file. The baseline frontend tree at `9b019d9` contains
   851,503 bytes across 42 tracked files excluding tests and Python.
-- One sequential trial measured 3,625 ms to the first legacy online status,
+- One sequential Step 9A trial measured 3,625 ms to the first legacy online status,
   2,470 ms to the preview connection and 2,949 ms to legacy after rollback.
   Each interval starts before Playwright launches source Electron. The views
   do different work and later launches can use warm caches. These timings
