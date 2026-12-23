@@ -154,7 +154,8 @@ The smoke substitutes the fixture script and stylesheet. The
 | --- | --- | --- |
 | Launch | Matching, with source files and matching controls | Import |
 | Files, profiles, history, assessments | Several pages | [Guided import](../renderer/README.md#guided-import) |
-| Slots, matching, reports | Available | Not connected. Use the original app. |
+| Slots and matching | Available | [Select slots](../renderer/README.md#select-slots) |
+| Review and reports | Available | Not connected. Use the original app. |
 | Maintenance, explanations, prior results, settings | Available | Available under Tools. See the [comparison](../renderer/maintenance.md#behavior-compared-with-the-original). |
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |
 | Theme | Saved choice, then Windows | Same key and order |

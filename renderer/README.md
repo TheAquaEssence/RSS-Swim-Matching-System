@@ -6,8 +6,9 @@ adds an opt-in preview for the [parallel migration](https://github.com/TheAquaEs
 adds its four-step shell and shared components. See the
 [design system](../docs/renderer-design-system.md) to add views.
 [Step 9D](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/168)
-connects [Import](#guided-import). Selecting slots, matching, review and export
-still need the original renderer, which remains the default. The preview stores
+connects [Import](#guided-import).
+[Step 9E](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/169)
+connects [Select slots](#select-slots). Review and export still need the original renderer, which remains the default. The preview stores
 only the theme choice, never operator or booking data. Imports, saved history,
 profiles and assessments use the same local service and storage as the original.
 [Step 9I](maintenance.md) connects maintenance, explanations and prior results under Tools.
@@ -28,6 +29,7 @@ node desktop/tests/renderer-launch.smoke.cjs
 node desktop/tests/renderer-design.smoke.cjs
 node desktop/tests/renderer-maintenance.smoke.cjs
 node desktop/tests/renderer-import.smoke.cjs
+node desktop/tests/renderer-matching.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
@@ -36,8 +38,9 @@ and the original app again, closing each process before the next. It checks
 the sandbox, preload, authentication, asset origin, keyboard focus and return
 instructions. The Windows CI renderer job runs this sequence without Vite
 serving requests. CI does not yet run the
-[design smoke](../desktop/tests/renderer-design.smoke.cjs) or the
-[import smoke](../desktop/tests/renderer-import.smoke.cjs). Give either a folder
+[design](../desktop/tests/renderer-design.smoke.cjs),
+[import](../desktop/tests/renderer-import.smoke.cjs) or
+[matching](../desktop/tests/renderer-matching.smoke.cjs) smokes. Give any of them a folder
 argument to save screenshots. The design smoke's [synthetic fixture](fixture/main.tsx) builds
 into `.dist/` and is never part of the preview build.
 The [maintenance smoke](maintenance.md#checks) also runs locally only.
@@ -109,6 +112,45 @@ the same import. Undo a profile save in Manage Instructors and restore earlier
 assessments from their versions. A saved history update has no undo in either
 app. Import a corrected file and choose its values. The slice adds response
 fields only and no migration. Reverting its commits is enough to remove it.
+
+## Select slots
+
+[src/slots](src/slots/) selects, checks and matches. Every rule stays in the
+local service, which checks overlap, Keep choices and the pool again.
+
+| Task | Behavior | Compared with the original |
+| --- | --- | --- |
+| Select | Slots by term, day and dates. Recurring weekdays form one group. A slot that shares lesson time with a selected or completed slot cannot be selected and names the other | Same overlap rule |
+| Existing assignments | Each slot asks Keep or Reassign with nothing chosen, and each booking can differ | The original starts from the import's choice |
+| Check and confirm | **Check selection** shows what cannot be kept. The instructors are then confirmed for that check only | Same routes and revision |
+| Progress | In the status bar on every page, with **Stop after this slot**. It returns after a reload | Same stop between slots |
+| Results | Assigned, short of staff, held, outdated, failed, waiting and not started are separate | Same facts |
+| Separate files | One slot. The service lists its assignments when matching is first asked for | Each booking can now have its own choice |
+
+Changing the selection, an answer, a file, history, a profile, an assessment or
+any other saved data removes the confirmation.
+
+### Recover from a failed or stopped run
+
+- **A slot failed.** Other results stay. Choose **Select 1 failed slot**, then check
+  and confirm again. A shortage is a result, so it is not offered for a retry.
+- **The run was stopped.** Slots that did not start stay selected. Check and
+  confirm them again, or choose **Clear selection** or **Review results** to
+  leave them unmatched.
+- **The reply was lost.** The page reads the current state and never sends the
+  request again. For separate files choose **Check for a result**.
+- **Inputs changed.** Choose **Check the files again**. After a restart, choose the
+  files again first.
+- **The service is busy.** It accepts one run every five seconds. The confirmed
+  selection stays ready.
+- **Stop waiting** for separate files only stops the page. The service can still finish.
+
+### Roll back slot matching
+
+Close the preview and start without `--react-renderer`. The original app opens
+the same import and its completed slots. There is no migration. Reverting the
+slice also removes the per-booking choice from `generate` and the release of
+checked slots, which the original app does not use.
 
 ## Launch and package boundaries
 

@@ -121,10 +121,11 @@ const workflow = useWorkflow();
 const report = useWorkspace();
 
 // In separate event handlers, each bound to the snapshot shown to the operator.
-await workflow.preview({ mode: "shared", choice: "reassign", bundle, profiles });
+await workflow.preview({ mode: "shared", choice: "keep", bundle, profiles });
 workflow.select(indices);
 if (report) await workflow.reviewChoices(report.version, slots);
-if (report?.revision) await workflow.run(report.revision); // after explicit pool confirmation
+workflow.confirmPool(report?.revision); // when the operator confirms the instructors
+await workflow.run(pool); // the confirmed revision from workflow.choices
 ```
 
 - Use `restore()` explicitly at startup. Handle an empty result and the dated
@@ -136,6 +137,14 @@ if (report?.revision) await workflow.run(report.revision); // after explicit poo
   fields, exclusions and alternatives before `confirm(plan.token, apply)`.
   A changed selection invalidates confirmation. Use `select` again when
   editing Keep choices. Recheck choices after a change.
+- `answer(index, bookings)` keeps unsent Keep choices. `invalidate(true)` marks
+  saved data as changed since the import, and removes the check and pool
+  confirmation. Call it after any save that can affect matching. A check that was
+  running during the save does not count.
+- `release()` sends an empty selection. Checked or unstarted slots return to
+  their earlier state and completed results can be reviewed.
+- `generate(body)` matches separate files and changes no open review. Pass the
+  job in its result to `reviewRun`.
 - `cancel()` abandons a request locally. `pause()` requests a server stop
   between slots. A cancelled write may already have committed. Refresh before
   any further change. A 409 requires a fresh review. Do not replay the write.
@@ -161,12 +170,36 @@ memory. Use `useSource()` and `useSourceState()` inside `MatchingApp`.
 - Views with unapplied choices call `useDraft(name, open)`, which feeds the
   reload warning.
 
+## Continuing to Review
+
+Pass the view as `steps.review` to `MatchingApp`. Without one, the step explains
+that it is not connected. It stays blocked until a slot has a result.
+
+- Read results from `useWorkspace()`. A bundle report holds every slot. A report
+  with `source_job` is the one slot from separate files. Returning Import to a
+  bundle restores the bundle report.
+- Review actions need `phase === "finished"`. After a stop or an unrun check the
+  service answers 409. **Review results** calls `workflow.release()` first. The
+  step can also open from the header, so offer the same there.
+- Do not poll. [RunProgress](src/slots/RunProgress.tsx) refreshes the report
+  while a run is active and replaces the visible slots as they finish.
+- `exported` marks a result. `status: "review"` without it is a failed slot.
+  `shortage`, `held` and `other_unassigned` describe results only.
+- A mixed run from separate files has `choice: null`. Each booking's `lock` shows
+  what was kept.
+- A completed slot is matched again only through a review action. Select slots
+  never offers it.
+- Call `useDraft("review", open)` for unapplied edits. Use `staffName` from
+  [slots.ts](src/slots/slots.ts) where the ID is shown separately.
+
 ## Compatibility and rollback
 
 [Route tests](../backend/tests/test_renderer_contracts.py) exercise the old
 unversioned choice body, the optional version check, outdated pool confirmation,
 stale review and report versions, token replay and attempted regeneration of a
 finalized slot. They also exercise the existing single-slot and dated paths.
+[Slot run tests](../backend/tests/test_slot_runs.py) hold and fail the worker to
+check overlap, stop, late completion, retry and release.
 [Transport tests](src/api/client.test.ts) and [state tests](src/state/workflow.test.tsx)
 cover malformed and out-of-order replies, source changes, failed replacements,
 cancellation, bridge validation and explicit refresh behavior.
