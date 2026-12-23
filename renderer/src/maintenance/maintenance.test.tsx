@@ -155,8 +155,8 @@ test("import review saves only chosen fields against the reviewed version, then 
   open("instructors");
   await screen.findByRole("button", { name: /Ada Example 001/ });
   upload("Import profiles…");
-  await screen.findByRole("heading", { name: "Review profile import" });
-  expect(document.activeElement?.textContent).toBe("Review profile import");
+  const heading = await screen.findByRole("heading", { name: "Review profile import" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(screen.getByRole("row", { name: /Primary color Blue Gold/ })).toBeDefined();
   fireEvent.click(screen.getByLabelText("Add New Example, 0007"));
   fireEvent.click(screen.getByLabelText("Use the file value for Ada Example, Teaches babies"));
