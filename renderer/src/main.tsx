@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { MatchingApp } from "./MatchingApp";
 import { createWorkflow } from "./state/workflow";
 import { WorkflowProvider } from "./state/WorkflowProvider";
 
@@ -11,7 +11,7 @@ const workflow = createWorkflow();
 createRoot(root).render(
   <StrictMode>
     <WorkflowProvider workflow={workflow}>
-      <App />
+      <MatchingApp />
     </WorkflowProvider>
   </StrictMode>,
 );

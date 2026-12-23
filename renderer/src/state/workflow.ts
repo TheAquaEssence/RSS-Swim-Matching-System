@@ -3,7 +3,7 @@ import { createStore } from "zustand/vanilla";
 import * as api from "../api/generated";
 import { safeError, validated, WorkflowError } from "../api/transport";
 
-type Scope = {
+export type Scope = {
   source: number;
   run?: string;
   version?: string;
@@ -20,6 +20,8 @@ type Choices = {
 const key = (scope: Scope) => ["matching", scope] as const;
 export const workspaceKey = (scope: Scope) => [...key(scope), "workspace"] as const;
 export const proposalKey = (scope: Scope) => [...key(scope), "proposal"] as const;
+/** Reads that belong to one reviewed version. They are discarded with it. */
+export const readKey = (scope: Scope, name: "import-summary" | "history") => [...key(scope), name] as const;
 
 function checkSlot(slot: api.PendingSlot | api.ReviewedSlot) {
   if (!slot.exported) return;
