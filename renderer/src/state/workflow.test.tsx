@@ -126,6 +126,8 @@ test("selection changes invalidate reviewed choices and only the new revision st
   workflow.select([0]);
   await workflow.reviewChoices(week("b").version, slots);
   await expect(workflow.run("b".repeat(32))).rejects.toMatchObject({ kind: "outdated" });
+  await expect(workflow.run(revision)).rejects.toMatchObject({ kind: "blocked" });
+  workflow.confirmPool(revision);
   await workflow.run(revision);
   expect(JSON.parse(request.mock.lastCall?.[1].body)).toEqual({ revision, confirmed: true });
   expect(workflow.snapshot()?.phase).toBe("running");
@@ -173,7 +175,8 @@ test("matching separate files blocks other writes and leaves the open review unc
     .mockImplementationOnce((_, { signal }) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)))));
   const workflow = createWorkflow();
   await workflow.restore();
-  const generating = workflow.generate({ history_source: "none" });
+  workflow.confirmPool("files");
+  const generating = workflow.generate({ history_source: "none" }, "files");
   expect(workflow.choices.getState().generating).toBe(true);
   await expect(workflow.release()).rejects.toMatchObject({ kind: "busy" });
   workflow.cancel();

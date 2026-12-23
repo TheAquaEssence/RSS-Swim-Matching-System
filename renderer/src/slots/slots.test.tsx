@@ -460,3 +460,19 @@ test("stopping the wait can still find the finished result without matching twic
   await shows("Last result: 1 of 1 booking assigned.");
   expect(app.sent("/api/generate")).toHaveLength(1);
 });
+
+test("a history change during the latest-result check prevents generation", async () => {
+  const app = await open(files(), "files");
+  const latest = Promise.withResolvers<unknown>();
+  app.handlers["/api/latest_generation_result"] = () => latest.promise;
+  await waitFor(() => expect(box(/All 2 instructors/).disabled).toBe(false));
+  tick(/All 2 instructors/);
+  press("Match slot");
+  await waitFor(() => expect(app.sent("/api/latest_generation_result")).toHaveLength(1));
+  await act(async () => {
+    app.source.store.setState({ history: "none" });
+    latest.resolve({ ok: true, has_result: false });
+  });
+  expect(app.sent("/api/generate")).toHaveLength(0);
+  expect(off("Match slot")).toBe(true);
+});

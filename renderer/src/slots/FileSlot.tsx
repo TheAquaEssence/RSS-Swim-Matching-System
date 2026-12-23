@@ -92,12 +92,17 @@ export function FileSlot() {
   const match = () => act(async () => {
     if (!settings) return;
     const before = await latestRun();
+    // The latest-result read can outlive the inputs that the operator confirmed.
+    if (source.store.getState() !== state || workflow.choices.getState().pool !== subject) {
+      workflow.confirmPool(undefined);
+      throw new WorkflowError("outdated");
+    }
     const body: api.GenerationRequest = {
-      ...runHistory(source.store.getState(), settings),
+      ...runHistory(state, settings),
       ...(open ? { assignment_choice: { ...answers }, assignment_fingerprint: open.fingerprint } : {}),
     };
     try {
-      const reply = await workflow.generate(body);
+      const reply = await workflow.generate(body, subject);
       if (reply.ok) {
         const job = jobOf(reply);
         if (!job) throw new WorkflowError("malformed");

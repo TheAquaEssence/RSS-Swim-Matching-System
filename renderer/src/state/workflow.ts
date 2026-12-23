@@ -216,11 +216,15 @@ export function createWorkflow() {
         return next;
       }),
     /** Match separate files. The reply is a result or a Keep question, and changes no open review. */
-    generate: async (body: api.GenerationRequest) => {
+    generate: async (body: api.GenerationRequest, subject: string) => {
+      if (!subject || choices.getState().pool !== subject) throw new WorkflowError("outdated");
       if (writing) throw new WorkflowError("busy");
       choices.setState({ generating: true });
       try {
-        return await request(true, signal => api.generate({ body }, signal), value => value);
+        return await request(true, signal => api.generate({ body }, signal), value => {
+          if (choices.getState().pool !== subject) throw new WorkflowError("outdated");
+          return value;
+        });
       } finally {
         choices.setState({ generating: false });
       }
@@ -228,7 +232,7 @@ export function createWorkflow() {
     run: (confirmedRevision: string) => request(true, async signal => {
       const { revision, totals } = current();
       if (revision !== confirmedRevision) throw new WorkflowError("outdated");
-      if (!choices.getState().reviewed || !revision || !totals || totals.blocked) throw new WorkflowError("blocked");
+      if (!choices.getState().reviewed || !revision || choices.getState().pool !== revision || !totals || totals.blocked) throw new WorkflowError("blocked");
       return api.runWeek({ path: path(), body: { revision, confirmed: true } }, signal);
     }, value => publish(value)),
     pause: () => request(true, signal => api.pauseWeek({ path: path() }, signal), value => publish(value)),
