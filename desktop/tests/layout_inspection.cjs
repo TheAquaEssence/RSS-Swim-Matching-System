@@ -8,13 +8,19 @@ function inspectLayout() {
   if (document.documentElement.scrollWidth > innerWidth) problems.push("page overflows sideways");
   if (document.body.scrollHeight > innerHeight + 1) problems.push("page scrolls vertically");
 
-  for (const element of document.querySelectorAll("main :is(button, select, input), header :is(button, a)")) {
+  // An open dialog covers the page on purpose. Its own controls are the ones to reach.
+  const dialog = document.querySelector("dialog:modal");
+  for (const area of dialog?.querySelectorAll('[class*="_dialogBody_"], [class*="_dialogBody_"] *') ?? []) {
+    if (area.scrollWidth > area.clientWidth + 1 && getComputedStyle(area).overflowX !== "visible") problems.push(`dialog overflows sideways: ${area.className}`);
+  }
+  const controls = dialog ? dialog.querySelectorAll("button, select, input") : document.querySelectorAll("main :is(button, select, input), header :is(button, a)");
+  for (const element of controls) {
     if (!visible(element) || element.closest("[hidden]")) continue;
     const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
     const name = element.getAttribute("aria-label") || element.textContent;
     if (left < 0 || right > innerWidth) problems.push(`outside window: ${name}`);
     const [x, y] = [left + width / 2, top + height / 2];
-    const scroller = element.closest('[class*="_scroll_"], [class*="_detailsBody_"], [class*="_rail_"], [class*="_tableScroll_"], [class*="_panelBody_"], [class*="_main_"], [class*="_pageBody_"]');
+    const scroller = element.closest('[class*="_scroll_"], [class*="_detailsBody_"], [class*="_rail_"], [class*="_tableScroll_"], [class*="_panelBody_"], [class*="_main_"], [class*="_pageBody_"], [class*="_dialogBody_"]');
     const area = scroller?.getBoundingClientRect();
     if (area && (y < area.top || y > area.bottom)) continue;
     if (y > innerHeight || y < 0) {

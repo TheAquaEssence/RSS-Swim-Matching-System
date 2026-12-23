@@ -122,7 +122,7 @@ synthetic records. Later steps must recheck their own content.
 | Summary first, capped lists | Met. |
 | One matching skeleton, no empty flash | Met. Counts stay blank while loading. |
 | One filled primary button per view | Met. A dialog has its own. |
-| No nested modals | Met. Replacement is enforced in `Dialog`. |
+| No nested modals | Met. Replacement is enforced in `Dialog`. A form gives way to its preview, and **Back** restores it. |
 | Tabs and filters in the URL | Partly met by design. Slot, instructor and search are excluded for privacy. |
 | Reuse components across pages | Met. |
 | Simple with one visual anchor | Met. Teal header. |
@@ -156,7 +156,7 @@ The smoke substitutes the fixture script and stylesheet. The
 | Launch | Matching, with source files and matching controls | Import |
 | Files, profiles, history, assessments | Several pages | [Guided import](../renderer/README.md#guided-import) |
 | Slots and matching | Available | [Select slots](../renderer/README.md#select-slots) |
-| Review | Available | Explains results. Use the original app to change them. |
+| Review | Available | [Explains](../renderer/README.md#review) and [changes](../renderer/README.md#change-results) results. Finalize in the original app. |
 | Reports | Available | Not connected. Use the original app. |
 | Maintenance, explanations, prior results, settings | Available | Available under Tools. See the [comparison](../renderer/maintenance.md#behavior-compared-with-the-original). |
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |

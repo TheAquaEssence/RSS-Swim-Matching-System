@@ -23,10 +23,10 @@ const LESSONS = [
 ];
 const BORN = { "00102": "6/1/2015", "00105": "1/1/1990" };
 const NEEDS = { "00105": "Yes" };
-const files = (lessons) => ({
+const files = (lessons, born) => ({
   "jackrabbit_students.csv": csv(
     "Student ID,Student First Name,Student Last Name,Family,Status,DOB,Age,Current Classes,Skill Level,Notes,Special Needs,Notes Capture Status,Special Needs Capture Status",
-    ...lessons.flatMap(([, , , , , , ids]) => ids.map((id) => `${id},Swimmer${id},Example,Family,Active,${BORN[id] ?? "1/1/2018"},,Lesson,,,${NEEDS[id] ?? ""},blank,${NEEDS[id] ? "captured" : "blank"}`))),
+    ...[...new Set(lessons.flatMap(([, , , , , , ids]) => ids))].map((id) => `${id},Swimmer${id},Example,Family,Active,${born[id] ?? "1/1/2018"},,Lesson,,,${NEEDS[id] ?? ""},blank,${NEEDS[id] ? "captured" : "blank"}`)),
   "jackrabbit_classes.csv": csv(
     "Class ID,Class,instructor_id,Instructors,Days,Start Time,End Time,Location,Status,Session,Start Date,End Date,Cat 1,Open,Size",
     ...lessons.map(([id, days, start, end, instructor, program, ids]) =>
@@ -35,9 +35,9 @@ const files = (lessons) => ({
   "jackrabbit_pairings.csv": csv("swimmer_id,class_id,instructor_id,class_name,session,status",
     ...lessons.flatMap(([id, , , , , , ids]) => ids.map((swimmer) => `${swimmer},${id},,Lesson ${id},,active`))),
 });
-const bundle = (lessons = LESSONS) => JSON.stringify({
+const bundle = (lessons = LESSONS, born = {}) => JSON.stringify({
   format: "aqua-essence-jackrabbit-export", format_version: 2, exported_at: "2026-09-01T12:00:00Z",
-  exporter: { name: "Jackrabbit Exporter", version: "1.1.0" }, files: files(lessons),
+  exporter: { name: "Jackrabbit Exporter", version: "1.1.0" }, files: files(lessons, { ...BORN, ...born }),
 });
 const POOL = csv(
   "instructor_id,first_name,last_name,primary_color_id,secondary_color_id,primary_style_id,secondary_style_id,is_team_captain,can_teach_NL,can_teach_babies,can_teach_adults,can_teach_adapted",
@@ -88,17 +88,19 @@ async function run(part, steps) {
       return report();
     };
     const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `review-${name}.png`) }); };
+    // By script, because an open dialog makes the header inert.
+    const use = (theme) => page.evaluate((label) => document.querySelector(`button[aria-label="${label}"]`)?.click(), `Use ${theme} theme`);
     const layouts = async (name) => {
       for (const [width, height] of [[1440, 900], [1366, 768], [980, 768]]) {
         for (const theme of ["light", "dark"]) {
           await page.setViewportSize({ width, height });
-          await page.getByRole("button", { name: `Use ${theme} theme` }).click({ timeout: 300 }).catch(() => {});
+          await use(theme);
           await page.mouse.move(0, 0);
           assert.deepEqual((await page.evaluate(inspectLayout)).problems, [], `${name} ${width} ${theme}`);
           await shot(`${name}-${width}-${theme}`);
         }
       }
-      await page.getByRole("button", { name: "Use light theme" }).click();
+      await use("light");
       await page.setViewportSize({ width: 1366, height: 768 });
     };
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -218,6 +220,210 @@ async function bundleReview({ page, main, button, choose, row, panel, summary, e
   await row("00101").waitFor();
 }
 
+// One pair and two single lessons. The pair's second swimmer also has a Tuesday lesson, on other dates.
+const SHARED = [
+  LESSONS[0], LESSONS[1],
+  ["00205", "Tue", "04:00 PM", "04:30 PM", "", "RSS", ["00102"]],
+  ["00206", "Wed", "04:00 PM", "04:30 PM", "", "RSS", ["00106"]],
+];
+
+/** Corrections, locks, acknowledgement, undo and matching again, through the service's own routes. */
+async function corrections({ page, main, button, choose, row, panel, available, seen, report, finished, shot, layouts }) {
+  const dialog = page.getByRole("dialog");
+  const titled = (name) => page.getByRole("dialog", { name, exact: true });
+  const gone = () => dialog.waitFor({ state: "detached" });
+  const region = (name) => dialog.getByRole("region", { name, exact: true });
+  // Matching twice within a few seconds is refused by the service.
+  const pause = () => page.waitForTimeout(5200);
+  const send = (body) => page.evaluate(async (edit) => {
+    const now = await (await fetch("/api/weekly")).json();
+    const post = async (route, value) => {
+      const reply = await fetch(`/api/weekly/${now.id}/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
+      if (!reply.ok) throw new Error(`${route} ${reply.status}`);
+      return reply.json();
+    };
+    const plan = await post("review", { ...edit, version: now.version });
+    return post("confirm", { token: plan.token, apply: true });
+  }, body);
+  const correct = async (value, name = "Swimmer00102 Example") => {
+    await button(`Correct details for ${name}`, panel).click();
+    await titled(`Correct details for ${name}`).getByLabel("Birth date", { exact: true }).fill(value);
+    await button("Preview correction", dialog).click();
+    await titled("Preview correction").waitFor();
+  };
+
+  await choose("Choose Jackrabbit bundle", file("export.json", bundle(SHARED, { "00102": "6/1/2017", "00103": "" })));
+  await choose("Choose available instructors", file("pool.csv", POOL));
+  await button("Check files").click();
+  await button("Select slots").click();
+  for (const box of await main.getByRole("checkbox", { name: /^Slot \d+, / }).all()) await box.check();
+  await main.getByLabel("Booking 00201", { exact: true }).selectOption("keep").catch(() => main.getByLabel("Keep this assignment").check());
+  await button("Check selection").click();
+  await available.check();
+  await main.getByRole("button", { name: /^Match slots/ }).click();
+  const first = await finished();
+  const at = (weekday, now = first) => now.slots.find((slot) => slot.weekday === weekday);
+  const [monday, tuesday, wednesday] = ["Monday", "Tuesday", "Wednesday"].map((day) => at(day));
+  await page.getByRole("navigation", { name: "Matching steps" }).getByRole("button", { name: /Review/ }).click();
+  await row("00101").click();
+
+  // An unknown birth date starts empty.
+  await row("00103").click();
+  await button("Correct details for Swimmer00103 Example", panel).click();
+  assert.equal(await dialog.getByLabel("Birth date", { exact: true }).inputValue(), "");
+  await layouts("correction");
+  await button("Cancel", dialog).click();
+  await gone();
+
+  // The preview gives each slot its own age, and cancelling changes nothing.
+  await row("00101").click();
+  await correct("2024-03-05");
+  const ages = await region("Ages and qualifications").locator("tbody tr").allTextContents();
+  assert.match(ages.find((text) => text.includes("Monday") && text.includes("Swimmer00102")), /9 y, .*2 y 6 m, adapted/);
+  assert.doesNotMatch(ages.find((text) => text.includes("Monday") && text.includes("Swimmer00102")).split("2 y 6 m")[1], /baby/);
+  assert.match(ages.find((text) => text.includes("Tuesday")), /2 y 5 m, baby/);
+  assert.match(ages.find((text) => text.includes("Swimmer00101")), /No change/);
+  assert.match(await region("Warnings when matched again").textContent(), /New.*Over 2 years apart/i);
+  await layouts("correction-preview");
+  await button("Cancel", dialog).click();
+  await gone();
+  assert.deepEqual(await report(), first);
+
+  // Applied, only the swimmer's two slots are outdated. Undo restores all of it in one step.
+  await correct("2024-03-05");
+  await button("Apply correction", dialog).click();
+  await gone();
+  let now = await report();
+  assert.deepEqual([at("Monday", now).stale, at("Tuesday", now).stale, at("Wednesday", now).stale], [true, true, false]);
+  await seen(/A correction made slots \d and \d outdated/);
+  await layouts("outdated");
+  await button("Undo last change…").click();
+  assert.match(await region("Details").textContent(), /Mar 5, 2024.*Jun 1, 2017/);
+  await button("Undo last change", dialog).click();
+  await gone();
+  assert.deepEqual((await report()).slots, first.slots);
+  await correct("2024-03-05");
+  await button("Apply correction", dialog).click();
+  await gone();
+
+  await row("00103").click();
+  await correct("2018-02-02", "Swimmer00103 Example");
+  await button("Apply correction", dialog).click();
+  await gone();
+  await row("00101").click();
+
+  // Both slots are matched again, once. The kept instructor and the other slot stay.
+  await pause();
+  await main.getByRole("button", { name: /^Match slots \d and \d again…$/ }).click();
+  await titled("Match again").waitFor();
+  await layouts("match-again");
+  await button("Preview new results", dialog).click();
+  await titled("Preview new results").waitFor();
+  await layouts("results-preview");
+  await main.page().getByRole("button", { name: /^Replace slots/ }).click();
+  await gone();
+  now = await report();
+  assert.equal(now.slots.some(({ stale }) => stale), false);
+  assert.equal(at("Monday", now).results["00201"].instructor, "00301");
+  assert.equal(at("Monday", now).results["00201"].lock, monday.results["00201"].lock);
+  assert.ok(at("Monday", now).results["00201"].issues.some(({ code, text }) => code.startsWith("pair_age/") && text.includes("more than two years apart")));
+  assert.deepEqual(at("Wednesday", now), wednesday);
+  // Nobody was qualified while the age was unknown.
+  assert.deepEqual([monday.results["00202"].instructor, at("Monday", now).results["00202"].instructor], ["", "00302"]);
+
+  // One acknowledgement, only for the warning that was read.
+  const open = panel.getByRole("button", { name: /^Acknowledge / });
+  const before = await open.count();
+  await open.first().click();
+  await panel.getByText("Acknowledged", { exact: true }).first().waitFor();
+  assert.equal(await open.count(), before - 1);
+  assert.equal(await panel.getByRole("heading", { level: 2 }).evaluate((element) => element === document.activeElement), true);
+
+  // Another instructor, then its lock.
+  await row("00106").click();
+  await button("Change instructor…", panel).click();
+  await dialog.getByRole("radio").first().check();
+  await layouts("instructors");
+  await pause();
+  await button("Preview change", dialog).click();
+  await titled("Preview instructor change").waitFor();
+  await layouts("instructor-preview");
+  await button("Change instructor", dialog).click();
+  await gone();
+  now = await report();
+  const moved = at("Wednesday", now).results["00206"];
+  assert.notEqual(moved.instructor, wednesday.results["00206"].instructor);
+  assert.equal(moved.lock, "Manual choice");
+  assert.equal(await button("Change instructor…", panel).getAttribute("aria-disabled"), "true");
+  await pause();
+  await button("Unlock…", panel).click();
+  await titled("Preview unlock").waitFor();
+  await layouts("unlock");
+  await button("Unlock 1 booking", dialog).click();
+  await gone();
+  await button("Lock", panel).click();
+  await button("Unlock…", panel).waitFor();
+  await page.keyboard.press("Escape");
+
+  // A bulk change says which selected bookings cannot change.
+  await main.getByRole("checkbox", { name: "Select all bookings shown" }).check().catch(async () => {
+    for (const box of await main.getByRole("checkbox", { name: /^Select Swimmer/ }).all()) await box.check();
+  });
+  await main.getByRole("button", { name: /^Act on 4 selected/ }).click();
+  await layouts("bulk");
+  await button("Preview change", dialog).click();
+  await titled("Preview lock").waitFor();
+  assert.match(await dialog.textContent(), /bookings? will not change/);
+  await layouts("bulk-preview");
+  await button("Cancel", dialog).click();
+  await gone();
+
+  // The service's own finalized slot offers no change, and a shared correction leaves it alone.
+  const tuesdayId = Object.keys(tuesday.results)[0];
+  const codes = at("Tuesday", now).results[tuesdayId].issues.filter(({ level, acknowledged }) => level === "required" && !acknowledged);
+  if (codes.length) await send({ action: "acknowledge", scope: { [tuesday.index]: [tuesdayId] }, issue: "all" });
+  if (!at("Tuesday", now).results[tuesdayId].instructor) throw new Error("Tuesday has no instructor.");
+  const final = at("Tuesday", await send({ action: "finalize", scope: { [tuesday.index]: [tuesdayId] } }));
+  assert.equal(final.finalized, true);
+
+  // This page still shows the earlier version. Its correction is refused, and its values survive the reload.
+  await row("00101").click();
+  await button("Correct details for Swimmer00102 Example", panel).click();
+  await dialog.getByLabel("Birth date", { exact: true }).fill("1990-01-01");
+  await button("Preview correction", dialog).click();
+  await dialog.getByText("Results changed. Refresh the review.").waitFor();
+  await layouts("conflict");
+  await button("Reload results", dialog).click();
+  await dialog.getByText(/is finalized and keeps its details/).waitFor();
+  assert.equal(await dialog.getByLabel("Birth date", { exact: true }).inputValue(), "1990-01-01");
+  await button("Preview correction", dialog).click();
+  await titled("Preview correction").waitFor();
+  assert.match(await dialog.textContent(), /No longer eligible/);
+  await layouts("adult-preview");
+  await button("Apply correction", dialog).click();
+  await gone();
+  now = await report();
+  assert.deepEqual(at("Tuesday", now), final);
+
+  // Nobody can teach the pair now. The lost lock is named before and in the preview.
+  await pause();
+  await main.getByRole("button", { name: /^Match slot \d again…$/ }).click();
+  await dialog.getByText(/The locked instructor no longer qualifies/).waitFor();
+  await button("Preview new results", dialog).click();
+  await titled("Preview new results").waitFor();
+  assert.match(await region("Bookings").locator("tbody tr").first().textContent(), /Swimmer00101.*Unassigned/);
+  await layouts("loss-preview");
+  await button("Keep current results", dialog).click();
+  await gone();
+  assert.deepEqual(await report(), now);
+  await row("00101").click().catch(() => {});
+  await main.getByRole("button", { name: new RegExp(`^${tuesday.index + 1} `) }).click();
+  await row("00102").click();
+  assert.equal(await panel.getByRole("button", { name: /Lock|Unlock|Correct|Acknowledge|instructor…/ }).count(), 0);
+  await shot("finalized");
+  assert.doesNotMatch(await page.evaluate(() => location.href + JSON.stringify({ ...localStorage })), /0010\d|0020\d|Swimmer|1990/);
+}
+
 async function separateFiles({ page, main, button, choose, row, panel, summary, expected, available, seen, layouts, profile }) {
   await page.getByLabel("Import from").selectOption("files");
   await choose("Fill from a Jackrabbit bundle…", file("aqua_essence_jackrabbit_export.json", bundle([LESSONS[0], [...LESSONS[1].slice(0, 4), "00302", ...LESSONS[1].slice(5)]])));
@@ -256,9 +462,19 @@ async function separateFiles({ page, main, button, choose, row, panel, summary, 
   await row("00103").click();
   assert.match(await panel.textContent(), /No history was chosen for this run/);
   await layouts("files");
+
+  // Separate files use the same changes, on their own review.
+  const lock = panel.getByRole("button", { name: /^(Lock|Unlock…)$/ });
+  const was = await lock.textContent();
+  assert.equal(was, "Lock");
+  await lock.click();
+  await button("Unlock…", panel).waitFor();
+  await button("Undo last change…").click();
+  await page.getByRole("dialog", { name: "Undo last change" }).getByRole("button", { name: "Undo last change", exact: true }).click();
+  await button("Lock", panel).waitFor();
 }
 
-Promise.all([run("bundle", bundleReview), run("files", separateFiles)]).catch((error) => {
+Promise.all([run("bundle", bundleReview), run("files", separateFiles), run("corrections", corrections)]).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

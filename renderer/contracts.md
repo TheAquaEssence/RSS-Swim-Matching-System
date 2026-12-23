@@ -198,17 +198,40 @@ that it is not connected. It stays blocked until a slot has a result.
 
 ## Adding changes to Review
 
-[ReviewStep](src/review/ReviewStep.tsx) only reads. Pass `actions` to add
-controls without copying its evidence.
+[ReviewStep](src/review/ReviewStep.tsx) only reads.
+[EditableReviewStep](src/review/ReviewChanges.tsx) adds corrections, locks,
+acknowledgement, undo and matching again. Pass `actions` to either to add
+controls without copying the evidence.
 
 - `booking`, `issue` and `swimmer` return controls below that part of the
   details. Each receives the report, the record, an instructor name lookup and
   `unavailable`, the reason nothing can change now. Pass that reason to `Button`.
-- `slot` returns the control beside the notice for one outdated slot.
-- `bulk` receives the selected records that match the filters. The list shows
-  checkboxes only when it is set.
-- Send changes through `workflow.propose` and `workflow.confirm`. A new version
-  loads new evidence and keeps the open booking, filters and scroll.
+- `page(scope)` returns the controls beside the heading, for `"all"` or one slot.
+  `EditableReviewStep` puts its own first.
+- `stale(slots, unavailable)` returns the control beside the notice for the
+  outdated slots in view.
+- `bulk(records, clear)` receives the selected records that match the filters.
+  The list shows checkboxes only when it is set. Call `clear` once it is applied.
+- `busy` is a reason that blocks every change. `notice` shows the outcome of a
+  change without a dialog.
+- Check `changesBlocked(report, slot)` before every change, and again when it is sent.
+- Send changes through `workflow.propose` and `workflow.confirm`. `confirm` reads
+  the new version's evidence before it publishes, so names never disappear. The
+  open booking, filters and scroll stay.
+- Show a proposal with [ChangePreview](src/review/ChangePreview.tsx). It has
+  titles and exclusion reasons for every action, including `finalize` and
+  `export`. Cancel with `confirm(token, false)`.
+- A proposal can be confirmed once. After a failed or lost confirmation, read the
+  review again and compare versions. Never confirm or propose the same change
+  automatically.
+- `ProposedSlot.requirements` lists both members of each booking whose details
+  would differ, with age, age source and qualifications before and after on that
+  slot's own dates, and the evidence warnings that would change.
+- `reviewAlternatives` lists every instructor for one booking with missing and
+  unrecorded qualifications, the booking they teach and whether it is locked. It
+  changes nothing. The preview still decides the whole slot.
+- `proposeReview` and `confirmReview` return operator text for 400 and 409. Those
+  messages never repeat an entered value.
 
 ## Compatibility and rollback
 

@@ -10,7 +10,10 @@ connects [Import](#guided-import).
 [Step 9E](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/169)
 connects [Select slots](#select-slots).
 [Step 9F](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/170)
-explains results in [Review](#review). Changing results and exporting still need the original renderer, which remains the default. The preview stores
+explains results in [Review](#review).
+[Step 9G](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/171)
+adds [corrections, locks, undo and matching again](#change-results).
+Finalizing and exporting still need the original renderer, which remains the default. The preview stores
 only the theme choice, never operator or booking data. Imports, saved history,
 profiles and assessments use the same local service and storage as the original.
 [Step 9I](maintenance.md) connects maintenance, explanations and prior results under Tools.
@@ -158,8 +161,8 @@ checked slots, which the original app does not use.
 
 ## Review
 
-[src/review](src/review/) lists the results and explains each booking. It changes
-nothing. Eligibility, scores, reasons and history states come from the local
+[src/review](src/review/) lists the results and explains each booking. Reading
+changes nothing. Eligibility, scores, reasons and history states come from the local
 service, and the page never works them out again.
 
 | Task | Behavior | Compared with the original |
@@ -188,6 +191,46 @@ with the job's own evidence and reports.
 Close the preview and start without `--react-renderer`. The original app opens
 the same results. The slice adds one read route and no stored data, so
 reverting its commits is enough to remove it.
+
+## Change results
+
+[ReviewChanges](src/review/ReviewChanges.tsx) adds the changes to Review. The
+local service checks and previews each one, and applies only that preview. No
+matching rule changed.
+
+| Task | Behavior | Compared with the original |
+| --- | --- | --- |
+| Correct a detail | Birth date in the native date field, age, adapted needs, personality or teaching history, in one slot, the selected bookings, all matched slots or the whole import, or only where it is missing. An unknown date starts empty and is never worked out from an age | Same rules. The preview now lists both swimmers of each affected booking with the age and qualifications on that slot's own dates |
+| Outdated slots | The swimmer's slots are marked at once and leave the average. Nothing is matched until asked | Same rule |
+| Match again | Whole slots, each once, in one preview with gains, losses and new, reopened or resolved warnings. Locks stay. A lock whose instructor no longer qualifies is named before it is removed | Same solver and locks |
+| Change instructor | Lists who can teach the booking and why others cannot. The choice is locked | The original lists only the instructors it can offer, without reasons |
+| Lock and unlock | Each lock shows whether it was kept, chosen or added by staff. Locking applies at once. Unlocking first shows what matching again would do | Same rules. The original also previews a single lock |
+| Acknowledge | One warning at once, or one kind for the selected bookings. If its facts change it opens again. Others stay acknowledged | Same rule. The original also previews a single acknowledgement |
+| Selected bookings | Lock, confirm, unlock or acknowledge. The preview lists each booking that will not change and why | Same eligibility |
+| Undo | The whole last change in one step, after a preview that lists the restored details | Same rule. The preview in the original now lists these details too |
+
+Finalized slots show no change controls, and a shared correction or undo leaves
+them alone. An outdated slot accepts only corrections and matching again. While
+slots are being matched or wait to be matched, nothing can change.
+
+### Recover from a failed change
+
+- **The results changed elsewhere.** The service refuses the change. Entered values
+  stay. Choose **Reload results** and preview again.
+- **The reply was lost.** The page reads the saved results and never sends the change
+  again. It says whether anything changed.
+- **The change could not be saved.** Nothing changes, in any slot. Preview it again.
+- **The inputs changed.** Check the files again before another change.
+- **The service is busy.** It matches once every five seconds. Wait, then preview again.
+- **After a restart** undo is not available. The last results open for reading only.
+
+### Roll back changes to results
+
+Choose **Undo last change…** for an applied change that is not finalized. To
+leave the preview, close it and start without `--react-renderer`. That restarts
+the service, so undo what you do not want first. The original app opens the same
+results for reading. Import the files again to change them there. The slice adds one read route and response fields, and no stored data
+or migration. Reverting its commits is enough to remove it.
 
 ## Launch and package boundaries
 
