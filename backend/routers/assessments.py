@@ -3,10 +3,12 @@
 import csv
 import json
 import sqlite3
+import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NotRequired, TypedDict
+from zipfile import BadZipFile
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -104,7 +106,7 @@ def create_assessments_router(services, resolve) -> APIRouter:
         return respond(lambda: JSONResponse(listing(), headers=headers))
 
     @router.post("/import", **operation(
-        "importAssessments", wire.AssessmentImport, wire.AssessmentUpload, multipart=True))
+        "importAssessments", wire.AssessmentImport, wire.AssessmentUpload, multipart=True, diagnostics=True))
     async def import_file(request: Request):
         """Preview a file, or save the same reconciled result when apply is set."""
         async with request.form(max_files=1, max_fields=3) as form:
@@ -126,7 +128,10 @@ def create_assessments_router(services, resolve) -> APIRouter:
             with TemporaryDirectory(dir=services.paths.app_data_root) as temp:
                 path = Path(temp) / f"assessments{suffix}"
                 path.write_bytes(data)
-                text = read_tabular_file_text(path)
+                try:
+                    text = read_tabular_file_text(path)
+                except (BadZipFile, ET.ParseError, KeyError, IndexError):
+                    raise ValueError("This workbook could not be read. Save it again as CSV or XLSX.") from None
             saved, names = store.latest(), types()
             known = roster()
             version = digest([known, saved, names])

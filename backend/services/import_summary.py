@@ -40,6 +40,8 @@ RULES = {
                       "Check the original and used times, then acknowledge."),
     "support": ("optional", "Adapted requirement", "Special Needs and Disabilities capture",
                 "Adapted-qualified staff only.", "Confirm the requirement with verified evidence."),
+    "support_unknown": ("optional", "Adapted requirement unknown", "Special Needs and Disabilities capture",
+                        "Adapted-qualified staff only.", "Confirm the requirement with verified evidence."),
     "age": ("optional", "Age evidence incomplete", "Date of birth and supplied age",
             "Every qualification the possible age needs is required.", "Correct the date of birth or age."),
     "pair_age": ("optional", "Booked pair's age difference", "Date of birth and supplied age",
@@ -96,7 +98,10 @@ def _codes(root, slot):
         cid = row["class_id"]
         if cid not in booked:
             continue
-        yield from ((code.split("/")[0], cid) for code, _, _ in member_issues(row, students))
+        for code, _, facts in member_issues(row, students):
+            code = code.split("/")[0]
+            # A failed or missing read restricts staff. It never says that the swimmer has a need.
+            yield "support_unknown" if code == "support" and facts[0] == "unknown" else code, cid
 
 
 def _changes(report, adjustments):
@@ -119,9 +124,38 @@ def _changes(report, adjustments):
                       if any(field in slot.get("corrections", {}).get(sid, {}) for sid in ids)]
 
 
-def _retry(root, report):
+def booking_counts(slots):
+    """Place every listed booking with swimmers in exactly one of three counts."""
+    counts = dict(usable=0, held=0, excluded=0)
+    for slot in slots:
+        held = slot.get("held_rosters", {})
+        booked = {cid for cid, ids in slot.get("membership", slot.get("blocked_members", {})).items() if ids}
+        if slot["status"] == "unsupported" and not slot.get("lesson"):
+            counts["excluded"] += len(booked | held.keys())
+        elif "membership" not in slot:
+            counts["held"] += len(booked | held.keys())
+        else:
+            counts["held"] += len(held)
+            counts["usable"] += len(booked - held.keys())
+    return counts
+
+
+def _retry_evidence(root):
     path = root / "evidence.json"
-    retry = json.loads(path.read_text(encoding="utf-8")).get("retry") if path.exists() else None
+    return json.loads(path.read_text(encoding="utf-8")).get("retry") if path.exists() else None
+
+
+def retry_result(root):
+    """Return the exporter's one grouped pass. Nothing here retries or contacts the source."""
+    retry = _retry_evidence(root)
+    return retry and dict(
+        outcome=retry["outcome"], records_without_id=retry["records_without_id"],
+        files=[dict(file=name, **{key: tally[key] for key in ("records", "eligible", "recovered", "unresolved")})
+               for name, tally in retry["files"].items()])
+
+
+def _retry(root, report):
+    retry = _retry_evidence(root)
     if not retry:
         return
     recovered = retry["totals"]["recovered"]

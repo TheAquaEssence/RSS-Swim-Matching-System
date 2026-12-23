@@ -18,14 +18,7 @@ export const count = (value: number, one: string, many = `${one}s`) => `${value}
 export const matches = (search: string, ...values: (string | null | undefined)[]) =>
   values.join(" ").toLowerCase().includes(search.trim().toLowerCase());
 
-/** The original app's attribution name. Not a sign-in. */
-const OPERATOR = "aqua_operator_name";
-export const readOperator = () => localStorage.getItem(OPERATOR)?.trim() ?? "";
-export const saveOperator = (name: string) => localStorage.setItem(OPERATOR, name.trim());
-export function operator() {
-  const name = readOperator();
-  return name ? { operator: name } : {};
-}
+export { operator, readOperator, saveOperator } from "../state/operator";
 
 /* Unsaved edits */
 
@@ -156,6 +149,7 @@ const FAILURES: Record<WorkflowError["kind"], string> = {
 
 /** One write at a time per editor. A failure keeps the draft. */
 export function useAction() {
+  const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<WorkflowError["kind"] | null>(null);
   const running = useRef(false);
@@ -165,7 +159,9 @@ export function useAction() {
     setBusy(true);
     setError(null);
     try {
-      await done(await request());
+      const result = await request();
+      await client.invalidateQueries({ queryKey: ["import"] });
+      await done(result);
       if (message) announce(message);
     } catch (failure) {
       setError(safeError(failure).kind);

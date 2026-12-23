@@ -22,6 +22,7 @@ from starlette.datastructures import UploadFile
 
 from backend import assessment_store
 from backend import api_contracts as api
+from backend import import_contracts as imports
 from backend.history_reduction import history_csv, history_records
 from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES
 from backend.services import import_adjustments, import_summary, review_actions, review_reports, run_history, single_review
@@ -222,7 +223,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             shutil.rmtree(root, ignore_errors=True)
             raise
 
-    @router.post("/preview", **api.operation("previewWeek", api.Workspace | api.DatedWeek, api.WeeklyUpload, multipart=True))
+    @router.post("/preview", **api.operation("previewWeek", api.Workspace | api.DatedWeek, api.WeeklyUpload, multipart=True, diagnostics=True))
     async def preview(request: Request):
         try:
             async with request.form(max_files=4, max_fields=8) as form:
@@ -367,7 +368,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Check local storage and preview again.", 409)
             return response()
 
-    @router.post("/{batch_id}/adjust", **api.operation("adjustImport", api.Workspace, import_adjustments.Adjustment))
+    @router.post("/{batch_id}/adjust", **api.operation("adjustImport", api.Workspace, import_adjustments.Adjustment, diagnostics=True))
     async def adjust(batch_id: str, request: Request):
         body = await read_body(request, import_adjustments.Adjustment)
         return await run_in_threadpool(restage, batch_id, body)
@@ -432,7 +433,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             return JSONResponse(dict(rows=history_rows(batch), summary=batch["report"]["history_summary"]),
                                 headers=headers)
 
-    @router.get("/{batch_id}/import-summary", **api.operation("importSummary", api.ImportSummary))
+    @router.get("/{batch_id}/import-summary", **api.operation("importSummary", imports.ReconciledSummary))
     def import_decisions(batch_id: str):
         """Group recoveries, exclusions, open fields and confirmed changes. Fixed text and IDs only."""
         with lock:
@@ -442,9 +443,11 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Refresh the current review.", 409)
             try:
                 found = import_summary.groups(batch["root"], report, batch.get("adjustments", {}))
+                retry = import_summary.retry_result(batch["root"])
             except (ValueError, KeyError, OSError, csv.Error):
                 return error("Could not summarize this import. Preview it again.", 409)
-            return JSONResponse({"groups": found}, headers=headers)
+            return JSONResponse({"groups": found, "counts": import_summary.booking_counts(report["slots"]), "retry": retry},
+                                headers=headers)
 
     def correction_text(batch):
         report = batch["report"]

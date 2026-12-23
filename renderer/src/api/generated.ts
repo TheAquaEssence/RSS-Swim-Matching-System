@@ -273,6 +273,12 @@ export const HistoryUpdateResult = z.object({
 });
 export type HistoryUpdateResult = z.infer<typeof HistoryUpdateResult>;
 
+export const HistoryPreviewRequest = z.strictObject({
+  "file": z.file().optional(),
+  "decisions": z.string(),
+});
+export type HistoryPreviewRequest = z.infer<typeof HistoryPreviewRequest>;
+
 export const HistoryUpdateRow = z.object({
   "id": z.string(),
   "status": z.literal(["new", "added", "duplicate", "conflict", "use_incoming", "kept"]),
@@ -289,6 +295,7 @@ export type HistoryUpdateRow = z.infer<typeof HistoryUpdateRow>;
 
 export const HistoryUpdate = z.object({
   "ok": z.literal(true),
+  "csv": z.string(),
   "outcomes": z.array(HistoryUpdateRow),
   "notices": z.array(z.string()),
 });
@@ -523,6 +530,7 @@ export const PoolReadiness = z.object({
   "incomplete_ids": z.array(z.string().min(1)),
   "duplicate_ids": z.array(z.string().min(1)),
   "missing_fields": z.record(z.string(), z.array(z.string())),
+  "conflict_fields": z.record(z.string(), z.array(z.string())),
 });
 export type PoolReadiness = z.infer<typeof PoolReadiness>;
 
@@ -856,6 +864,7 @@ export const Ready = z.object({
 export type Ready = z.infer<typeof Ready>;
 
 export const Blocked = z.object({
+  "error": z.string().optional(),
   "status": z.literal("blocked"),
   "can_generate": z.literal(false),
   "sources": z.record(z.string(), SourceState).optional(),
@@ -1276,10 +1285,35 @@ export const ImportGroup = z.object({
 });
 export type ImportGroup = z.infer<typeof ImportGroup>;
 
-export const ImportSummary = z.object({
-  "groups": z.array(ImportGroup),
+export const BookingCounts = z.object({
+  "usable": z.int().min(0),
+  "held": z.int().min(0),
+  "excluded": z.int().min(0),
 });
-export type ImportSummary = z.infer<typeof ImportSummary>;
+export type BookingCounts = z.infer<typeof BookingCounts>;
+
+export const RetryFile = z.object({
+  "file": z.string(),
+  "records": z.int().min(0),
+  "eligible": z.int().min(0),
+  "recovered": z.int().min(0),
+  "unresolved": z.int().min(0),
+});
+export type RetryFile = z.infer<typeof RetryFile>;
+
+export const RetryResult = z.object({
+  "outcome": z.literal(["not_needed", "complete", "auth_lost", "no_source"]),
+  "records_without_id": z.int().min(0),
+  "files": z.array(RetryFile),
+});
+export type RetryResult = z.infer<typeof RetryResult>;
+
+export const ReconciledSummary = z.object({
+  "groups": z.array(ImportGroup),
+  "counts": BookingCounts,
+  "retry": z.union([RetryResult, z.null()]),
+});
+export type ReconciledSummary = z.infer<typeof ReconciledSummary>;
 
 export const Action = z.strictObject({
   "version": z.string(),
@@ -1434,7 +1468,7 @@ export const listAssessments = endpoint(
 );
 
 export const importAssessments = endpoint(
-  {"method": "POST", "path": "/api/assessments/import", "media": "multipart/form-data"},
+  {"method": "POST", "path": "/api/assessments/import", "diagnostics": true, "media": "multipart/form-data"},
   z.strictObject({body: AssessmentUpload}),
   AssessmentImport,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
@@ -1510,21 +1544,21 @@ export const exportHistory = endpoint(
 );
 
 export const importHistory = endpoint(
-  {"method": "POST", "path": "/api/history/import", "media": "multipart/form-data"},
+  {"method": "POST", "path": "/api/history/import", "diagnostics": true, "media": "multipart/form-data"},
   z.strictObject({body: HistoryUpload}),
   HistoryUpdateResult,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
 export const previewHistory = endpoint(
-  {"method": "POST", "path": "/api/history/preview", "media": "multipart/form-data"},
-  z.strictObject({body: HistoryUpload}),
+  {"method": "POST", "path": "/api/history/preview", "diagnostics": true, "media": "multipart/form-data"},
+  z.strictObject({body: HistoryPreviewRequest}),
   HistoryUpdate,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
 export const runRelationships = endpoint(
-  {"method": "POST", "path": "/api/history/relationships", "media": "application/json"},
+  {"method": "POST", "path": "/api/history/relationships", "diagnostics": true, "media": "application/json"},
   z.strictObject({body: Scope}),
   Relationships,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
@@ -1615,7 +1649,7 @@ export const updateInstructor = endpoint(
 );
 
 export const importBundle = endpoint(
-  {"method": "POST", "path": "/api/jackrabbit/import", "media": "multipart/form-data"},
+  {"method": "POST", "path": "/api/jackrabbit/import", "diagnostics": true, "media": "multipart/form-data"},
   z.strictObject({body: BundleUpload}),
   z.union([ImportResult, HeldImport]),
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
@@ -1629,7 +1663,7 @@ export const latestResult = endpoint(
 );
 
 export const pickFile = endpoint(
-  {"method": "POST", "path": "/api/pick_file", "media": "application/json"},
+  {"method": "POST", "path": "/api/pick_file", "diagnostics": true, "media": "application/json"},
   z.strictObject({body: FileSelection}),
   z.union([FileSelected, Cancelled]),
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
@@ -1705,7 +1739,7 @@ export const settings = endpoint(
 );
 
 export const useSavedInstructors = endpoint(
-  {"method": "POST", "path": "/api/settings/use_db_instructors", "media": "application/json"},
+  {"method": "POST", "path": "/api/settings/use_db_instructors", "diagnostics": true, "media": "application/json"},
   z.strictObject({body: DatabaseToggle}),
   InstructorSource,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
@@ -1742,14 +1776,14 @@ export const reviewRun = endpoint(
 );
 
 export const previewWeek = endpoint(
-  {"method": "POST", "path": "/api/weekly/preview", "media": "multipart/form-data"},
+  {"method": "POST", "path": "/api/weekly/preview", "diagnostics": true, "media": "multipart/form-data"},
   z.strictObject({body: WeeklyUpload}),
   z.union([Workspace, DatedWeek]),
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
 export const adjustImport = endpoint(
-  {"method": "POST", "path": "/api/weekly/{batch_id}/adjust", "media": "application/json"},
+  {"method": "POST", "path": "/api/weekly/{batch_id}/adjust", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 }), body: Adjustment}),
@@ -1807,7 +1841,7 @@ export const importSummary = endpoint(
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 })}),
-  ImportSummary,
+  ReconciledSummary,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 

@@ -98,6 +98,8 @@ def compile_api(doc):
                                          required=[p["name"] for p in params if p["required"]])
                     fields.append(f"{location}: {zod(params_schema, True)}")
             spec = dict(method=method.upper(), path=path)
+            if route.get("x-diagnostics"):
+                spec["diagnostics"] = True
             if body := route.get("requestBody"):
                 (media,) = body["content"]
                 spec["media"] = media

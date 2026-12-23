@@ -125,7 +125,7 @@ class JackrabbitImportDependencies:
 def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/api/jackrabbit/import", **api.operation("importBundle", api.ImportResult | api.HeldImport, api.BundleUpload, multipart=True))
+    @router.post("/api/jackrabbit/import", **api.operation("importBundle", api.ImportResult | api.HeldImport, api.BundleUpload, multipart=True, diagnostics=True))
     async def import_jackrabbit_export(request: Request):
         staged = None
         try:

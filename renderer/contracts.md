@@ -4,9 +4,10 @@
 provides data access for the opt-in renderer. The [route inventory](routes.md)
 lists the FastAPI methods in the application, including the dashboard. The
 static dashboard mount at `/xai/static` is outside OpenAPI. The generated
-operations cover settings and file selection, bundle import, single-slot
-relationships and generation, and the weekly workspace through reviewed
-reports. [Step 9I](maintenance.md) adds maintenance, explanations and prior results.
+operations cover settings and file selection, bundle import, saved terms and
+history updates, assessments, instructor readiness, single-slot relationships
+and generation, and the weekly workspace through reviewed reports. See [maintenance](maintenance.md) for Tools and recovery. [Import projections](../backend/import_contracts.py)
+are separate from the shared ones.
 
 ## Generate and check
 
@@ -78,6 +79,12 @@ record data, file paths and capabilities out of navigation, storage, analytics,
 console output and error text. Never log a Zod issue or raw response. Use
 `safeError(error).kind` and its fixed message for feedback.
 
+Some refusals name the line or booking to fix. Register a route with
+`diagnostics=True` only when every 400 and 409 message on it was written for the
+operator. Its error then carries a cleaned `detail` of at most 1,000 characters.
+Add the route to `test_operator_errors_never_repeat_file_contents` first. Show
+the text and never log it.
+
 - Call `openInputFile(purpose)` from [the native adapter](src/api/native.ts).
   On cancellation leave the source alone. Otherwise pass the returned path
   straight to `pickFile({body: {purpose, selected_path: result.path}})`. Select
@@ -138,6 +145,21 @@ if (report?.revision) await workflow.run(report.revision); // after explicit poo
   job and revision and check request ownership before publishing. Writes are
   serialized. Keep unrelated reads under Query keys scoped by the same
   `workflow.choices.getState().scope` and pass the query signal to the client.
+
+## Continuing from Import
+
+[The import source](src/import/source.ts) holds File objects and choices in
+memory. Use `useSource()` and `useSourceState()` inside `MatchingApp`.
+
+- A bundle check sends `choice: "keep"` because the route needs a value. Nobody
+  chose it. Ask Keep or Reassign for every slot before `run`.
+- For separate files, add the Keep choice to `runHistory(state, settings)` and
+  send it to `generate`. The service releases a one-run file after a completed
+  run, so then call `resetRunHistory()` and invalidate the `["import"]` queries.
+- `blocked` on Select slots comes from `missingForBundle` or `fileBlocked`. A
+  changed source must be checked before matching.
+- Views with unapplied choices call `useDraft(name, open)`, which feeds the
+  reload warning.
 
 ## Compatibility and rollback
 

@@ -133,7 +133,7 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
     @router.post("/api/history/import", **operation(
-        "importHistory", wire.HistoryUpdateResult, wire.HistoryUpload, multipart=True))
+        "importHistory", wire.HistoryUpdateResult, wire.HistoryUpload, multipart=True, diagnostics=True))
     async def import_counted_history(request: Request):
         """Store an explicitly chosen history CSV without selecting it for a run."""
         try:

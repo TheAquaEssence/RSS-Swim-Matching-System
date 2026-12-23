@@ -152,14 +152,15 @@ The smoke substitutes the fixture script and stylesheet. The
 
 | Behavior | Current renderer | React preview |
 | --- | --- | --- |
-| Launch | Matching, with source files and matching controls | Import, marked unavailable until connected |
-| Import, matching, review, weekly reports | Available | Not connected. Use the original app. |
+| Launch | Matching, with source files and matching controls | Import |
+| Files, profiles, history, assessments | Several pages | [Guided import](../renderer/README.md#guided-import) |
+| Slots, matching, reports | Available | Not connected. Use the original app. |
 | Maintenance, explanations, prior results, settings | Available | Available under Tools. See the [comparison](../renderer/maintenance.md#behavior-compared-with-the-original). |
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |
 | Theme | Saved choice, then Windows | Same key and order |
 | Address | Workspace name | Step or tool name and fixed filter values |
 | Missing build | Unaffected | Startup stops with return instructions |
-| Return | Not needed | Tools or Import shows the steps. Quit and restart without the switch. |
+| Return | Not needed | Tools shows the steps. Quit and restart without the switch. |
 
 Reverting this change restores the 9A connection page. It has no migration, saved
 record or API to undo. The launch smoke repeats original, preview and original

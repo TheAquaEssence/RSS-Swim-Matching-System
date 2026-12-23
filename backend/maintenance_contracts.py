@@ -161,6 +161,7 @@ class PoolReadiness(Success):
     incomplete_ids: list[Key]
     duplicate_ids: list[Key]
     missing_fields: dict[str, list[str]]
+    conflict_fields: dict[str, list[str]]
 
 
 # -- Selected source files ----------------------------------------------------
@@ -298,6 +299,11 @@ class SavedTerms(Success):
     sessions: list[SavedTerm]
 
 
+class HistoryPreviewRequest(TypedDict):
+    file: NotRequired[UploadFile]
+    decisions: str
+
+
 class HistoryUpload(TypedDict):
     file: UploadFile
     decisions: str
@@ -318,6 +324,7 @@ class HistoryUpdateRow(TypedDict):
 
 
 class HistoryUpdate(Success):
+    csv: str
     outcomes: list[HistoryUpdateRow]
     notices: list[str]
 

@@ -168,6 +168,7 @@ export function SettingsView() {
       <Card>
         <section className={styles.section}>
           <h2>Your name on saved changes</h2>
+          <p>This name applies until you reload or close the app.</p>
           <div className={styles.pair}>
             <Field label="Name">
               {(control) => <input {...control} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />}

@@ -41,18 +41,19 @@ async function launch(profile, preview) {
         .every(({ name }) => new URL(name).origin === location.origin)), true);
       const focused = () => page.evaluate(() => document.activeElement.textContent.trim());
       assert.equal(await page.locator('[aria-current="step"]').textContent(), "1Import");
-      assert.equal(await page.locator("h1:visible").textContent(), "Import");
+      assert.equal(await page.locator("h1:visible").textContent(), "Import files");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.keyboard.press("Tab");
       assert.equal(await focused(), "Skip to main content");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
-      assert.equal(await focused(), "Show how to return");
-      await page.keyboard.press("Enter");
+      assert.equal(await focused(), "Check files");
+      await page.getByRole("button", { name: "Tools" }).press("Enter");
+      await page.getByRole("menuitem", { name: "Return to the original app…" }).press("Enter");
       await page.getByRole("dialog", { name: "Return to the original app" }).waitFor();
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });
-      assert.equal(await focused(), "Show how to return");
+      assert.equal(await focused(), "Tools");
       assert.equal(await page.locator("style").count(), 0);
     }
     console.log(preview ? "Preview" : "Legacy", elapsed, "ms");

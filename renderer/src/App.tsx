@@ -95,7 +95,7 @@ export function App({ steps = {}, tools = [], status, unsavedChanges = false }: 
     if (focusedView.current === view) return;
     focusedView.current = view;
     closeDialog();
-    main.current?.querySelector<HTMLElement>("section:not([hidden]) h1")?.focus({ preventScroll: true });
+    [...main.current?.querySelectorAll<HTMLElement>("h1") ?? []].find(heading => !heading.closest("[hidden]"))?.focus({ preventScroll: true });
   }, [view]);
 
   useEffect(() => {

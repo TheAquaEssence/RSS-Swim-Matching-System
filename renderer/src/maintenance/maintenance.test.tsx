@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 import { createWorkflow } from "../state/workflow";
 import { WorkflowProvider } from "../state/WorkflowProvider";
+import { readOperator, saveOperator } from "./shared";
 import { useMaintenance } from ".";
 
 const digest = (letter: string) => letter.repeat(64);
@@ -63,6 +64,7 @@ afterEach(() => {
   cleanup();
   history.replaceState(null, "", "/");
   localStorage.clear();
+  saveOperator("");
   delete window.AquaDesktop;
   vi.unstubAllGlobals();
 });
@@ -85,7 +87,7 @@ const unsaved = () => (history.state as { unsaved?: boolean } | null)?.unsaved =
 
 test("profiles keep literal IDs, send only edits and hold a stale draft", async () => {
   replies["PATCH /api/instructors/001"] = stale;
-  localStorage.setItem("aqua_operator_name", "Synthetic Operator");
+  saveOperator("Synthetic Operator");
   open("instructors");
   fireEvent.click(await screen.findByRole("button", { name: /Ada Example 001/ }));
   expect(screen.getByRole("heading", { name: "Ada Example" })).toBe(document.activeElement);
@@ -281,7 +283,7 @@ test("assessment import previews each choice and saves the reviewed version", as
 test("history import replaces a verified value only after its own confirmation", async () => {
   const row = { swimmer_id: "0101", instructor_id: "001", session: "Fall 2026", kind: "count", stored: "4 reported lessons", incoming: "6 reported lessons" };
   replies["GET /api/sessions"] = { ok: true, sessions: [] };
-  replies["POST /api/history/preview"] = { ok: true, notices: [], outcomes: [
+  replies["POST /api/history/preview"] = { ok: true, notices: [], csv: "", outcomes: [
     { ...row, id: "aa", status: "conflict", verified: "2026-11-01T00:00:00", origin: "staff" },
     { ...row, id: "bb", swimmer_id: "101", status: "conflict", verified: "", origin: "history_csv" }] };
   open("history");
@@ -384,7 +386,7 @@ test("settings choose a reference file through the desktop dialog", async () => 
     deselected_session_ids: [], default_files: { personality_colors: "data/colors.csv" },
     last_selected_files: { personality_colors: "data/colors.csv", swimmer_types: "" },
   };
-  const pool = { ok: true, status: "no_pool", mode: "csv", selected_ids: [], complete_ids: [], missing_ids: [], incomplete_ids: [], duplicate_ids: [], missing_fields: {} };
+  const pool = { ok: true, status: "no_pool", mode: "csv", selected_ids: [], complete_ids: [], missing_ids: [], incomplete_ids: [], duplicate_ids: [], missing_fields: {}, conflict_fields: {} };
   replies["GET /api/settings"] = settings;
   replies["GET /api/instructors/pool-readiness"] = pool;
   replies["POST /api/pick_file"] = () => {
@@ -405,7 +407,8 @@ test("settings choose a reference file through the desktop dialog", async () => 
   expect(writes("POST /api/pick_file")).toEqual([{ purpose: "personality_colors", selected_path: path }]);
   type("Name", "Synthetic Operator");
   press("Save name");
-  expect(localStorage.getItem("aqua_operator_name")).toBe("Synthetic Operator");
+  expect(readOperator()).toBe("Synthetic Operator");
+  expect(localStorage.getItem("aqua_operator_name")).toBeNull();
 });
 
 const recorded = {

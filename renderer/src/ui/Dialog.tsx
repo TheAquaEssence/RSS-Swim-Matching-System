@@ -21,7 +21,7 @@ export function closeDialog() {
 
 function focusOpener(opener: Element | null) {
   const visible = opener instanceof HTMLElement && opener.isConnected && !opener.closest("[hidden]");
-  const target = visible ? opener : document.querySelector<HTMLElement>("main section:not([hidden]) h1");
+  const target = visible ? opener : [...document.querySelectorAll<HTMLElement>("main h1")].find((heading) => !heading.closest("[hidden]"));
   target?.focus({ preventScroll: true });
 }
 
