@@ -128,5 +128,7 @@ const REASONS: Readonly<Record<string, string>> = {
   "Review first": "Has warnings to check first",
   "Existing value retained": "Already has a value, which stays",
   "No matching concern to acknowledge": "Nothing to acknowledge",
+  "Acknowledge required concerns": "Has a warning to acknowledge first",
+  "Correct invalid bookings": "Not eligible. Correct it or match the slot again first",
 };
 export const exclusionText = (reason: string) => REASONS[reason] ?? reason;

@@ -1333,6 +1333,32 @@ export const ReconciledSummary = z.object({
 });
 export type ReconciledSummary = z.infer<typeof ReconciledSummary>;
 
+export const ReportCounts = z.object({
+  "bookings": z.int().min(0),
+  "assigned": z.int().min(0),
+  "unassigned": z.int().min(0),
+  "held": z.int().min(0),
+  "unmatched": z.int().min(0),
+  "draft": z.int().min(0),
+});
+export type ReportCounts = z.infer<typeof ReportCounts>;
+
+export const ReportRow = z.object({
+  "section": z.string(),
+  "values": z.record(z.string(), z.string()),
+});
+export type ReportRow = z.infer<typeof ReportRow>;
+
+export const ReportPreview = z.object({
+  "version": z.string().regex(new RegExp("^[0-9a-f]{32}$")),
+  "slots": z.array(z.int().min(0)),
+  "fields": z.array(z.string()),
+  "counts": ReportCounts,
+  "outcome": z.literal(["draft", "incomplete", "finalized"]),
+  "rows": z.array(ReportRow),
+});
+export type ReportPreview = z.infer<typeof ReportPreview>;
+
 export const Action = z.strictObject({
   "version": z.string(),
   "action": z.literal(["manual", "lock", "unlock", "accept", "acknowledge", "correct", "regenerate", "finalize", "undo", "export"]),
@@ -1978,8 +2004,26 @@ export const pauseWeek = endpoint(
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
+export const previewReport = endpoint(
+  {"method": "GET", "path": "/api/weekly/{batch_id}/report-preview/{kind}", "diagnostics": true},
+  z.strictObject({path: z.strictObject({
+  "batch_id": z.string(),
+  "kind": z.literal(["assignment", "analysis", "unassigned"]),
+}), query: z.strictObject({
+  "version": z.string(),
+  "slots": z.string().optional(),
+  "layout": z.literal(["time", "instructor"]).optional(),
+  "audience": z.literal(["management", "individual"]).optional(),
+  "instructor": z.union([z.int(), z.null()]).optional(),
+  "finalized": z.boolean().optional(),
+  "selection": z.union([z.string(), z.null()]).optional(),
+})}),
+  ReportPreview,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
 export const downloadReport = endpoint(
-  {"method": "GET", "path": "/api/weekly/{batch_id}/reports/{kind}.{extension}", "files": ["application/pdf", "text/csv"]},
+  {"method": "GET", "path": "/api/weekly/{batch_id}/reports/{kind}.{extension}", "diagnostics": true, "files": ["application/pdf", "text/csv"]},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
   "kind": z.literal(["assignment", "analysis", "unassigned"]),

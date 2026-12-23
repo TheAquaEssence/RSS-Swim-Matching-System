@@ -1,62 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Action, Issue, Proposal, ReviewEvidence, Workspace } from "../api/generated";
 import { safeError, WorkflowError } from "../api/transport";
+import { useNavigation } from "../navigation";
 import { useAction, useDraft } from "../import/context";
 import { slotList } from "../slots/slots";
-import type { Workflow } from "../state/workflow";
 import { useWorkflow, useWorkspace } from "../state/WorkflowProvider";
 import { Button } from "../ui/Button";
 import { announce } from "../ui/LiveRegion";
 import { Notice } from "../ui/Page";
 import type { ReviewContext } from "./BookingDetails";
-import { AgainForm, BulkForm, scopeOf, type BulkDraft } from "./BulkForm";
+import { AgainForm, BulkForm, scopeOf, type BulkDraft, type BulkScopes } from "./BulkForm";
 import { ChangePreview } from "./ChangePreview";
 import styles from "./changes.module.css";
 import { exclusionText, namesFor } from "./compare";
 import { correction, CorrectionForm, newCorrection, type CorrectionDraft } from "./CorrectionForm";
 import { useReviewEvidence } from "./evidence";
 import { InstructorForm } from "./InstructorForm";
-import { changesBlocked, instructorNames, issueTitle, swimmerName, type ReviewRecord } from "./reviewData";
+import { LostReply, useProposals } from "./proposals";
+import { changesBlocked, instructorNames, issueTitle, swimmerName } from "./reviewData";
 import { ReviewStep, type ReviewStepProps } from "./ReviewStep";
 
 type Edit = Omit<Action, "version">;
 type Form =
   | { kind: "correct"; context: ReviewContext; swimmer: string; draft: CorrectionDraft; initial: CorrectionDraft }
   | { kind: "instructor"; context: ReviewContext; choice: string }
-  | { kind: "bulk"; records: readonly ReviewRecord[]; draft: BulkDraft; clear: () => void }
+  | { kind: "bulk"; scopes: BulkScopes; draft: BulkDraft; clear: () => void }
   | { kind: "again"; chosen: readonly number[] };
 type Step = Form | { kind: "preview"; plan: Proposal; report: Workspace; evidence: ReviewEvidence | undefined; form?: Form | undefined };
 
 const DONE: Readonly<Record<string, string>> = {
   correct: "Correction applied.", manual: "Instructor changed.", regenerate: "New results applied.", unlock: "Unlocked.",
-  lock: "Locked.", accept: "Confirmed.", acknowledge: "Acknowledged.", undo: "Last change undone.",
+  lock: "Locked.", accept: "Confirmed.", acknowledge: "Acknowledged.", undo: "Last change undone.", export: "Bookings chosen for a report.",
 };
-
-/** The service's own copy, without sending any change again. */
-const reread = async (workflow: Workflow) => {
-  const job = workflow.snapshot()?.source_job;
-  await (job ? workflow.reviewRun(job) : workflow.refresh());
-};
-
-/** The change may be saved, but its reply never arrived. */
-class LostReply extends WorkflowError {}
-
-const refused = (error: WorkflowError) => ["invalid", "outdated", "blocked", "busy"].includes(error.kind);
-
-/** Never send a change twice. After a failure, read what the service holds and say what happened. */
-async function confirm(workflow: Workflow, token: string) {
-  const version = workflow.snapshot()?.version;
-  try {
-    await workflow.confirm(token, true);
-  } catch (caught) {
-    const error = safeError(caught);
-    const read = error.kind !== "cancelled" && await reread(workflow).then(() => true, () => false);
-    if (!read) throw error;
-    if (workflow.snapshot()?.version === version) throw new WorkflowError(error.kind, `${error.detail ?? "Could not apply the change."} Nothing changed.`);
-    if (refused(error)) throw new WorkflowError("outdated", "The review changed before this was applied. The list shows the current results. Check them, then try again.");
-    throw new LostReply("failed", "The review changed, but the reply was lost. The list shows what is saved now. Check it before another change.");
-  }
-}
 
 function edited(step: Step | null) {
   if (!step) return false;
@@ -66,12 +41,13 @@ function edited(step: Step | null) {
 
 function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>; dialog: ReactNode } {
   const workflow = useWorkflow();
+  const { propose, discard, confirm, reread } = useProposals();
+  const { goTo } = useNavigation();
   const report = useWorkspace();
   const { data } = useReviewEvidence();
   const { busy, error, run: act, clear: clearError } = useAction();
   const [reloads, setReloads] = useState(true);
   const [step, setStep] = useState<Step | null>(null);
-  const settling = useRef<Promise<unknown>>(undefined);
   const spoken = useRef("");
   useDraft("review", edited(step));
 
@@ -99,19 +75,6 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
     spoken.current = "";
   }, [step]);
 
-  const propose = useCallback(async (edit: Edit, version: string) => {
-    await settling.current;
-    const now = workflow.snapshot();
-    const reason = now && changesBlocked(now);
-    if (reason) throw new WorkflowError("blocked", reason);
-    return workflow.propose({ ...edit, version });
-  }, [workflow]);
-
-  /** Drop a preview without applying it. A failure here leaves nothing to apply either. */
-  const discard = useCallback((plan: Proposal) => {
-    if (workflow.proposal()?.token === plan.token) settling.current = workflow.confirm(plan.token, false).catch(() => undefined);
-  }, [workflow]);
-
   if (!report || !names) return { actions: {}, dialog: null };
 
   const open = (next: Form) => {
@@ -132,7 +95,7 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
         discard(plan);
         throw new WorkflowError("blocked", `${exclusionText(plan.excluded[0]?.reason ?? "This booking cannot change")}.`);
       }
-      await confirm(workflow, plan.token);
+      await confirm(plan.token);
       announce(DONE[edit.action] ?? "Applied.");
       // The used control is gone. Stay with the open booking.
       window.setTimeout(() => {
@@ -143,7 +106,7 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
 
   const reload = (
     <Button onClick={() => void run(async () => {
-      await reread(workflow);
+      await reread();
       setStep((now) => (now?.kind === "preview" ? now.form ?? null : now));
     })}>Reload results</Button>
   );
@@ -174,7 +137,10 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
         const chosen = slots.filter(({ finalized }) => !finalized).map(({ index }) => index);
         return chosen.length > 0 && <Button unavailable={unavailable} onClick={() => again(chosen)}>Match {slotList(chosen)} again…</Button>;
       },
-      bulk: (records, clear) => open({ kind: "bulk", records, clear, draft: { action: "lock", issue: "all" } }),
+      bulk: (scopes, clear, slot) => {
+        workflow.setBulk(scopes.selected.length ? "selected" : "filtered");
+        open({ kind: "bulk", scopes, clear, draft: { action: "lock", issue: "all", slots: slot === "all" ? [] : [Number(slot)] } });
+      },
       booking: (context) => {
         const { record, unavailable } = context;
         const { slot, booking, id, held } = record;
@@ -258,9 +224,9 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
           onPreview={() => void preview({ action: "manual", scope: { [slot.index]: [id] }, instructor: step.choice }, step)} />;
       }
       case "bulk":
-        return <BulkForm key="bulk" {...form} records={step.records} draft={step.draft} onDraft={(draft) => setStep({ ...step, draft })}
-          onPreview={() => void preview({
-            action: step.draft.action, scope: scopeOf(step.records), ...(step.draft.action === "acknowledge" ? { issue: step.draft.issue } : {}),
+        return <BulkForm key="bulk" {...form} report={report} scopes={step.scopes} draft={step.draft} onDraft={(draft) => setStep({ ...step, draft })}
+          onPreview={(records) => void preview({
+            action: step.draft.action, scope: scopeOf(records), ...(step.draft.action === "acknowledge" ? { issue: step.draft.issue } : {}),
           }, step)} />;
       case "again":
         return <AgainForm key="again" {...form} report={report} names={names} chosen={step.chosen} onChosen={(chosen) => setStep({ ...step, chosen })}
@@ -278,7 +244,7 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
             onBack={back && (() => { discard(plan); clearError(); setStep(back); })}
             onApply={() => void run(async () => {
               try {
-                await confirm(workflow, plan.token);
+                await confirm(plan.token);
               } catch (caught) {
                 // This preview is used up. The entered values stay, unless the change may already be saved.
                 setStep(caught instanceof LostReply ? null : back ?? null);
@@ -287,6 +253,7 @@ function useReviewChanges(): { actions: NonNullable<ReviewStepProps["actions"]>;
               if (back?.kind === "bulk") back.clear();
               spoken.current = DONE[plan.action] ?? "Applied.";
               setStep(null);
+              if (plan.action === "export") goTo("finalize");
             })}
           />
         );

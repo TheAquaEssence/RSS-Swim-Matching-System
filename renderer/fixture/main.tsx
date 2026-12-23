@@ -102,7 +102,7 @@ function ReviewView() {
         onOpenChange={setOpenId}
         selected={selected}
         onSelectedChange={setSelected}
-        onBulkAction={(ids) => announce(`${ids.length} bookings passed to the bulk action`)}
+        onBulkAction={({ selected: ids }) => announce(`${ids.length} bookings passed to the bulk action`)}
         renderDetails={(booking) => <BookingDetails booking={booking} />}
         notices={slot === "slot-c" && <Notice tone="warning" action={<Button>Regenerate slot C…</Button>}>Slot C is outdated.</Notice>}
         empty={<EmptyState title="Slot D is blocked" action={<Button onClick={() => goTo("import")}>Import a new class list</Button>}><p>Its class group could not be verified.</p></EmptyState>}

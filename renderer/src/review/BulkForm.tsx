@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
+import { useStore } from "zustand";
 import type { Action, Workspace } from "../api/generated";
 import { plural } from "../import/issues";
+import { SlotPicker } from "../slots/SlotPicker";
 import { slotList, slotName } from "../slots/slots";
+import { useWorkflow } from "../state/WorkflowProvider";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
@@ -10,16 +13,22 @@ import { Help } from "../ui/Tooltip";
 import styles from "./changes.module.css";
 import { fieldName, valueText } from "./ChangePreview";
 import type { Names } from "./compare";
-import { issueTitle, type ReviewRecord } from "./reviewData";
+import { issueTitle, records as recordsOf, type ReviewRecord } from "./reviewData";
 
 export interface BulkDraft {
-  action: "lock" | "accept" | "unlock" | "acknowledge";
+  action: "lock" | "accept" | "unlock" | "acknowledge" | "export";
   /** A warning kind, or all of them. */
   issue: string;
+  /** For chosen days or slots. */
+  slots: readonly number[];
 }
+
+/** Bookings by how they were chosen in the list. */
+export type BulkScopes = Readonly<Record<"selected" | "visible" | "filtered", readonly ReviewRecord[]>>;
 
 const ACTIONS: readonly (readonly [BulkDraft["action"], string])[] = [
   ["lock", "Lock"], ["accept", "Confirm"], ["unlock", "Unlock"], ["acknowledge", "Acknowledge warnings"],
+  ["export", "Use in a report"],
 ];
 const KINDS: Readonly<Record<string, string>> = {
   fit: "Compatibility", unassigned: "Unassigned bookings", shortage_draw: "Drawn places", continuity: "Continuity disputes",
@@ -48,22 +57,37 @@ export const scopeOf = (records: readonly ReviewRecord[]): Action["scope"] => Ob
   [...Map.groupBy(records, ({ slot }) => String(slot.index))].map(([index, items]) => [index, items.map(({ id }) => id)]));
 
 interface FormProps {
-  onPreview: () => void;
   onClose: () => void;
   busy: boolean;
   failure: ReactNode;
 }
 
-/** One action on the selected bookings that match the filters. The preview says which of them can change. */
-export function BulkForm({ records, draft, onDraft, onPreview, onClose, busy, failure }: FormProps & {
-  records: readonly ReviewRecord[];
+/** One action on one stated set of bookings. The preview says which of them can change. */
+export function BulkForm({ report, scopes, draft, onDraft, onPreview, onClose, busy, failure }: FormProps & {
+  report: Workspace;
+  scopes: BulkScopes;
   draft: BulkDraft;
   onDraft: (draft: BulkDraft) => void;
+  onPreview: (records: readonly ReviewRecord[]) => void;
 }) {
+  const workflow = useWorkflow();
+  const scope = useStore(workflow.choices, (state) => state.bulk);
+  const everything = recordsOf(report, undefined);
+  const matched = report.slots.filter(({ exported }) => exported);
+  const records = scope === "all" ? everything
+    : scope === "slots" ? everything.filter(({ slot }) => draft.slots.includes(slot.index)) : scopes[scope];
+  const choices = [
+    scopes.selected.length > 0 && ["selected", `Selected (${scopes.selected.length})`],
+    scopes.visible.length < scopes.filtered.length && ["visible", `Listed now (${scopes.visible.length})`],
+    ["filtered", `All that match the filters (${scopes.filtered.length})`],
+    ["slots", "Days or slots"],
+    ["all", `All matched bookings (${everything.length})`],
+  ].filter((item): item is [typeof scope, string] => !!item);
   const open = kinds(records);
   const total = open.reduce((sum, [, item]) => sum + item.total, 0);
   const wait = busy ? "Wait for the preview." : undefined;
-  const nothing = draft.action === "acknowledge" && !total ? "These bookings have no warnings to acknowledge." : undefined;
+  const nothing = !records.length ? (scope === "slots" ? "Select a slot." : "No bookings match these choices.")
+    : draft.action === "acknowledge" && !total ? "These bookings have no warnings to acknowledge." : undefined;
   return (
     <Dialog
       title={`Act on ${plural(records.length, "booking")}`}
@@ -71,17 +95,30 @@ export function BulkForm({ records, draft, onDraft, onPreview, onClose, busy, fa
       footer={
         <>
           <Button unavailable={wait} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" unavailable={wait ?? nothing} onClick={onPreview}>{busy ? "Checking…" : "Preview change"}</Button>
+          <Button variant="primary" unavailable={wait ?? nothing} onClick={() => onPreview(records)}>{busy ? "Checking…" : "Preview change"}</Button>
         </>
       }
     >
       <Field label="Action">
         {(control) => (
-          <select {...control} data-autofocus="" value={draft.action} onChange={(event) => onDraft({ action: event.target.value as BulkDraft["action"], issue: "all" })}>
+          <select {...control} data-autofocus="" value={draft.action} onChange={(event) => onDraft({ ...draft, action: event.target.value as BulkDraft["action"], issue: "all" })}>
             {ACTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         )}
       </Field>
+      <Field label="Bookings">
+        {(control) => (
+          <select {...control} value={scope} onChange={(event) => {
+            workflow.setBulk(event.target.value as typeof scope);
+            onDraft({ ...draft, issue: "all" });
+          }}>
+            {choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        )}
+      </Field>
+      {scope === "slots" && (
+        <SlotPicker legend="Days and slots" slots={matched} chosen={draft.slots} disabled={busy} onChange={(slots) => onDraft({ ...draft, slots, issue: "all" })} />
+      )}
       {draft.action === "acknowledge" && total > 0 && (
         <Field label="Warnings">
           {(control) => (
@@ -99,6 +136,7 @@ export function BulkForm({ records, draft, onDraft, onPreview, onClose, busy, fa
           accept: "Confirming locks only bookings without open warnings.",
           unlock: "Matching again can then change the instructor.",
           acknowledge: "Acknowledging records that you checked a warning. It locks and finalizes nothing.",
+          export: "Only these bookings go into the report. Choose the report and format next.",
         }[draft.action]}
         {" "}
         {draft.action === "accept" && <Help about="confirming" text="Lock keeps an instructor even when warnings are open." />}
@@ -110,6 +148,7 @@ export function BulkForm({ records, draft, onDraft, onPreview, onClose, busy, fa
 
 /** Choose whole slots to match again. Each one is matched once, for the preview. */
 export function AgainForm({ report, chosen, names, onChosen, onPreview, onClose, busy, failure }: FormProps & {
+  onPreview: () => void;
   report: Workspace;
   chosen: readonly number[];
   names: Names;

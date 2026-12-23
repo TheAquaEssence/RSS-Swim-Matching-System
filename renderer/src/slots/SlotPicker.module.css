@@ -1,0 +1,47 @@
+.picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.picker legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.scroll {
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.day,
+.slot {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.day {
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+}
+
+.slot {
+  grid-template-columns: 1.25rem 1rem 5.75rem minmax(0, 1fr);
+  padding-left: 0.75rem;
+  white-space: nowrap;
+}
+
+.picker input {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.note {
+  color: var(--muted);
+  font-size: var(--text-small);
+}

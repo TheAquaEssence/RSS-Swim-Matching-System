@@ -54,7 +54,8 @@ test("opens a row apart from selecting it and returns focus on Escape", () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "Select Dara Quinn" }));
   expect(screen.queryByRole("complementary")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Act on 1 selected" }));
-  expect(onBulkAction).toHaveBeenCalledExactlyOnceWith(["0103"]);
+  expect(onBulkAction).toHaveBeenCalledOnce();
+  expect(onBulkAction.mock.calls[0]?.[0].selected).toEqual(["0103"]);
 
   const reid = row(/^Callum Reid/);
   reid.focus();
@@ -107,7 +108,10 @@ test("bulk actions exclude selected bookings hidden by a filter", () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "Select Marta Lisle" }));
   fireEvent.click(screen.getByRole("button", { name: /^Unassigned/ }));
   fireEvent.click(screen.getByRole("button", { name: "Act on 1 selected" }));
-  expect(onBulkAction).toHaveBeenCalledExactlyOnceWith(["0105"]);
+  expect(onBulkAction).toHaveBeenCalledOnce();
+  // Three different sets. Only the last two follow the filters without a selection.
+  expect(onBulkAction.mock.calls[0]?.[0].selected).toEqual(["0105"]);
+  expect(onBulkAction.mock.calls[0]?.[0].filtered).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: /^All bookings/ }));
   expect(screen.getByRole("button", { name: "Act on 2 selected" })).toBeDefined();
 });

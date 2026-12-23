@@ -9,7 +9,8 @@ import { useWorkflow, useWorkspace } from "../state/WorkflowProvider";
 import { Button } from "../ui/Button";
 import { EmptyState, Notice, Page, Summary } from "../ui/Page";
 import { BookingDetails, type ReviewActions } from "./BookingDetails";
-import { BookingWorkspace } from "./BookingWorkspace";
+import { BookingWorkspace, type BulkIds } from "./BookingWorkspace";
+import type { BulkScopes } from "./BulkForm";
 import { useReviewEvidence } from "./evidence";
 import { changesBlocked, coverage, instructorNames, percent, records, toBooking, toSlots, type ReviewRecord } from "./reviewData";
 
@@ -20,8 +21,8 @@ export interface ReviewStepProps {
     page?: (scope: string) => React.ReactNode;
     /** Beside the notice for the outdated slots in view. */
     stale?: (slots: readonly ReviewedSlot[], unavailable: string | undefined) => React.ReactNode;
-    /** Selected bookings that match the filters. Without it the list has no checkboxes. */
-    bulk?: ((records: readonly ReviewRecord[], clear: () => void) => void) | undefined;
+    /** The selected, visible and filtered bookings, and the slot in view. Without it the list has no checkboxes. */
+    bulk?: ((scopes: BulkScopes, clear: () => void, slot: string) => void) | undefined;
     /** Why nothing can change now, in addition to the state of the review. */
     busy?: string | undefined;
     /** The outcome of a change that has no dialog. */
@@ -106,6 +107,8 @@ function NoResult({ report, scope }: { report: Workspace; scope: string }) {
 function Review({ report, actions = {} }: ReviewStepProps & { report: Workspace }) {
   const workflow = useWorkflow();
   const evidence = useReviewEvidence();
+  const { goTo } = useNavigation();
+  const target = useStore(workflow.choices, state => state.target);
   const [slot, setSlot] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -147,10 +150,16 @@ function Review({ report, actions = {} }: ReviewStepProps & { report: Workspace 
         onSlotChange={setSlot}
         openId={openId}
         onOpenChange={setOpenId}
+        arrival={target}
+        onArrive={() => workflow.openBooking(undefined)}
+        arrivedFrom={{ name: "Finalize & export", go: () => goTo("finalize") }}
         selected={selected}
         onSelectedChange={setSelected}
         {...(actions.bulk ? {
-          onBulkAction: (ids: readonly string[]) => actions.bulk?.(list.filter(({ id }) => ids.includes(id)), () => setSelected(new Set())),
+          onBulkAction: (ids: BulkIds) => {
+            const of = (chosen: readonly string[]) => list.filter(({ id }) => chosen.includes(id));
+            actions.bulk?.({ selected: of(ids.selected), visible: of(ids.visible), filtered: of(ids.filtered) }, () => setSelected(new Set()), slot);
+          },
           bulkUnavailable: changesBlocked(report) ?? actions.busy,
         } : {})}
         loading={evidence.isLoading}

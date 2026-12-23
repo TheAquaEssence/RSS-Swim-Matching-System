@@ -173,7 +173,7 @@ test("later work can add actions with the reason they are unavailable", async ()
   expect(button("Acknowledge support/004", panel())).toBeDefined();
   fireEvent.click(within(main()).getByRole("checkbox", { name: "Select Ari Alder" }));
   press("Act on 1 selected");
-  expect(bulk.mock.calls[0]?.[0].map(({ id }: { id: string }) => id)).toEqual(["0101"]);
+  expect(bulk.mock.calls[0]?.[0].selected.map(({ id }: { id: string }) => id)).toEqual(["0101"]);
 });
 
 test("names slots by weekday and adds the term only when it is needed", () => {

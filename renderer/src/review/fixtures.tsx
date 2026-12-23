@@ -128,11 +128,11 @@ export const views = () => within(screen.getByRole("group", { name: "Show" })).g
 export const shows = (pattern: string | RegExp) => waitFor(() => expect(main().textContent).toMatch(pattern), { timeout: 3000 });
 export const summary = () => Object.fromEntries([...main().querySelectorAll("header dl > div")].map(item => [item.querySelector("dt")?.textContent, item.querySelector("dd")?.textContent]));
 
-export async function start(server: ReturnType<typeof serve>, view: ReactElement, expected: RegExp = /Ari Alder|Swimmer 001/) {
-  history.replaceState(null, "", "/#review");
+export async function start(server: ReturnType<typeof serve>, view: ReactElement, expected: RegExp = /Ari Alder|Swimmer 001/, finalize?: ReactElement) {
+  history.replaceState(null, "", finalize ? "/#finalize" : "/#review");
   const source = createImportSource();
   const workflow = createWorkflow();
-  render(<WorkflowProvider workflow={workflow}><MatchingApp source={source} steps={{ review: { view } }} /></WorkflowProvider>);
+  render(<WorkflowProvider workflow={workflow}><MatchingApp source={source} steps={{ review: { view }, ...(finalize ? { finalize: { view: finalize } } : {}) }} /></WorkflowProvider>);
   await shows(expected);
   return { ...server, workflow, source };
 }

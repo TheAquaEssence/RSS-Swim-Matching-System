@@ -1,0 +1,173 @@
+.tabs {
+  display: flex;
+  gap: 1.375rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  padding: 0.25rem 0 0.5rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  color: var(--ink);
+}
+
+.tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.reports {
+  grid-template-columns: 18rem minmax(0, 1fr);
+}
+
+.day + .day,
+.group + .group {
+  margin-top: var(--space-5);
+}
+
+.note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+h2 > .note {
+  display: inline;
+}
+
+.muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.slots label {
+  display: grid;
+  grid-template-columns: 1.25rem 1.25rem 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 2.75rem;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.slots label[data-off] {
+  cursor: default;
+}
+
+.slots li + li,
+.work li + li {
+  border-top: 1px solid var(--line);
+}
+
+.columns input[type="checkbox"] {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.work button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) 1rem;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.work button:hover {
+  background: var(--surface-muted);
+}
+
+.options,
+.preview {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  cursor: pointer;
+}
+
+.format {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.reportHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
+.reportHeader p {
+  flex-basis: 100%;
+}
+
+.rows {
+  overflow-x: auto;
+  margin-top: var(--space-3);
+}
+
+.rows table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rows :is(th, td) {
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.rows thead th {
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.rows tbody th {
+  padding-top: var(--space-4);
+}
+
+.rows tbody tr {
+  border-top: 1px solid var(--line);
+}

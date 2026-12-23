@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { DEFAULT_FILTERS, useNavigation, type Filters } from "../navigation";
 import { Button } from "../ui/Button";
@@ -107,6 +107,9 @@ function FilterDialog({ value, instructors, onApply, onClose }: {
   );
 }
 
+/** Selected rows that match the filters, rows on screen, and every row that matches the filters. */
+export type BulkIds = Readonly<Record<"selected" | "visible" | "filtered", readonly string[]>>;
+
 export interface BookingWorkspaceProps {
   slots: readonly SlotItem[];
   bookings: readonly BookingItem[];
@@ -115,12 +118,17 @@ export interface BookingWorkspaceProps {
   onSlotChange: (slot: string) => void;
   openId: string | null;
   onOpenChange: (id: string | null) => void;
+  /** A booking to open now, also when the filters hide it. `onArrive` runs once it was handled. */
+  arrival?: string | undefined;
+  onArrive?: () => void;
+  /** The way back from a booking opened by `arrival`. */
+  arrivedFrom?: { name: string; go: () => void };
   /** Hidden rows may stay in this set. Bulk actions receive only rows that match the filters. */
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: ReadonlySet<string>) => void;
   /** Without it the list has no checkboxes. */
-  onBulkAction?: (ids: readonly string[]) => void;
-  /** Why no selected booking can change now. */
+  onBulkAction?: (ids: BulkIds) => void;
+  /** Why no booking can change now. */
   bulkUnavailable?: string | undefined;
   /**
    * Details body. The workspace supplies the heading, slot and close button. `follow` opens another booking,
@@ -148,6 +156,7 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
   const detailsId = useId();
   const [trail, setTrail] = useState<readonly ReturnPoint[]>([]);
   const restoring = useRef<{ top: number; link: string | null } | null>(null);
+  const [arrived, setArrived] = useState<string | null>(null);
 
   const { show, type, lock } = filters;
   const matching = filterBookings(bookings, { slot, type, lock, instructor, search });
@@ -227,19 +236,39 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
     onOpenChange(id);
   }
 
-  function follow(id: string) {
-    const target = bookings.find((booking) => booking.id === id);
-    if (!open || !target || id === open.id) return;
-    setTrail([...trail, { id: open.id, slot, filters, instructor, search, showAll, top: list.current?.scrollTop ?? 0 }]);
-    if (!ordered.some((booking) => booking.id === id)) {
+  /** Open a booking even when the filters hide it. */
+  function reveal(target: BookingItem) {
+    if (!ordered.some(({ id }) => id === target.id)) {
       setSearch("");
       setInstructor("");
       setFilters(DEFAULT_FILTERS);
       if (slot !== "all" && target.slotId !== slot) props.onSlotChange("all");
     }
     setShowAll(true);
-    onOpenChange(id);
+    onOpenChange(target.id);
   }
+
+  function follow(id: string) {
+    const target = bookings.find((booking) => booking.id === id);
+    if (!open || !target || id === open.id) return;
+    setTrail([...trail, { id: open.id, slot, filters, instructor, search, showAll, top: list.current?.scrollTop ?? 0 }]);
+    reveal(target);
+  }
+
+  const { arrival, loading } = props;
+  const arrive = useEffectEvent((id: string) => {
+    props.onArrive?.();
+    const target = bookings.find((booking) => booking.id === id);
+    if (!target) return;
+    setTrail([]);
+    setArrived(id);
+    // A booking that is already open keeps its panel, so its heading does not focus itself.
+    if (visibleOpenId === id) root.current?.querySelector<HTMLElement>("aside h2")?.focus({ preventScroll: true });
+    reveal(target);
+  });
+  useEffect(() => {
+    if (arrival && !loading) arrive(arrival);
+  }, [arrival, loading]);
 
   function restore(point: ReturnPoint) {
     setSearch(point.search);
@@ -368,8 +397,8 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
           {props.onBulkAction && (
             <Button
               className={styles.bulk}
-              unavailable={props.bulkUnavailable ?? (chosen.length ? undefined : "Select at least one booking.")}
-              onClick={() => props.onBulkAction?.(chosen)}
+              unavailable={props.bulkUnavailable}
+              onClick={() => props.onBulkAction?.({ selected: chosen, visible: listed.map(({ id }) => id), filtered: ordered.map(({ id }) => id) })}
             >
               {chosen.length ? `Act on ${chosen.length} selected` : "Bulk actions"}
             </Button>
@@ -403,7 +432,7 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
           title={bookingName(open)}
           subtitle={openSlot ? `Slot ${openSlot.name}, ${openSlot.day} ${openSlot.time}` : "Unknown slot"}
           onClose={close}
-          back={origin && { name: bookingName(origin), go: goBack }}
+          back={origin ? { name: bookingName(origin), go: goBack } : arrived === open.id ? props.arrivedFrom : undefined}
         >
           {props.renderDetails(open, follow)}
         </DetailsPanel>

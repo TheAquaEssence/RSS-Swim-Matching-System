@@ -226,6 +226,68 @@ function Excluded({ plan, report, names }: { plan: Proposal; report: Workspace; 
   );
 }
 
+/** Whole slots to finalize, and the reason for each slot that stays under review. */
+function Finalizing({ plan, report, names }: { plan: Proposal; report: Workspace; names: Names }) {
+  const slots = plan.slots.flatMap(({ index, proposed }) => (proposed.exported ? [{ index, results: Object.values(proposed.results) }] : []));
+  const left = [...Map.groupBy(plan.excluded, ({ slot }) => slot)];
+  return (
+    <>
+      {slots.length > 0 && (
+        <Section title={slots.length > 1 ? `${slots.length} slots to finalize` : "1 slot to finalize"}>
+          <Rows items={slots} head={["Slot", "Bookings", "Warnings"]}>
+            {({ index, results }) => {
+              const open = results.filter(({ instructor }) => !instructor).length;
+              const told = results.flatMap(({ issues }) => issues).filter(({ acknowledged }) => acknowledged).length;
+              return (
+                <tr key={index}>
+                  <th scope="row">{slotDates(report, index)}</th>
+                  <td>{results.length - open} assigned{open > 0 && <span className={styles.warning}>, {open} unassigned</span>}</td>
+                  <td>{told ? `${told} acknowledged` : "None to acknowledge"}</td>
+                </tr>
+              );
+            }}
+          </Rows>
+        </Section>
+      )}
+      {left.length > 0 && (
+        <Section title={`${plural(left.length, "slot")} not finalized`}>
+          <Rows items={left} head={["Slot", "Reason"]}>
+            {([index, reasons]) => (
+              <tr key={index}>
+                <th scope="row">{slotDates(report, index)}</th>
+                <td>
+                  {reasons.map(({ reason, bookings }) => (
+                    <div key={reason}>
+                      {exclusionText(reason)}
+                      {["Acknowledge required concerns", "Correct invalid bookings"].includes(reason)
+                        && <span className={styles.note}>{listed.format(bookings.map((id) => names.booking(index, id)))}</span>}
+                    </div>
+                  ))}
+                </td>
+              </tr>
+            )}
+          </Rows>
+        </Section>
+      )}
+    </>
+  );
+}
+
+const listed = new Intl.ListFormat("en", { type: "conjunction" });
+const total = (plan: Proposal, reason: string) =>
+  plan.excluded.reduce((sum, item) => sum + (item.reason === reason ? item.bookings.length : 0), 0);
+
+/** What confirming locks, what stays under review and what has no instructor. */
+function acceptText(plan: Proposal) {
+  const review = total(plan, "Review first");
+  const open = total(plan, "Unassigned");
+  return [
+    `${plan.eligible} of ${plural(plan.selected, "booking")} will be locked as confirmed.`,
+    review > 0 && `${review} ${review === 1 ? "stays" : "stay"} under review.`, open > 0 && `${open} ${open === 1 ? "is" : "are"} unassigned.`,
+    "No warning is acknowledged.",
+  ].filter(Boolean).join(" ");
+}
+
 export interface ChangePreviewProps {
   plan: Proposal;
   /** The review that the plan was made for. */
@@ -265,7 +327,7 @@ export function ChangePreview({ plan, report, evidence, names, problem, busy, on
     acknowledge: ["Preview acknowledgement", `Acknowledge ${plural(acknowledged, "warning")}`],
     undo: ["Undo last change", "Undo last change"],
     finalize: ["Preview finalizing", `Finalize ${slotList(indices)}`],
-    export: ["Preview export", `Export ${bookings}`],
+    export: ["Preview report selection", `Use ${bookings}`],
   }[action] as [string, string];
   const cancel = { regenerate: "Keep current results", unlock: "Keep locked" }[action as string] ?? "Cancel";
   const wait = busy ? "Wait for the current change." : undefined;
@@ -286,7 +348,11 @@ export function ChangePreview({ plan, report, evidence, names, problem, busy, on
       }
     >
       {problem}
-      {plan.eligible === 0 && <p>Nothing would change.</p>}
+      {plan.eligible === 0 && <p>{action === "finalize" ? "None of these slots can be finalized yet." : action === "export" ? "No booking can be used." : "Nothing would change."}</p>}
+      {action === "accept" && plan.eligible > 0 && <p>{acceptText(plan)}</p>}
+      {action === "finalize" && plan.eligible > 0 && <p>A finalized slot cannot be corrected, matched again or undone. Other slots stay open.</p>}
+      {action === "export" && plan.eligible > 0 && <p>The report will contain only these bookings from {slotList(indices)}. This changes no result and finalizes nothing.</p>}
+      {action === "finalize" && <Finalizing plan={plan} report={report} names={names} />}
       {action === "undo" && plan.eligible > 0 && <p>This restores {slotList(indices)} to the state before the last change. Finalized slots stay as they are.</p>}
       {action === "correct" && plan.eligible > 0 && (
         <p>
@@ -307,7 +373,7 @@ export function ChangePreview({ plan, report, evidence, names, problem, busy, on
       {action === "correct" && changed}
       <Fields fields={fields} report={report} names={names} />
       <Requirements plan={plan} report={report} names={names} />
-      {!later && matched.length > 0 && (
+      {!later && matched.length > 0 && action !== "finalize" && action !== "export" && (
         <>
           {action !== "acknowledge" && action !== "lock" && action !== "accept" && <Effect before={direct.before} after={direct.after} />}
           {action !== "correct" && changed}
@@ -315,7 +381,7 @@ export function ChangePreview({ plan, report, evidence, names, problem, busy, on
           <Warnings rows={direct.warnings} names={names} />
         </>
       )}
-      <Excluded plan={plan} report={report} names={names} />
+      {action !== "finalize" && <Excluded plan={plan} report={report} names={names} />}
     </Dialog>
   );
 }

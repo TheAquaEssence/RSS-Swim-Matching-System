@@ -59,6 +59,10 @@ function Matching({ tools = [], steps = {}, status, unsavedChanges }: MatchingAp
   const review: StepView | undefined = steps.review &&
     (matched ? steps.review : { ...steps.review, blocked: steps.review.blocked ?? "Match at least one slot first." });
 
+  const finalize: StepView | undefined = steps.finalize && (matched
+    ? { ...steps.finalize, done: !!report?.slots.every((slot) => !slot.exported || slot.finalized) }
+    : { ...steps.finalize, blocked: steps.finalize.blocked ?? "Match at least one slot first." });
+
   return (
     <App
       steps={{
@@ -69,6 +73,7 @@ function Matching({ tools = [], steps = {}, status, unsavedChanges }: MatchingAp
         },
         slots,
         ...(review ? { review } : {}),
+        ...(finalize ? { finalize } : {}),
       }}
       tools={tools}
       status={<><RunProgress onReload={() => void restore()} />{status}</>}
