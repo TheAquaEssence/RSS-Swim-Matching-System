@@ -183,14 +183,14 @@ or screenshots for troubleshooting.
    instructors count once. Archived rows must never create bookings.
    Stop if a class or member is missing, duplicated or moved. Review
    empty classes separately. Do not split an oversized group.
-4. Verify ages, current RSS levels, adapted needs and requests against the
+4. Verify ages, current RSS levels and adapted needs against the
    source. Check both members of each pair. Resolve unknowns and confirm
    qualifications. Choose only the confirmed available instructor IDs for
    the slot. Verify the history source and session selection.
 5. Generate and review Keep and Reassign separately when existing
    assignments are present. Compare each to the same input and history.
-   Check qualification limits, exclusions, instructor uniqueness, and
-   any changes from the manager's assignments. Record the reason for
+   Check qualification limits, instructor uniqueness, and any
+   changes from the manager's assignments. Record the reason for
    differences. Do not treat the pilot as an approved roster.
 6. Reconcile the exported CSV and report with the source. Assigned plus
    unassigned bookings must equal booked groups. Assigned plus unassigned
@@ -245,8 +245,8 @@ The staff directory and previous assignments do not grant availability.
 
 In **Dated weekly pilot**, select the Monday, the Jackrabbit JSON bundle and
 the availability CSV. Choose saved profiles or a profile CSV, then choose
-Keep or Reassign for the entire week. Choose a [reviewed history CSV](teaching-history.md) or the database sessions
-selected in History settings. Leave both blank to exclude history. Archived bundle links are
+Keep or Reassign for the entire week. Choose saved history, a [reviewed history CSV](teaching-history.md)
+or no history. Archived bundle links are
 excluded. A preview snapshots the selected sources and reference tables.
 
 **Preview slots** shows the enrolled swimmer count, fixed bookings and

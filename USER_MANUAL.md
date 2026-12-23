@@ -118,29 +118,35 @@ Select **Choose history** in Matching to open **Historical pairings** in
 **Data & settings**. Check the source next to **This run**, then select
 **Back to Matching** when you are ready.
 
-- **Select file** chooses a history CSV for this run. A new bundle selects
-  its own archived links. Selecting a different class file clears that choice.
-- **Use database** clears the active CSV selection. Check the sessions to
-  include. Search by label or session ID. **Select all matches** includes
-  every search result, even in collapsed groups. No checks means no history.
-  Review the origin of older sessions. A solver proposal does not establish
-  that a lesson took place. The app clears session choices after successful
-  generation, a new roster or a restart.
+- **Saved history** is the default and uses every stored term. Check individual
+  terms to narrow it. Archived links from a bundle are stored for review and do
+  not count as lessons.
+- **Select file** chooses a history CSV for the next successful run only. It
+  replaces saved history for that run and changes nothing stored. Select it
+  again to use it again. Selecting a different class file also clears it.
+- **Use all saved history** clears a CSV or a narrower choice. Search terms by
+  label or session ID. **Select all matches** includes every search result, even
+  in collapsed groups. A solver proposal does not establish that a lesson took
+  place. Choices return to the default after successful generation, a new
+  roster or a restart.
 - **Use no history** matches without continuity. Qualifications and capacity
   apply in every mode.
 
-**Import CSV** stores confirmed teaching records separately from choosing a
-source. Use UTF-8 with `swimmer_id`, `instructor_id`, `session` and optionally
+**Preview CSV** under **Update saved history** stores confirmed teaching records
+separately from choosing a source. Check the preview, then save. Use UTF-8 with `swimmer_id`, `instructor_id`, `session` and optionally
 `num_sessions` (an explicitly supplied positive count). A missing count
 does not prove a lesson. Use [versioned history](docs/teaching-history.md)
 for dated lessons, substitutions and confirmed missed terms. Keep leading zeroes in IDs.
 A repeated legacy count for the same relationship and session counts once. On a conflict,
-review the existing count and the incoming file before retrying. No rows
-from a conflicting import are saved. Counts do not establish calendar order.
+keep the stored value or use the file, one at a time or in bulk. The bulk choice
+to use the file skips counts staff verified. Confirm each verified replacement
+individually. Saving leaves undecided values unchanged. Counts do not establish calendar order.
 
-For multiple slots, select one history CSV or check **Use database sessions**
-after selecting the sessions in History settings. Preview captures that choice
-for the whole selection. To change the source, preview again.
+For multiple slots, choose saved history, one CSV or no history before
+**Preview slots**. Preview captures that choice for the whole selection. To
+change the source, preview again. Review the relationships found for the run and
+count or exclude them. Afterwards, **Teaching-history corrections** can save
+counts you verified.
 
 A valid Keep takes priority. The app next staffs as many swimmers as possible,
 then compares current teaching relationships. Either member of a pair may have
@@ -162,14 +168,16 @@ outside the app. This check leaves the files and previous results unchanged.
   unique booking membership. Internal rosters need `class_id`, `day_of_week`,
   `start_time`, `end_time`, `swimmer_1_id` and optionally `swimmer_2_id`.
 - **Review gaps** allows a partial run. Review the class and swimmer IDs beside
-  each reason. A blank booking, missing swimmer record or missing name, age,
-  current RSS level or adapted-teaching answer leaves the group unassigned.
+  each reason. A blank booking, missing swimmer record, missing name or missing
+  current RSS level leaves the group unassigned. A missing age or
+  adapted-teaching answer limits it to instructors qualified for either answer.
   Both members of a pair stay together. You can correct profiles first or
   generate and review the unassigned groups. An unknown survey type is allowed.
 - **Sources checked** means the source checks passed. The number of usable
   instructor profiles does not guarantee a qualified instructor for every group.
 
-A pair more than one RSS level or two years apart stays unassigned.
+A pair more than one RSS level apart stays unassigned. A pair more than two
+years apart gets a warning.
 Other valid bookings can proceed. Release any invalid Keep before generating. Synthetic tests
 cover [partial runs](backend/tests/test_partial_run.py) and
 [pair rejection](backend/tests/test_roster_validation.py). Verification with a
@@ -264,7 +272,7 @@ filter and sort order. Opening a flagged decision from **Review summary**
 keeps you within the flagged list. Press Escape to return to the list.
 
 Both members of an unassigned fixed pair show the same booking reason. Review
-missing information, qualifications and blocking instructor requests first.
+missing information and qualifications first.
 When all usable instructors are teaching elsewhere, the reason identifies
 a capacity shortage. When only the eligible instructors are occupied, the
 reason lists the competing class IDs and how those assignments were made.
@@ -300,7 +308,7 @@ teaching accommodations are excluded.
 
 Use **Import bundle** for the supported Jackrabbit Exporter workflow. Select the
 file named `aqua_essence_jackrabbit_export.json` produced by Jackrabbit Exporter
-1.1.0. The development importer accepts bundle versions 1 and 2. Use one
+1.1.0. The development importer accepts bundle versions 1, 2 and 3. Use one
 30-minute slot in **Matching**. For a selection from a bundle, open
 **Slot matching**. Supply a CSV with an `instructor_id` column for saved
 profiles or a complete instructor CSV. Keep leading zeroes. Select a default
@@ -319,9 +327,14 @@ slots before using any downloads. See the
 [weekly guide with dated availability](docs/jackrabbit-exporter.md#weekly-pilot-with-dated-availability).
 
 Version 2 distinguishes a verified empty field from a failed or missing read.
-Check the import warnings for unavailable notes and verify requests before
-generating. Resolve unknown adapted teaching needs in **Edit swimmers**.
-An empty Special Needs field in version 1 still requires review.
+General notes are not used for matching. Resolve unknown adapted teaching needs
+in **Edit swimmers**. Until then the booking needs an adapted-qualified
+instructor. An empty Special Needs field in version 1 counts as unknown.
+
+The development importer also accepts version 3 with its companion CSV. In
+**Slot matching**, **Import decisions** lists what was recovered or excluded and
+what needs a correction or acknowledgement. Finalizing a slot requires
+acknowledging adjusted lesson times in it.
 
 The bundle must contain exactly these four embedded CSV files:
 
@@ -353,8 +366,9 @@ After import, review every warning:
 - Staff data supplies identity only. Existing desktop-curated instructor
   profiles are preserved. New or partial instructor identities must have their
   colors, styles, and teaching qualifications completed in **Data & settings**
-  to become eligible for matching. Incomplete profiles are excluded with warnings;
-  other eligible instructors can still be assigned.
+  for scored matches. Until then an unknown qualification rules the instructor
+  out only for bookings that need it, and missing colors or styles leave a match
+  unscored.
 - A fixed group with missing required information stays together and unassigned
   while complete groups are matched. Review the reason in the results or export.
   The manager can optionally use **Edit swimmers** beside the swimmer file to
@@ -363,8 +377,8 @@ After import, review every warning:
 - Set **Requires adapted teaching** to **Yes**, **No** or **Unknown**.
   Choose **Unknown** if the requirement is unresolved. Enter relevant guidance
   in **Adapted teaching details**. Editing this text leaves the requirement
-  unchanged. Use **Instructor requests** for preferences and exclusions.
-  Review the results to confirm how requests were handled.
+  unchanged. General notes do not affect
+  matching.
 - **Edit swimmers** also accepts a standalone Jackrabbit student export.
   Save each swimmer, then run matching again. Saving selects a new source copy
   without overwriting the imported file. Select a swimmer’s name in the results
@@ -526,25 +540,25 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | --- | --- | --- | --- | --- |
 | `continuity_dispute` | Continuity dispute | `review` | More than one swimmer claimed the same continuity instructor, and this swimmer lost the tiebreak | Review the continuity tiebreak |
 | `compatibility_below_50` | Low compatibility | `review` | Legal assignments below 50/100 are included and flagged; exactly 50 does not trigger this flag | Consider reassignment |
-| `missing_required_information` | Missing information | `review` | A fixed group remains unassigned because required information is missing, or available instructor profiles are incomplete; see the specific reason | Optionally complete the information and run matching again |
+| `missing_required_information` | Missing information | `review` | A fixed group remains unassigned because required information is missing; see the specific reason | Optionally complete the information and run matching again |
 | `insufficient_teaching_history` | Insufficient teaching history | `review` | No comparable lesson count is available | Check the selected records and their evidence |
 | `continuity_displaced_for_coverage` | Continuity changed for coverage | `review` | Keeping the prior instructor would reduce coverage | Review the affected swimmers |
 | `continuity_displaced` | Continuity changed | `review` | The solver could not confirm the reason within its time limit | Review the slot |
 | `continuity_locked` | Instructor kept elsewhere | `review` | Another booking has a valid Keep | Check the Keep choice |
-| `continuity_excluded` | Instructor excluded | `review` | A swimmer excludes the previous instructor | Check the request |
+| `continuity_excluded` | Instructor excluded | `review` | Appears only in older results that read requests from notes | None |
 | `continuity_unavailable` | Previous instructor unavailable | `review` | The instructor is outside the eligible pool | Review availability |
 | `partial_continuity` | Partial continuity | `review` | One partner has the current relationship | Check both swimmers’ compatibility |
 | `weak_individual_compatibility` | Low individual compatibility | `review` | One partner scores below 50% | Review the individual fit |
 | `ambiguous_teaching_history` | Ambiguous teaching history | `review` | Different historical instructors have no reliable session order; continuity is skipped for the swimmer and compatibility matching continues | Optionally select an unambiguous teaching session and rerun |
 | `forced_assignment` | Only one legal option | `info` | Only one legal instructor remained after constraints were applied | Confirm there was no better legal option |
 | `uneven_pair_fit` | Uneven pair fit | `info` | One swimmer in a pair fits the instructor much better than the other | Review pair balance |
-| `note_requested_assignment` | Note-requested assignment | `info` | A prefer or always note influenced this assignment | Verify the note request is still current |
+| `note_requested_assignment` | Note-requested assignment | `info` | Appears only in older results that read requests from notes | None |
 | `continuity_capacity_conflict` | Continuity capacity conflict | `review` | Several swimmers claimed the same continuity instructor, but only one class slot was available | Review the continuity tiebreak |
 | `continuity_blocked_by_adult_capability` | Adult capability blocked continuity | `review` | An adult swimmer had continuity, but that instructor is not adult-capable | Verify the instructor qualification record |
 | `continuity_blocked_by_baby_capability` | Baby capability blocked continuity | `review` | A baby swimmer had continuity, but that instructor is not baby-capable | Verify the instructor qualification record |
 | `continuity_pairing_conflict` | Pairing continuity conflict | `review` | A pair lost continuity because the prior instructor was assigned to a private continuity swimmer | Review the pairing decision |
 | `non_response_swimmer_type` | Default swimmer type used | `review` | The swimmer used the `Non-Response / Unknown` type because survey data was not provided | Update the swimmer type |
-| `default_instructor_profile` | Default instructor profile used | `review` | Appears only in older results that filled missing profile data with default values. Current runs leave that instructor out instead | Complete the instructor profile |
+| `default_instructor_profile` | Default instructor profile used | `review` | Appears only in older results that filled missing profile data with default values. Current runs keep the value unknown instead | Complete the instructor profile |
 | `pre_assigned_instructor` | Pre-assigned instructor | `info` | Older compatibility input preserved an existing assignment; outside the blank-instructor release workflow | Verify that the correct input workflow was used |
 | `registered_class_not_found` | Registered class not found | `review` | The swimmer's registered class name was not found in the selected classes file | Verify class registration |
 | `registered_class_full` | Registered class full | `review` | The swimmer's class exists, but the fixed-roster import could not place them into that class row | Verify class registration |
@@ -561,7 +575,7 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 - Finalizing here means staff approval of the proposal; an in-app Finalize
   action and saved reassignment workflow are not implemented release features.
 - Treat `Non-Response / Unknown` swimmers as items that still need staff cleanup.
-- Complete instructor profiles before generating. Instructors with incomplete profiles are left out of matching.
+- Complete instructor profiles before generating. Unanswered qualifications limit which bookings an instructor can take.
 
 ## 10. Output Files
 
@@ -598,14 +612,14 @@ bookings. Correct membership in the source and import it again.
 Check:
 
 - the students export includes `Special Needs`
-- staff did not assume `Notes` alone would drive this field
+- `Notes` never drives this field
 - the selected instructors file has accurate `can_teach_adapted` values
 
-### An instructor was left out of matching
+### An instructor's profile is incomplete
 
-The run warnings list each excluded instructor and the missing fields. Every
-instructor needs both names, both colors, both styles, and a yes or no for baby,
-adult and adapted teaching.
+The run warnings list each incomplete profile and its missing fields. The
+instructor stays available. An unanswered qualification rules them out for
+bookings that need it. Missing colors or styles leave their matches unscored.
 
 - With saved profiles: open **Manage Instructors**, click **Edit** beside the
   instructor, complete the fields and save. Choose **Yes** or **No** for each

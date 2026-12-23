@@ -5,13 +5,21 @@
 The [owner decisions](matching-spec.md) define the target. The [field
 verification](jackrabbit-field-verification.md) records the earlier source
 inspection. Implementation work is tracked in [GitHub](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues).
+The table describes source behavior exercised with synthetic inputs.
 
-The assessments below are historical. The fixed-slot [minimum-cost flow
-migration](CP_SAT_specification.md#minimum-cost-flow) and the [v3 evidence
-contract](jackrabbit-exporter.md) supersede their earlier descriptions.
-Neither establishes installed extension behavior or a direct live handoff.
-Live verification remains pending under
+| Area | Desktop behavior | Verification boundary |
+| --- | --- | --- |
+| Capture and scope | [Handoff tests](../backend/tests/test_integrated_handoff.py) exercise legacy inputs and v3 evidence, retry summaries, exclusions, recurring bookings and held groups through CSV and PDF. | Reading retry outcomes does not prove the installed exporter attempted every page or recovered every failure. |
+| Schedule and purchase | [Booking scope](../backend/tests/test_booking_scope.py) checks membership, size, weekday conflicts, RSS aliases and local time corrections. | A vacant seat cannot establish private purchase. Labels cannot establish a stable term ID. |
+| Eligibility | [Age and level tests](../core/tests/test_eligibility_evidence.py) cover recurring dates, thresholds, candidate levels and conflicting evidence. [Review tests](../backend/tests/test_eligibility_review.py) exercise corrections. | Unknown age requires both age permissions. Incomplete support evidence requires adapted capability. General notes have no matching role. |
+| Staffing | [Staff evidence](../backend/tests/test_staff_evidence.py) and [assignment sources](../backend/tests/test_assignment_sources.py) cover partial profiles, restrictive permissions and conflicting placements. | Staff must confirm availability. Directory membership and prior assignments do not supply a pool. |
+| Saved evidence | [Assessments](../backend/tests/test_assessments.py), [run history](../backend/tests/test_history_runs.py) and [updates](../backend/tests/test_history_updates.py) exercise versioning, exclusive history selection and verified counts. | Enrollment and proposals establish no attendance. Substitutions, missed terms and actual teaching still require independent evidence. |
+| Assignment and review | [Minimum-cost flow](CP_SAT_specification.md#minimum-cost-flow) is the default for fixed slots. [Import decisions](../backend/tests/test_import_decisions.py) distinguish warnings, holds and acknowledgements. | Exact ties may yield different equivalent alternatives. Source checks do not verify the packaged Windows app. |
+
+The earlier prepared one-slot pilot did not validate direct import from an
+installed extension. Live verification remains pending under
 [#153](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/153).
+No release or rollout follows from synthetic results.
 
 ## Earlier Phase 8 assessment · 22 December 2026
 
@@ -21,7 +29,7 @@ Live verification remains pending under
 The [owner decisions](matching-spec.md) define the target. The
 [field verification](jackrabbit-field-verification.md) distinguishes
 Jackrabbit evidence from exporter and desktop behavior. This dated assessment
-preceded the approved desktop changes. It covers the desktop at
+preceded the desktop changes summarized above. It covers the desktop at
 `f63e768`, the separate uncommitted minimum-cost flow build used for the
 pilot and the adjacent exporter's local source. No packaged release or
 installed extension is implied.
