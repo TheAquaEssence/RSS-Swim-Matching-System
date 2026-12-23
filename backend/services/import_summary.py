@@ -4,11 +4,13 @@ Every sentence here is fixed text. Source notes and names never enter the summar
 """
 
 import json
+from collections import Counter
 
 from backend.services.review_actions import corrected_students
 from backend.services.slot_review import rows
 from backend.services.swimmer_review import member_issues, members_of
 from backend.services.weekly_matching import slot_folder
+from core.rss_level import HOLDS, booked_level, unpack
 
 GROUPS = {
     "recovered": "Recovered by the exporter",
@@ -61,7 +63,44 @@ CORRECTED = {"age": "Age corrected", "dob": "Date of birth corrected", "skill_le
              "history": "Teaching history corrected"}
 
 
-def _codes(root, slot):
+def _level_reason(student, booking, evidence):
+    """Fixed labels only. A complete grid does not guarantee a current level."""
+    source = student["level_source"]
+    reason = student["level_review"]
+    if reason == HOLDS["pair"]:
+        return "conflict affecting pair eligibility"
+    if source == "empty":
+        return "verified empty history"
+    if source == "unverified":
+        return "no verified skill evidence"
+    if source == "failed" and evidence and evidence["capture"] == "complete":
+        return "unreadable parent level or attainment status"
+    if source == "candidates" and evidence:
+        records = evidence["records"]
+        linked = {level for level, state, cid in records
+                  if level and state in ("started", "unstarted") and cid == booking["class_id"]}
+        if len(linked) > 1:
+            return "multiple unfinished levels linked to booking"
+        if not any(state == "started" for _, state, _ in records):
+            return "unstarted candidates only"
+        if booked_level(booking["class_name"]):
+            return "booked level outside active candidates"
+        return "multiple active levels without a unique booked level"
+    return reason if reason in HOLDS.values() else "current level unconfirmed"
+
+
+def _count_levels(counts, missing, booking):
+    """Count one capture combination per booking and one reason per missing member."""
+    captures = set()
+    for student in missing:
+        evidence = unpack(student.get("rss_evidence"))
+        capture = evidence["capture"] if evidence else None
+        captures.add({"complete": "nonempty", "empty": "empty"}.get(capture, "unverified"))
+        counts["members"][_level_reason(student, booking, evidence)] += 1
+    counts["bookings"][" + ".join(sorted(captures))] += 1
+
+
+def _codes(root, slot, level_counts):
     """List each concern as (code, booking)."""
     for cid in slot.get("held_rosters", {}):
         yield "membership", cid
@@ -91,12 +130,14 @@ def _codes(root, slot):
         return
     folder = slot_folder(root, slot)
     students = corrected_students(folder, slot)
-    unresolved = {s["swimmer_id"] for s in students if not s["skill_level"]}
+    unresolved = {s["swimmer_id"]: s for s in students if not s["skill_level"]}
     for row in rows(folder / "classes.csv"):
         cid = row["class_id"]
         if cid not in booked:
             continue
-        if unresolved & set(members_of(row)):
+        missing = [unresolved[sid] for sid in members_of(row) if sid in unresolved]
+        if missing:
+            _count_levels(level_counts, missing, row)
             yield "level_hold", cid
         yield from ((code.split("/")[0], cid) for code, _, _ in member_issues(row, students))
 
@@ -110,6 +151,7 @@ def _changes(report, adjustments):
         return [[places[cid], cid] for cid in ids if cid in places]
 
     yield "Lesson time confirmed", at(adjustments.get("times", {}))
+    yield "Shared weekday start confirmed", at(adjustments.get("uniform", []))
     yield "Placement confirmed", at(adjustments.get("placements", {}))
     yield "Teaching history changed for this run", [
         [slot["index"], cid] for slot in report["slots"] for cid, ids in slot.get("membership", {}).items()
@@ -156,13 +198,23 @@ def groups(root, report, adjustments):
         found["excluded"].append(dict(code=entry["code"], title=entry["text"][0].upper() + entry["text"][1:],
                                       count=entry["count"], source="", assumption="", action="", bookings=[]))
     affected: dict[str, list] = {}
+    level_counts = {"bookings": Counter(), "members": Counter()}
     for slot in report["slots"]:
-        for code, cid in dict.fromkeys(_codes(root, slot)):
+        for code, cid in dict.fromkeys(_codes(root, slot, level_counts)):
             affected.setdefault(code, []).append([slot["index"], cid])
     for code, (group, title, source, assumption, action) in RULES.items():
         if code in affected:
-            found[group].append(dict(code=code, title=title, count=len(affected[code]), source=source,
-                                     assumption=assumption, action=action, bookings=affected[code]))
+            item = dict(code=code, title=title, count=len(affected[code]), source=source,
+                        assumption=assumption, action=action, bookings=affected[code])
+            if code == "level_hold":
+                item["breakdown"] = level_counts
+                captures, reasons = (
+                    ", ".join(f"{count} {label}" for label, count in sorted(section.items()))
+                    for section in (level_counts["bookings"], level_counts["members"])
+                )
+                item["assumption"] += (f" Skill histories of unresolved members by booking — {captures}."
+                                       f" Reasons by member — {reasons}.")
+            found[group].append(item)
     for title, bookings in _changes(report, adjustments):
         if bookings:
             found["confirmed"].append(dict(code="confirmed", title=title, count=len(bookings), source="Staff",

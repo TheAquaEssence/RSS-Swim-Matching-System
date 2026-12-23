@@ -44,6 +44,8 @@ class Schedule:
     source: dict
     problem: str = ""
     reason: str = ""
+    confirm_uniform: bool = False
+    confirmed_uniform: bool = False
 
     @property
     def end(self):
@@ -52,6 +54,7 @@ class Schedule:
     def describe(self):
         return dict(
             source=self.source, problem=self.problem, reason=self.reason,
+            confirm_uniform=self.confirm_uniform, confirmed_uniform=self.confirmed_uniform,
             applied=dict(days=list(self.days), start=show(self.start), end=show(self.end)),
         )
 
@@ -116,7 +119,7 @@ def _resolve(raw, override, nearby):
     if override:
         chosen = tuple(day for day in DAYS if day in override["days"])
         minute = clock(override["start"])
-        if chosen == days and minute == start and end == start + LESSON:
+        if start is not None and chosen == days and minute == start and end == start + LESSON:
             return Schedule(chosen, minute, source)
         return Schedule(chosen, minute, source, reason="Staff set this time locally.")
 
@@ -130,7 +133,8 @@ def _resolve(raw, override, nearby):
     if varies:
         return ask("The time varies between weekdays. Confirm one shared time or correct the source.")
     if not uniform:
-        return ask("Confirm that the listed time applies to every listed weekday.")
+        return Schedule(days, start, source, problem="Confirm that the listed time applies to every listed weekday.",
+                        confirm_uniform=len(days) > 1)
     if verified["end"] and end - start == LESSON:
         return Schedule(days, start, source)
     if any(shared & set(days) and (start - other) % LESSON == 0 and abs(start - other) <= NEARBY
@@ -167,20 +171,33 @@ def scope_bookings(bundle, adjustments=None, categories=()):
     counts["inactive"] = len(inactive - listed.keys())
     if set(times) - listed.keys() or set(placements) - listed.keys():
         raise ValueError("Review the current booking list.")
+    uniform_ids = set(adjustments.get("uniform", []))
+    if uniform_ids - listed.keys() or uniform_ids & times.keys():
+        raise ValueError("Review the current weekday confirmations.")
     sources = {}
     for cid, rows in listed.items():
         options = [_source_schedule(row, evidence.get(cid)) for row in rows]
         if any(option[:-1] != options[0][:-1] for option in options):
             raise ValueError("Conflicting registration periods or times for one class.")
-        sources[cid] = options[0]
+        option = options[0]
+        if cid in uniform_ids:
+            days, start, end, ok, uniform, varies, source = option
+            if uniform or varies or len(days) < 2 or not ok["days"] or not ok["start"]:
+                raise ValueError("Confirm only listed recurring starts with unknown weekday consistency.")
+            option = (days, start, end, ok, True, False, source)
+        sources[cid] = option
     nearby = {cid: (set(days), start, listed[cid][0]["Session"].strip())
               for cid, (days, start, end, ok, uniform, _, _) in sources.items()
-              if uniform and all(ok.values()) and end - start == LESSON}
+              if cid not in times and uniform and all(ok.values()) and end - start == LESSON}
+    # Only independent evidence supports an adjustment. Never chain inferred ends.
+    for cid, override in times.items():
+        nearby[cid] = (set(override["days"]), clock(override["start"]), listed[cid][0]["Session"].strip())
     schedules = {}
     for cid, option in sources.items():
         term = listed[cid][0]["Session"].strip()
         others = [(days, start) for other, (days, start, label) in nearby.items() if other != cid and label == term]
         schedules[cid] = _resolve(option, times.get(cid), others)
+        schedules[cid].confirmed_uniform = cid in uniform_ids
 
     every_link = stage.links if stage else table(PAIRINGS_FILE)
     links, seen, astray = [], set(), []

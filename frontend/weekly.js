@@ -145,7 +145,7 @@
       }
       adjust({ times: { [id]: { days: days.read(), start: start.value } } });
     }));
-    if (entry.reason) box.append(action("Return to source time", "Return booking " + id + " to its source time",
+    if (entry.reason || entry.confirmed_uniform) box.append(action("Return to source time", "Return booking " + id + " to its source time",
       () => adjust({ times: { [id]: null } })));
     return box;
   }
@@ -153,11 +153,11 @@
   function sourceControls(slot) {
     const items = [];
     if (slot.category) {
-      items.push(node("p", "Unknown category “" + slot.category + "”. Confirm only if it names the Ready Set Swim program."),
+      items.push(node("p", "Unknown category “" + slot.category + "”. Confirm only if it names Ready Set Swim. This saves the category for future imports."),
         action("Confirm as RSS", "Confirm " + slot.category + " as RSS", () => adjust({ categories: [slot.category] })));
     }
     for (const [id, entry] of Object.entries(slot.schedules || {})) {
-      if (slot.category || (!entry.problem && !entry.reason)) continue;
+      if (slot.category || (!entry.problem && !entry.reason && !entry.confirmed_uniform)) continue;
       if (entry.reason) {
         const range = value => [].concat(value.days).join(", ") + " " + value.start + "–" + value.end;
         const notice = node("p", "Time adjusted · booking " + id + " · " + range(entry.source) + " → " + range(entry.applied) +
@@ -395,6 +395,22 @@
     const choices = [["keep", "Keep"], ["reassign", "Reassign"]];
     const controls = byId("slotControls");
     controls.replaceChildren(...historySection(), ...staffReview());
+    const recurring = report.slots.filter(slot => !slot.category && !slot.finalized)
+      .flatMap(slot => Object.entries(slot.schedules || {})).filter(([, entry]) => entry.confirm_uniform);
+    if (recurring.length) {
+      const details = document.createElement("details");
+      details.append(node("summary", "Confirm recurring starts (" + recurring.length + ")"),
+        node("p", "Check each booking whose listed start applies on every listed weekday. Duration is checked separately."));
+      const labels = new Map(recurring.map(([id, { applied }]) =>
+        [id, "Booking " + id + " · " + applied.days.join(", ") + " · " + applied.start]));
+      const selected = choicesFor("Shared start across weekdays", [...labels.keys()], [], id => labels.get(id));
+      const submit = action("Confirm selected starts", "Confirm selected recurring starts",
+        () => adjust({ uniform: selected.read() }));
+      submit.disabled = true;
+      selected.onchange = () => { submit.disabled = !selected.read().length; };
+      details.append(selected, submit);
+      controls.append(details);
+    }
     for (const slot of report.slots) {
       const source = slot.finalized ? [] : sourceControls(slot);
       if (!slot.levels || slot.results) {

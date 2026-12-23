@@ -377,3 +377,27 @@ def test_windows_must_share_an_actual_lesson_day_to_conflict():
     later = dict(early, weekdays=["Friday", "Monday"], date="2026-09-11", through="2026-10-01")
     assert not conflicts(early, later)
     assert conflicts(dict(early, through="2026-09-14"), later)
+
+
+def test_recurring_confirmation_checks_duration_against_confirmed_neighbors(client):
+    days = ["Monday", "Wednesday"]
+    preview(client, v3([dict(days=days, start="07:00", end="19:00"),
+                        dict(days=days, start="07:30", end="08:00"),
+                        dict(days=days, same=False)]))
+    assert adjust(client, uniform=["000203"]).status_code == 400
+    assert adjust(client, uniform=["000201"]).status_code == 200
+    assert all(s["status"] == "blocked" for s in report(client)["slots"])
+    assert adjust(client, uniform=["000202"]).status_code == 200
+    slots = report(client)["slots"]
+    assert sum(s["status"] == "blocked" for s in slots) == 1
+    warnings = report(client)["warnings"]
+    assert not any("000201" in w and "schedule" in w for w in warnings)
+    assert any("000203" in w and "schedule" in w for w in warnings)
+    first = next(s for s in slots if "000201" in s["schedules"])
+    entry = first["schedules"]["000201"]
+    assert entry["source"]["end"] == "19:00" and "720 minutes" in entry["reason"]
+    assert entry["applied"] == dict(days=days, start="07:00", end="07:30")
+    assert adjust(client, times={"000202": dict(days=["Friday"], start="07:30")}).status_code == 200
+    assert next(s for s in report(client)["slots"] if "000201" in s["schedules"])["status"] == "blocked"
+    assert adjust(client, times={"000202": dict(days=days, start="07:30")}).status_code == 200
+    assert next(s for s in report(client)["slots"] if "000201" in s["schedules"])["status"] == "unprocessed"

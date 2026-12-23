@@ -337,3 +337,23 @@ def test_ambiguous_classes_companion_leaves_selection_unchanged(tmp_path):
     assert response.json()["review_only"]
     assert services.state.settings == before
     assert any("roster failed" in w for w in response.json()["warnings"])
+
+
+@pytest.mark.parametrize("expected,accepted", [(0, True), (None, False), (1, False)])
+def test_verified_empty_count_in_bundle_and_student_companion(expected, accepted):
+    from backend.jackrabbit_bundle import parse_jackrabbit_sidecar
+
+    data = active()
+    data["evidence"]["retry"] = None
+    data["evidence"]["students"][1]["skills"].update(
+        status="empty", records_expected=expected, pages_read=0, records=[], reason="")
+    raw = data["files"][STUDENTS_FILE].encode()
+    metadata = encode(companion(data, STUDENTS_FILE, raw))
+    for read in (lambda: parse_jackrabbit_bundle(encode(data)),
+                 lambda: parse_jackrabbit_sidecar(STUDENTS_FILE, raw, metadata)):
+        if accepted:
+            skills = read().staging.evidence.students[1].skills
+            assert skills.status == "empty" and skills.records_expected == 0
+        else:
+            with pytest.raises(ValueError):
+                read()

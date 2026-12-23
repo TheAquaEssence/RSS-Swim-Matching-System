@@ -185,3 +185,31 @@ maximum and final averages, minimum individual score and decision reasons.
 Use the same references, term, history, pool and solver version. Row order
 and removal of an assessment must leave equally entitled shortage selections
 unchanged. Instructor choices may change with assessment data.
+
+### Comparing with independent assignments
+
+For an authorized local comparison, keep reference assignments out of the
+input files, saved profiles, assessments and history. Generate with Reassign.
+Use [compare_reassign](../data_generation/compare_reassign.py) on each
+completed solver job directory with a separate in-memory mapping from class
+ID to the member IDs and one reference instructor ID. Preserve string IDs.
+First exclude ambiguous references or changes in program, registration
+period, weekdays, times and purchased size. The helper checks membership,
+rejects retained assignments and reads the job's own reference tables.
+It does not write files or rerun matching.
+
+Count excluded, unassigned, same and different separately. The agreement
+denominator is same plus different. Other counts describe differences
+and may overlap. An occupied instructor requires a slot-wide change.
+A qualification gap includes unconfirmed permission. The comparison uses
+both partners and distinguishes missing assessments, incomplete teaching
+profiles and absent counted history. A score tie uses solver precision for
+one booking. It cannot establish an equally good complete assignment.
+An equivalent swap or replacement passes qualifications for every affected
+member, has identical individual and booking scores (including missing
+scores) and involves no counted familiarity for the affected bookings.
+This is a sufficient test only. Other ties can require longer chains.
+With no scored edges the flow optimizer uses canonical order after
+coverage, continuity and shortage decisions. Enrollment alone gives no
+familiarity or continuity. These diagnostics
+cannot establish staff preferences or why a human made a choice.

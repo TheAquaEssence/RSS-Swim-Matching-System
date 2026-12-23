@@ -336,6 +336,19 @@ The development importer also accepts version 3 with its companion CSV. In
 what needs a correction or acknowledgement. Finalizing a slot requires
 acknowledging adjusted lesson times in it.
 
+- **Confirm as RSS** remembers the whole category locally. Use it only after
+  verifying that the category means Ready Set Swim.
+- Open **Confirm recurring starts** and tick each booking you have checked.
+  Each tick confirms that booking's listed start across its own weekdays.
+  The app checks duration separately. Review the original and proposed times
+  under **Time adjusted**. Use **Return to source time** to undo a confirmation.
+  A varying or unverified start still needs individual review.
+- **Current RSS level unresolved** counts each affected booking once. It groups
+  bookings by the histories of the unresolved members, then counts the reasons
+  for each member separately. For a pair, check both swimmers. A complete
+  history may have no parent level, only attained levels or several candidates.
+  Use the booking links to review evidence and confirm the current level.
+
 The bundle must contain exactly these four embedded CSV files:
 
 - `jackrabbit_students.csv` — required and must contain usable student rows
