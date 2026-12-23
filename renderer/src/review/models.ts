@@ -31,16 +31,19 @@ export interface AttentionItem {
 export interface BookingItem {
   id: string;
   slotId: string;
-  /** One swimmer, or both members of a fixed pair. */
-  swimmers: readonly [SwimmerItem] | readonly [SwimmerItem, SwimmerItem];
+  /** One swimmer, or both members of a fixed pair. A held booking can list none or too many. */
+  swimmers: readonly SwimmerItem[];
   type: Exclude<Filters["type"], "any">;
   instructor: { id: string; name: string } | null;
   held?: boolean;
-  lock: "kept" | "manual" | "confirmed" | null;
+  lock: Exclude<Filters["lock"], "any" | "locked" | "unlocked"> | null;
   attention: readonly AttentionItem[];
 }
 
-export const bookingName = ({ swimmers }: BookingItem) => swimmers.map(({ name }) => name).join(" and ");
+export const bookingName = ({ id, swimmers }: BookingItem) => swimmers.map(({ name }) => name).join(" and ") || `Booking ${id}`;
+
+/** Every lock says who or what set it. */
+export const LOCK_ORIGIN = { kept: "Kept", manual: "Manual", staff: "Locked by staff", confirmed: "Confirmed" } as const;
 
 export const count = (total: number, noun: string) => `${total} ${noun}${total === 1 ? "" : "s"}`;
 

@@ -8,7 +8,9 @@ adds its four-step shell and shared components. See the
 [Step 9D](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/168)
 connects [Import](#guided-import).
 [Step 9E](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/169)
-connects [Select slots](#select-slots). Review and export still need the original renderer, which remains the default. The preview stores
+connects [Select slots](#select-slots).
+[Step 9F](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/170)
+explains results in [Review](#review). Changing results and exporting still need the original renderer, which remains the default. The preview stores
 only the theme choice, never operator or booking data. Imports, saved history,
 profiles and assessments use the same local service and storage as the original.
 [Step 9I](maintenance.md) connects maintenance, explanations and prior results under Tools.
@@ -30,6 +32,7 @@ node desktop/tests/renderer-design.smoke.cjs
 node desktop/tests/renderer-maintenance.smoke.cjs
 node desktop/tests/renderer-import.smoke.cjs
 node desktop/tests/renderer-matching.smoke.cjs
+node desktop/tests/renderer-review.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
@@ -39,8 +42,9 @@ the sandbox, preload, authentication, asset origin, keyboard focus and return
 instructions. The Windows CI renderer job runs this sequence without Vite
 serving requests. CI does not yet run the
 [design](../desktop/tests/renderer-design.smoke.cjs),
-[import](../desktop/tests/renderer-import.smoke.cjs) or
-[matching](../desktop/tests/renderer-matching.smoke.cjs) smokes. Give any of them a folder
+[import](../desktop/tests/renderer-import.smoke.cjs),
+[matching](../desktop/tests/renderer-matching.smoke.cjs) or
+[review](../desktop/tests/renderer-review.smoke.cjs) smokes. Give any of them a folder
 argument to save screenshots. The design smoke's [synthetic fixture](fixture/main.tsx) builds
 into `.dist/` and is never part of the preview build.
 The [maintenance smoke](maintenance.md#checks) also runs locally only.
@@ -151,6 +155,39 @@ Close the preview and start without `--react-renderer`. The original app opens
 the same import and its completed slots. There is no migration. Reverting the
 slice also removes the per-booking choice from `generate` and the release of
 checked slots, which the original app does not use.
+
+## Review
+
+[src/review](src/review/) lists the results and explains each booking. It changes
+nothing. Eligibility, scores, reasons and history states come from the local
+service, and the page never works them out again.
+
+| Task | Behavior | Compared with the original |
+| --- | --- | --- |
+| Coverage | Bookings and swimmers assigned, and assessed swimmers out of those assigned, for all slots or one. Compatibility is weighted by assessed swimmers, so a private 70 and a pair at 80 give 76.7%. Nobody assessed shows **Insufficient information**, and a measured zero shows 0% | Same slot averages. The original shows them for each slot |
+| Find a booking | All, needs attention and unassigned counts follow the slot, search, instructor, type and lock. Search text and IDs stay out of the address | Same facts, now in one list |
+| Shortage | **Nobody qualified** and **Nobody free** are separate. Each competing booking opens from the list, and **Back to** restores the filters, scroll and link | The original links competing bookings by ID |
+| Warnings | A row shows up to three. Details show every one for both swimmers, including acknowledged ones | Same issues and levels |
+| Teaching history | Confirmed, disputed, not verified, no current instructor or none, for each swimmer, with term, lessons, dates, cover and what staff left out | The original shows only the instructor and counts used for matching |
+| Profiles | Name, birth date, age at the first lesson, needed qualifications and personality. Care notes are never sent to the page | The original drawer also shows care notes |
+
+A clear explanation does not prove that the solver chose correctly. Compare it
+with the job's own evidence and reports.
+
+### Recover from missing details
+
+- **Names or history cannot load.** Results stay listed by ID with their scores and
+  reasons. Choose **Load details again**. If the inputs changed, check the files again.
+- **A slot is outdated.** Its scores leave the average until it is matched again.
+- **Selected slots are not matched yet.** Reading still works. Go back to Select
+  slots, or choose **Leave slots unmatched** to finish.
+- **After a restart** the last results open for reading only.
+
+### Roll back review
+
+Close the preview and start without `--react-renderer`. The original app opens
+the same results. The slice adds one read route and no stored data, so
+reverting its commits is enough to remove it.
 
 ## Launch and package boundaries
 

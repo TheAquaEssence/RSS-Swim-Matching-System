@@ -189,8 +189,26 @@ that it is not connected. It stays blocked until a slot has a result.
   what was kept.
 - A completed slot is matched again only through a review action. Select slots
   never offers it.
+- `reviewEvidence` returns names, needs, teaching history and instructor
+  profiles for slots with results. It needs the displayed version and refuses
+  changed inputs. [useReviewEvidence](src/review/evidence.ts) reads it once for
+  each version and set of finished slots. Never send care notes through it.
 - Call `useDraft("review", open)` for unapplied edits. Use `staffName` from
   [slots.ts](src/slots/slots.ts) where the ID is shown separately.
+
+## Adding changes to Review
+
+[ReviewStep](src/review/ReviewStep.tsx) only reads. Pass `actions` to add
+controls without copying its evidence.
+
+- `booking`, `issue` and `swimmer` return controls below that part of the
+  details. Each receives the report, the record, an instructor name lookup and
+  `unavailable`, the reason nothing can change now. Pass that reason to `Button`.
+- `slot` returns the control beside the notice for one outdated slot.
+- `bulk` receives the selected records that match the filters. The list shows
+  checkboxes only when it is set.
+- Send changes through `workflow.propose` and `workflow.confirm`. A new version
+  loads new evidence and keeps the open booking, filters and scroll.
 
 ## Compatibility and rollback
 

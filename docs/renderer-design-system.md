@@ -54,7 +54,8 @@ and hover, focus and dismissal rules.
 
 [BookingWorkspace](../renderer/src/review/BookingWorkspace.tsx) is controlled for
 slot, open booking and selection, so a shared store can own them. Search text and
-the instructor filter are its transient state. Map validated responses into the
+the instructor filter are its transient state. `renderDetails` also receives `follow(id)`,
+which opens a related booking and adds a way back to the same list. Map validated responses into the
 display models in [models.ts](../renderer/src/review/models.ts). Those keep string
 IDs, both pair members, unknown age (`null`), missing assessment (`null`) and
 measured zero distinct. Eligibility, exceptions and lock origin come from the
@@ -155,7 +156,8 @@ The smoke substitutes the fixture script and stylesheet. The
 | Launch | Matching, with source files and matching controls | Import |
 | Files, profiles, history, assessments | Several pages | [Guided import](../renderer/README.md#guided-import) |
 | Slots and matching | Available | [Select slots](../renderer/README.md#select-slots) |
-| Review and reports | Available | Not connected. Use the original app. |
+| Review | Available | Explains results. Use the original app to change them. |
+| Reports | Available | Not connected. Use the original app. |
 | Maintenance, explanations, prior results, settings | Available | Available under Tools. See the [comparison](../renderer/maintenance.md#behavior-compared-with-the-original). |
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |
 | Theme | Saved choice, then Windows | Same key and order |

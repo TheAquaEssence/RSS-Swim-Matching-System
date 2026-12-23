@@ -27,8 +27,20 @@ const LOCKS = {
   unlocked: "Not locked",
   kept: "Kept",
   manual: "Manual",
+  staff: "Locked by staff",
   confirmed: "Confirmed",
 };
+
+/** Where a followed booking link came from, so the way back restores the same list. */
+interface ReturnPoint {
+  id: string;
+  slot: string;
+  filters: Filters;
+  instructor: string;
+  search: string;
+  showAll: boolean;
+  top: number;
+}
 
 interface FilterChoice extends Pick<Filters, "type" | "lock"> {
   instructor: string;
@@ -106,9 +118,13 @@ export interface BookingWorkspaceProps {
   /** Hidden rows may stay in this set. Bulk actions receive only rows that match the filters. */
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: ReadonlySet<string>) => void;
+  /** Without it the list has no checkboxes. */
   onBulkAction?: (ids: readonly string[]) => void;
-  /** Details body. The workspace supplies the heading, slot and close button. */
-  renderDetails: (booking: BookingItem) => ReactNode;
+  /**
+   * Details body. The workspace supplies the heading, slot and close button. `follow` opens another booking,
+   * even one the filters hide. Mark its control with `data-follow` and the booking id, so focus can return to it.
+   */
+  renderDetails: (booking: BookingItem, follow: (id: string) => void) => ReactNode;
   /** Notice elements for failed, partial, cancelled or outdated slots. */
   notices?: ReactNode;
   /** Replaces the list when the chosen slot has no result, for example when it is blocked. */
@@ -128,6 +144,8 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
   const list = useRef<HTMLDivElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
   const detailsId = useId();
+  const [trail, setTrail] = useState<readonly ReturnPoint[]>([]);
+  const restoring = useRef<{ top: number; link: string | null } | null>(null);
 
   const { show, type, lock } = filters;
   const matching = filterBookings(bookings, { slot, type, lock, instructor, search });
@@ -153,6 +171,7 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
   /** A different list starts at its top. */
   function change(update: () => void) {
     update();
+    setTrail([]);
     setShowAll(false);
     if (list.current) list.current.scrollTop = 0;
   }
@@ -188,13 +207,68 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
       // Leave focus alone when it is already in the list or toolbar.
       if (document.activeElement === document.body) (row ?? list.current)?.focus({ preventScroll: true });
     }
+    if (restoring.current && list.current) list.current.scrollTop = restoring.current.top;
     row?.scrollIntoView?.({ block: "nearest" });
+  }, [visibleOpenId]);
+
+  // Runs after the panel focuses its heading. Going back continues at the link that was followed.
+  useEffect(() => {
+    const link = restoring.current?.link;
+    restoring.current = null;
+    if (!link) return;
+    [...root.current?.querySelectorAll<HTMLElement>("[data-follow]") ?? []].find(({ dataset }) => dataset.follow === link)?.focus();
   }, [visibleOpenId]);
 
   function openBooking(id: string) {
     if (!visibleOpenId) previous.current.top = list.current?.scrollTop ?? 0;
+    setTrail([]);
     onOpenChange(id);
   }
+
+  function follow(id: string) {
+    const target = bookings.find((booking) => booking.id === id);
+    if (!open || !target || id === open.id) return;
+    setTrail([...trail, { id: open.id, slot, filters, instructor, search, showAll, top: list.current?.scrollTop ?? 0 }]);
+    if (!ordered.some((booking) => booking.id === id)) {
+      setSearch("");
+      setInstructor("");
+      setFilters(DEFAULT_FILTERS);
+      if (slot !== "all" && target.slotId !== slot) props.onSlotChange("all");
+    }
+    setShowAll(true);
+    onOpenChange(id);
+  }
+
+  function restore(point: ReturnPoint) {
+    setSearch(point.search);
+    setInstructor(point.instructor);
+    setFilters(point.filters);
+    setShowAll(point.showAll);
+    if (point.slot !== slot) props.onSlotChange(point.slot);
+  }
+
+  const last = trail.at(-1);
+  const origin = last && bookings.find(({ id }) => id === last.id);
+  function goBack() {
+    if (!last || !origin) return;
+    restore(last);
+    restoring.current = { top: last.top, link: visibleOpenId };
+    setTrail(trail.slice(0, -1));
+    onOpenChange(last.id);
+  }
+
+  /** Closing after following links returns to the list and row where the first one was opened. */
+  function close() {
+    const [first] = trail;
+    if (first) {
+      restore(first);
+      previous.current.id = first.id;
+      setTrail([]);
+    }
+    onOpenChange(null);
+  }
+  const closing = useRef(close);
+  useLayoutEffect(() => { closing.current = close; });
 
   useEffect(() => {
     if (!visibleOpenId) return;
@@ -203,11 +277,11 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
       // Overlays and a filled search field use Escape first.
       if (event.key !== "Escape" || event.defaultPrevented || field) return;
       if (document.querySelector("dialog[open]") || root.current?.closest("[hidden]")) return;
-      onOpenChange(null);
+      closing.current();
     }
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [visibleOpenId, onOpenChange]);
+  }, [visibleOpenId]);
 
   function select(ids: readonly string[], checked: boolean) {
     const next = new Set(selected);
@@ -239,7 +313,7 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
           detailsId={detailsId}
           selected={selected}
           onOpen={openBooking}
-          onSelect={select}
+          onSelect={props.onBulkAction && select}
           rows={rows}
         />
       );
@@ -326,9 +400,10 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
           id={detailsId}
           title={bookingName(open)}
           subtitle={openSlot ? `Slot ${openSlot.name}, ${openSlot.day} ${openSlot.time}` : "Unknown slot"}
-          onClose={() => onOpenChange(null)}
+          onClose={close}
+          back={origin && { name: bookingName(origin), go: goBack }}
         >
-          {props.renderDetails(open)}
+          {props.renderDetails(open, follow)}
         </DetailsPanel>
       )}
       {filtering && (

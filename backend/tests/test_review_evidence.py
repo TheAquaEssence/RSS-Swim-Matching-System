@@ -172,4 +172,3 @@ def test_standalone_result(tmp_path, monkeypatch):
     # The unknown type is not an assessment.
     assert first["personality"] and second["personality"] is None
     assert found["instructors"]["032"]["name"] == "Other Coach"
-

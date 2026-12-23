@@ -172,6 +172,10 @@
   padding: 0.625rem 1rem;
 }
 
+.notices:empty {
+  display: none;
+}
+
 /* Table */
 .scroll {
   scrollbar-width: thin;
@@ -201,6 +205,10 @@
 
 .selectColumn {
   width: 2.875rem;
+}
+
+.table[data-plain] .selectColumn {
+  width: 1rem;
 }
 
 .instructorColumn {
@@ -458,7 +466,98 @@
   padding: 1.125rem 1.25rem 1.5rem;
 }
 
+.back {
+  margin-bottom: var(--space-1);
+  text-align: left;
+}
+
+.block {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.block h4 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-body);
+}
+
+.block .instructor {
+  font-size: var(--text-panel);
+}
+
+/* The service puts each fact of a reason on its own line. */
+.reason {
+  white-space: pre-line;
+}
+
+.facts,
+.facts > div {
+  display: grid;
+  gap: var(--space-1) var(--space-3);
+}
+
+.facts > div {
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.issue {
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.issue[data-level="required"] {
+  background: var(--warning-surface);
+}
+
+.issue[data-level="required"] h3 {
+  color: var(--warning);
+}
+
+.issue > * + * {
+  margin-top: var(--space-1);
+}
+
+.records {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.records li {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.records li > span:not(.lock) {
+  display: block;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 @media (max-width: 1180px) {
+  .facts > div {
+    grid-template-columns: 7rem minmax(0, 1fr);
+  }
+
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }

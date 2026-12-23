@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Icon } from "../ui/Icon";
-import { bookingName, count, type BookingItem, type SlotItem, type SwimmerItem } from "./models";
+import { bookingName, count, LOCK_ORIGIN, type BookingItem, type SlotItem, type SwimmerItem } from "./models";
 import styles from "./review.module.css";
 
-const LOCK_ORIGIN = { kept: "Kept", manual: "Manual", confirmed: "Confirmed" };
+/** A row lists this many warnings. Details always list all of them. */
+const SHOWN = 3;
 
 function SelectionBox({ label, ids, selected, onChange, tabIndex }: {
   label: string;
@@ -50,7 +51,8 @@ interface BookingTableProps {
   detailsId: string;
   selected: ReadonlySet<string>;
   onOpen: (id: string) => void;
-  onSelect: (ids: readonly string[], checked: boolean) => void;
+  /** Without it no row can be selected. */
+  onSelect?: ((ids: readonly string[], checked: boolean) => void) | undefined;
   /** Lets the owner return focus to a row. */
   rows: RefObject<Map<string, HTMLButtonElement>>;
 }
@@ -75,7 +77,7 @@ export function BookingTable(props: BookingTableProps) {
   }
 
   return (
-    <table className={styles.table}>
+    <table className={styles.table} data-plain={onSelect ? undefined : ""}>
       <caption className={styles.visuallyHidden}>{props.caption}</caption>
       <colgroup>
         <col className={styles.selectColumn} />
@@ -89,12 +91,12 @@ export function BookingTable(props: BookingTableProps) {
       <thead>
         <tr>
           <td>
-            <SelectionBox
+            {onSelect && <SelectionBox
               label={`Select ${count(bookings.length, "listed booking")}`}
               ids={bookings.map(({ id }) => id)}
               selected={selected}
               onChange={onSelect}
-            />
+            />}
           </td>
           <th scope="col">Swimmers</th>
           <th scope="col">Instructor</th>
@@ -111,12 +113,12 @@ export function BookingTable(props: BookingTableProps) {
           <tbody key={slotId}>
             <tr className={styles.group}>
               <td>
-                <SelectionBox
+                {onSelect && <SelectionBox
                   label={`Select listed bookings on ${name}`}
                   ids={group.map(({ id }) => id)}
                   selected={selected}
                   onChange={onSelect}
-                />
+                />}
               </td>
               <th scope="rowgroup" colSpan={6}>
                 <span className={styles.slotName}>{slot?.name}</span>{" "}{name}
@@ -137,14 +139,14 @@ export function BookingTable(props: BookingTableProps) {
                   data-open={id === openId || undefined}
                   onClick={() => onOpen(id)}
                 >
-                  <td onClick={(event) => event.stopPropagation()}>
-                    <SelectionBox
+                  <td onClick={(event) => { if (onSelect) event.stopPropagation(); }}>
+                    {onSelect && <SelectionBox
                       label={`Select ${bookingName(booking)}`}
                       ids={[id]}
                       selected={selected}
                       onChange={onSelect}
                       tabIndex={tabIndex}
-                    />
+                    />}
                   </td>
                   <th scope="row">
                     {/* The row handles its click, so a pointer can use the full width. */}
@@ -168,6 +170,7 @@ export function BookingTable(props: BookingTableProps) {
                           <span className={styles.age}>{age ?? "Age unknown"}</span>
                         </span>
                       ))}
+                      {!swimmers.length && <span className={styles.name}>{bookingName(booking)}</span>}
                     </button>
                   </th>
                   <td>
@@ -190,9 +193,10 @@ export function BookingTable(props: BookingTableProps) {
                   </td>
                   <td>
                     <ul className={styles.attention}>
-                      {attention.map(({ label, required }) => (
+                      {attention.slice(0, attention.length > SHOWN ? SHOWN - 1 : SHOWN).map(({ label, required }) => (
                         <li key={label} className={required ? styles.tag : styles.muted}>{label}</li>
                       ))}
+                      {attention.length > SHOWN && <li className={styles.muted}>{attention.length - SHOWN + 1} more</li>}
                     </ul>
                   </td>
                   <td className={styles.muted}><Icon name="right" /></td>

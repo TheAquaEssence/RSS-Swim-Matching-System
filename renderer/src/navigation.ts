@@ -13,7 +13,7 @@ export type StepId = (typeof STEPS)[number]["id"];
 export const FILTER_VALUES = {
   show: ["all", "attention", "unassigned"],
   type: ["any", "private", "semi-private", "unknown"],
-  lock: ["any", "locked", "unlocked", "kept", "manual", "confirmed"],
+  lock: ["any", "locked", "unlocked", "kept", "manual", "staff", "confirmed"],
 } as const;
 
 type FilterName = keyof typeof FILTER_VALUES;
