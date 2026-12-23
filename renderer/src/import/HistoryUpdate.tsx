@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api/generated";
+import { useWorkflow } from "../state/WorkflowProvider";
 import { Button } from "../ui/Button";
 import { announce } from "../ui/LiveRegion";
 import { Card, Notice, Page } from "../ui/Page";
@@ -29,6 +30,7 @@ export function HistoryUpdate({ file: given, onClose }: { file: File | undefined
   const { busy, error, run } = useAction();
   const [failed, setFailed] = useState<string>();
   const refresh = useRefreshSources();
+  const workflow = useWorkflow();
   useDraft("history-update", !!preview && !saved);
 
   const load = useCallback(async (choices: Record<string, Decision>) => {
@@ -68,6 +70,8 @@ export function HistoryUpdate({ file: given, onClose }: { file: File | undefined
   const save = () => run(async () => {
     const body = file.current;
     if (!body) return;
+    // A lost reply can follow a save, so the open confirmation ends first.
+    workflow.invalidate(true);
     const result = await api.importHistory({ body: { file: body, decisions: JSON.stringify(decisions), ...operator() } });
     const text = `${plural(result.imported, "relationship")} saved.${result.unresolved ? ` ${plural(result.unresolved, "undecided value")} kept.` : ""}`;
     setSaved(text);

@@ -51,6 +51,8 @@ export function createImportSource() {
       const now = choicesOf(getState());
       setState({ changed: (Object.keys(last) as (keyof typeof last)[]).some(key => now[key] !== last[key]) });
     },
+    /** Saved data changed, so the same files need another check. */
+    recheck: () => setState({ changed: true }),
     /** Return to the choices of the open import, for example after a rejected replacement. */
     revert: () => setState({ ...last, changed: false }),
     setEdits: (edits: readonly Edit[]) => setState({ edits }),

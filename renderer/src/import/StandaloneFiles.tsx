@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
+import { useStore } from "zustand";
 import * as api from "../api/generated";
 import { openInputFile } from "../api/native";
+import { useWorkflow } from "../state/WorkflowProvider";
 import { Button } from "../ui/Button";
 import { announce } from "../ui/LiveRegion";
 import { Card, Notice } from "../ui/Page";
@@ -53,19 +55,22 @@ export function StandaloneFiles({ assessments, onReviewHistory, onUpdateHistory 
   const files = settings.data?.last_selected_files;
   const pool = usePool(!!files?.instructors);
   const refresh = useRefreshSources();
+  const workflow = useWorkflow();
+  const matching = useStore(workflow.choices, ({ generating }) => generating);
   const { busy, error, run: act } = useAction();
   // A lost or unreadable reply can follow a change, so always show what the service now holds.
   const run = (work: () => Promise<void>) => act(async () => {
     try {
       await work();
     } finally {
+      workflow.invalidate();
       await refresh();
     }
   });
   const [evidence, setEvidence] = useState(false);
   const [notes, setNotes] = useState<{ title: string; summary: string | null | undefined; warnings: string[]; reviewOnly: boolean } | null>(null);
   const [replacing, setReplacing] = useState<{ text: string; go: () => void } | null>(null);
-  const wait = busy ? "Wait for the file check." : undefined;
+  const wait = busy ? "Wait for the file check." : matching ? "Wait for matching to finish." : undefined;
   const lost = state.edits.length || state.drafts.includes("relationships");
 
   /** Classes and history files start the run's history again, so warn before edits go. */
@@ -138,7 +143,7 @@ export function StandaloneFiles({ assessments, onReviewHistory, onUpdateHistory 
             {pool.data && files?.instructors && <PoolState pool={pool.data} />}
             {pool.isError && <span className={styles.attention}>Could not check the instructor profiles.</span>}
             <label>
-              <input type="checkbox" checked={settings.data?.use_db_instructors ?? false} disabled={!settings.data || busy}
+              <input type="checkbox" checked={settings.data?.use_db_instructors ?? false} disabled={!settings.data || !!wait}
                 onChange={(event) => void useSaved(event.target.checked)} />
               Fill blanks from saved profiles
             </label>

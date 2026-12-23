@@ -1,6 +1,7 @@
 import { useState } from "react";
 import * as api from "../api/generated";
 import { openInputFile } from "../api/native";
+import { useWorkflow } from "../state/WorkflowProvider";
 import { useNavigation } from "../navigation";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -72,6 +73,7 @@ export function SettingsView() {
   const [name, setName] = useState(savedName);
   const [discard] = useDraftGuard(name.trim() !== savedName);
   const saving = useAction();
+  const workflow = useWorkflow();
   const { data } = settings;
 
   async function refresh() {
@@ -83,10 +85,12 @@ export function SettingsView() {
     void saving.run(async () => {
       const chosen = await openInputFile(purpose);
       if (chosen.cancelled) return;
+      workflow.invalidate(true);
       await api.pickFile({ body: { purpose, selected_path: chosen.path } });
       await refresh();
       announce(`${label} file changed.`);
-    }, () => {});
+      // A cancelled dialog changes nothing, so the open confirmation ends above instead.
+    }, () => {}, undefined, false);
   }
 
   return (

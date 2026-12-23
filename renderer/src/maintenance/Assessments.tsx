@@ -145,6 +145,7 @@ export function AssessmentsView() {
         setDraft(undefined);
         setUpload({ file, decisions, plan });
       },
+      undefined, false,
     );
   }
 

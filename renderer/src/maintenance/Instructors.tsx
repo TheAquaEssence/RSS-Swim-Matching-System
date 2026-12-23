@@ -291,6 +291,7 @@ export function InstructorsView() {
                 setDraft(undefined);
                 setPlan(next);
               },
+              undefined, false,
             ))}
           />
         </>

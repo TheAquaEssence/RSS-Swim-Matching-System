@@ -50,10 +50,10 @@ function NotConnected({ title, onReturn }: { title: string; onReturn: () => void
   );
 }
 
-function Blocked({ title, reason, onImport }: { title: string; reason: string; onImport: () => void }) {
+function Blocked({ title, reason, back, onBack }: { title: string; reason: string; back: string; onBack: () => void }) {
   return (
     <Page title={title}>
-      <EmptyState title={reason} action={<Button variant="primary" onClick={onImport}>Go to Import</Button>} />
+      <EmptyState title={reason} action={<Button variant="primary" onClick={onBack}>Go to {back}</Button>} />
     </Page>
   );
 }
@@ -115,7 +115,12 @@ export function App({ steps = {}, tools = [], status, unsavedChanges = false }: 
   function renderStep(id: StepId, title: string) {
     const step = steps[id];
     if (!step) return <NotConnected title={title} onReturn={showReturn} />;
-    if (step.blocked) return <Blocked title={title} reason={step.blocked} onImport={() => goTo("import")} />;
+    if (step.blocked) {
+      // Return to the nearest earlier step that can open.
+      const before = STEPS.slice(0, STEPS.findIndex(item => item.id === id)).reverse();
+      const back = before.find(item => steps[item.id] && !steps[item.id]?.blocked) ?? STEPS[0];
+      return <Blocked title={title} reason={step.blocked} back={back.label} onBack={() => goTo(back.id)} />;
+    }
     return step.view;
   }
 

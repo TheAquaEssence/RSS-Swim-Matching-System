@@ -154,3 +154,30 @@ test("proposals are scoped to the reviewed version and writers cannot race", asy
   expect(workflow.proposal()).toBeUndefined();
   await expect(workflow.confirm(token, true)).rejects.toMatchObject({ kind: "outdated" });
 });
+
+test("releasing a checked selection sends no slots and clears every confirmation", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json(week())).mockResolvedValueOnce(Response.json(week("b")));
+  vi.stubGlobal("fetch", request);
+  const workflow = createWorkflow();
+  await workflow.restore();
+  workflow.select([0]);
+  workflow.answer(0, { "001": "keep" });
+  workflow.confirmPool("c".repeat(32));
+  await workflow.release();
+  expect(JSON.parse(request.mock.calls[1]?.[1].body)).toEqual({ slots: {}, version: "a".repeat(32) });
+  expect(workflow.choices.getState()).toMatchObject({ selected: [], pool: undefined, reviewed: false });
+});
+
+test("matching separate files blocks other writes and leaves the open review unchanged when cancelled", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(week()))
+    .mockImplementationOnce((_, { signal }) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)))));
+  const workflow = createWorkflow();
+  await workflow.restore();
+  const generating = workflow.generate({ history_source: "none" });
+  expect(workflow.choices.getState().generating).toBe(true);
+  await expect(workflow.release()).rejects.toMatchObject({ kind: "busy" });
+  workflow.cancel();
+  await expect(generating).rejects.toMatchObject({ kind: "cancelled" });
+  expect(workflow.choices.getState().generating).toBe(false);
+  expect(workflow.snapshot()).toEqual(week());
+});

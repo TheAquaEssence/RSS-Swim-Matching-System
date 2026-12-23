@@ -75,6 +75,7 @@ export function AssessmentImport({ file, onClose }: { file: File; onClose: () =>
   }
   const save = () => run(async () => {
     if (!review) return;
+    workflow.invalidate(true);
     const result = await api.importAssessments({
       body: { file, decisions: JSON.stringify(decisions), apply: "1", version: review.version },
     });

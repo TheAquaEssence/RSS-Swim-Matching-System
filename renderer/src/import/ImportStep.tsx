@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import * as api from "../api/generated";
 import { useNavigation } from "../navigation";
 import { useWorkflow, useWorkspace } from "../state/WorkflowProvider";
@@ -124,6 +125,7 @@ export function ImportStep({ opening }: { opening: Opening }) {
   const bundleMode = state.mode === "bundle";
   const imported = report && !report.source_job ? report : undefined;
   const running = imported?.phase === "running" || imported?.phase === "stopping";
+  const matching = useStore(workflow.choices, ({ generating }) => generating);
   const run_id = report?.id;
 
   // The current swimmers decide assessment coverage.
@@ -158,7 +160,7 @@ export function ImportStep({ opening }: { opening: Opening }) {
   const missing = bundleMode ? missingForBundle(state) : fileBlocked(state, settings.data);
   const current = bundleMode && !!imported && !state.changed;
   const next = current || (!bundleMode && !missing);
-  const locked = busy ? "Wait for the file check." : running ? "Wait for matching to finish." : opening.state === "loading" ? "Wait for the current import to load." : undefined;
+  const locked = busy ? "Wait for the file check." : running || matching ? "Wait for matching to finish." : opening.state === "loading" ? "Wait for the current import to load." : undefined;
   const counts = current ? summary.data?.counts : undefined;
 
   const assessments = <AssessmentRow unavailable={locked} onFile={(file) => open({ view: "assessments", file })} />;
@@ -183,7 +185,7 @@ export function ImportStep({ opening }: { opening: Opening }) {
                 {bundleMode ? "Check files" : "Select slots"}
               </Button>}
         >
-          {opening.state === "failed" && !report && (
+          {opening.state === "failed" && !imported && (
             <Notice tone="danger" action={<Button onClick={opening.retry}>Load import again</Button>}>Could not load the current import.</Notice>
           )}
           {opening.dated && <Notice>A dated weekly plan is open. Use the original app to review it.</Notice>}
@@ -196,7 +198,7 @@ export function ImportStep({ opening }: { opening: Opening }) {
           )}
           <div className={styles.mode}>
             <label htmlFor="import-from">Import from</label>
-            <select id="import-from" value={state.mode} disabled={busy} onChange={(event) => source.setMode(event.target.value as typeof state.mode)}>
+            <select id="import-from" value={state.mode} disabled={busy || matching} onChange={(event) => source.setMode(event.target.value as typeof state.mode)}>
               <option value="bundle">Jackrabbit bundle</option>
               <option value="files">Separate files for one slot</option>
             </select>

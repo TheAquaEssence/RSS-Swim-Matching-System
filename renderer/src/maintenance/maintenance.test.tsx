@@ -73,9 +73,9 @@ function Renderer() {
   return <App {...useMaintenance()} />;
 }
 
-function open(view: string) {
+function open(view: string, workflow = createWorkflow()) {
   history.replaceState(null, "", `/#${view}`);
-  return render(<WorkflowProvider workflow={createWorkflow()}><Renderer /></WorkflowProvider>);
+  return render(<WorkflowProvider workflow={workflow}><Renderer /></WorkflowProvider>);
 }
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -393,7 +393,8 @@ test("settings choose a reference file through the desktop dialog", async () => 
     replies["GET /api/settings"] = { ...settings, last_selected_files: { personality_colors: path } };
     return json({ ok: true });
   };
-  open("settings");
+  const workflow = createWorkflow();
+  open("settings", workflow);
   fireEvent.click(await screen.findByRole("button", { name: "Choose colors file" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/dialog is unavailable/);
   const openInputFile = vi.fn().mockResolvedValueOnce({ cancelled: true }).mockResolvedValueOnce({ cancelled: false, path });
@@ -402,9 +403,13 @@ test("settings choose a reference file through the desktop dialog", async () => 
   await waitFor(() => expect(openInputFile).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByRole("button", { name: "Choose colors file" }).getAttribute("aria-disabled")).toBeNull());
   expect(writes("POST /api/pick_file")).toEqual([]);
+  // Only a changed file ends the confirmation for a pending match.
+  workflow.confirmPool("confirmed");
+  expect(workflow.choices.getState()).toMatchObject({ epoch: 0, pool: "confirmed" });
   press("Choose colors file");
   await screen.findByRole("button", { name: "Use the default colors file" });
   expect(writes("POST /api/pick_file")).toEqual([{ purpose: "personality_colors", selected_path: path }]);
+  expect(workflow.choices.getState()).toMatchObject({ epoch: 1, pool: undefined });
   type("Name", "Synthetic Operator");
   press("Save name");
   expect(readOperator()).toBe("Synthetic Operator");

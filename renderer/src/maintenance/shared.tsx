@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Key
 import { createStore, useStore } from "zustand";
 import { safeError, WorkflowError } from "../api/transport";
 import { useNavigation } from "../navigation";
+import { useWorkflow } from "../state/WorkflowProvider";
 import { Button, IconButton } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
@@ -150,16 +151,23 @@ const FAILURES: Record<WorkflowError["kind"], string> = {
 /** One write at a time per editor. A failure keeps the draft. */
 export function useAction() {
   const client = useQueryClient();
+  const { invalidate } = useWorkflow();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<WorkflowError["kind"] | null>(null);
   const running = useRef(false);
-  async function run<T>(request: () => Promise<T>, done: (value: T) => unknown, message?: string) {
+  /** Set `saves` to false for a comparison that changes nothing. */
+  async function run<T>(request: () => Promise<T>, done: (value: T) => unknown, message?: string, saves = true) {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setError(null);
     try {
-      const result = await request();
+      const result = await request().catch((failure: unknown) => {
+        // Only a refusal proves that nothing was saved.
+        if (saves && !["invalid", "outdated", "blocked", "busy"].includes(safeError(failure).kind)) invalidate(true);
+        throw failure;
+      });
+      if (saves) invalidate(true);
       await client.invalidateQueries({ queryKey: ["import"] });
       await done(result);
       if (message) announce(message);

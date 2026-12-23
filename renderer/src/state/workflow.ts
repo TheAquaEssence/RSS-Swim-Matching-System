@@ -10,12 +10,28 @@ export type Scope = {
   revision?: string | undefined;
 };
 
+export type Choice = api.Decisions["default"];
+/** One explicit answer for each booking with an existing instructor. */
+export type Answers = Readonly<Record<string, Choice>>;
+
 type Choices = {
   scope: Scope;
   selected: readonly number[];
   bulk: "selected" | "visible" | "all";
   reviewed: boolean;
+  /** Keep or Reassign by slot index, until a check stores them with the import. */
+  answers: Readonly<Record<number, Answers>>;
+  /** What the operator confirmed the instructors for. Any other revision needs its own confirmation. */
+  pool: string | undefined;
+  /** Counts changes to files or saved data. An earlier confirmation or check no longer counts. */
+  epoch: number;
+  /** Saved data changed after this import was checked. */
+  outdated: boolean;
+  /** Separate files are being matched. */
+  generating: boolean;
 };
+
+const unanswered = { selected: [], bulk: "selected", reviewed: false, answers: {}, pool: undefined, outdated: false } as const;
 
 const key = (scope: Scope) => ["matching", scope] as const;
 export const workspaceKey = (scope: Scope) => [...key(scope), "workspace"] as const;
@@ -56,7 +72,7 @@ export function createWorkflow() {
     },
   });
   const choices = createStore<Choices>(() => ({
-    scope: { source: 0 }, selected: [], bulk: "selected", reviewed: false,
+    scope: { source: 0 }, ...unanswered, epoch: 0, generating: false,
   }));
   const scope = () => choices.getState().scope;
   const snapshot = () => client.getQueryData<api.Workspace>(workspaceKey(scope()));
@@ -75,13 +91,26 @@ export function createWorkflow() {
   function reset() {
     cancel();
     client.removeQueries({ queryKey: ["matching"] });
-    choices.setState({ scope: { source: scope().source + 1 }, selected: [], bulk: "selected", reviewed: false });
+    choices.setState({ scope: { source: scope().source + 1 }, ...unanswered });
   }
 
   function select(indices: readonly number[]) {
     cancel();
-    choices.setState({ selected: [...new Set(indices)], reviewed: false });
+    choices.setState({ selected: [...new Set(indices)], reviewed: false, pool: undefined });
     clearProposal();
+  }
+
+  function answer(index: number, bookings: Answers) {
+    choices.setState(({ answers }) => ({
+      answers: { ...answers, [index]: { ...answers[index], ...bookings } }, reviewed: false, pool: undefined,
+    }));
+  }
+
+  /** Files or saved data changed. `outdated` also says that the open import was checked before that change. */
+  function invalidate(outdated = false) {
+    choices.setState(state => ({
+      epoch: state.epoch + 1, reviewed: false, pool: undefined, outdated: state.outdated || (outdated && !!snapshot()),
+    }));
   }
 
   function current() {
@@ -132,7 +161,8 @@ export function createWorkflow() {
     }
     choices.setState({
       scope: target, reviewed: mode === "choices",
-      ...(replace ? { selected: [], bulk: "selected" as const } : {}),
+      ...(mode === "choices" ? { answers: {}, pool: undefined } : {}),
+      ...(replace ? unanswered : {}),
     });
     return next;
   }
@@ -144,7 +174,8 @@ export function createWorkflow() {
   }
 
   return {
-    client, choices, snapshot, proposal, select, reset, cancel,
+    client, choices, snapshot, proposal, select, answer, invalidate, reset, cancel,
+    confirmPool: (subject: string | undefined) => choices.setState({ pool: subject }),
     setBulk: (bulk: Choices["bulk"]) => choices.setState({ bulk }),
     // Explicit launch/recovery only. An empty or dated workspace has its own view.
     restore: () => request(false, signal => api.weekStatus({}, signal), value => {
@@ -161,15 +192,39 @@ export function createWorkflow() {
         return publish(value, "replace");
       }),
     adjust: (body: api.Adjustment) =>
-      request(true, signal => api.adjustImport({ path: path(body.version), body }, signal), value => publish(value, "replace")),
-    reviewChoices: (version: string, slots: api.Selection["slots"]) => request(true, async signal => {
+      request(true, signal => api.adjustImport({ path: path(body.version), body }, signal), value => {
+        // An answer about the import does not load data saved since the files were checked.
+        const { outdated } = choices.getState();
+        const next = publish(value, "replace");
+        choices.setState({ outdated });
+        return next;
+      }),
+    reviewChoices: (version: string, slots: api.Selection["slots"], epoch = choices.getState().epoch) => request(true, async signal => {
       const { selected } = choices.getState();
       if (!selected.length || selected.length !== Object.keys(slots).length ||
           selected.some(i => !Object.hasOwn(slots, i))) throw new WorkflowError("invalid");
       const target = path(version);
       choices.setState({ reviewed: false });
       return api.reviewChoices({ path: target, body: { slots, version } }, signal);
-    }, value => publish(value, "choices")),
+    // A save during the check leaves its result visible, but it must be checked again.
+    }, value => publish(value, epoch === choices.getState().epoch ? "choices" : "same")),
+    /** Leave checked or unstarted slots unmatched. Completed results return to review. */
+    release: () => request(true, signal => api.reviewChoices({ path: path(), body: { slots: {}, version: current().version } }, signal),
+      value => {
+        const next = publish(value);
+        choices.setState({ selected: [], pool: undefined });
+        return next;
+      }),
+    /** Match separate files. The reply is a result or a Keep question, and changes no open review. */
+    generate: async (body: api.GenerationRequest) => {
+      if (writing) throw new WorkflowError("busy");
+      choices.setState({ generating: true });
+      try {
+        return await request(true, signal => api.generate({ body }, signal), value => value);
+      } finally {
+        choices.setState({ generating: false });
+      }
+    },
     run: (confirmedRevision: string) => request(true, async signal => {
       const { revision, totals } = current();
       if (revision !== confirmedRevision) throw new WorkflowError("outdated");

@@ -155,6 +155,7 @@ export function HistoryView() {
         setDraft(undefined);
         setUpload({ file, decisions, plan });
       },
+      undefined, false,
     );
   }
 
