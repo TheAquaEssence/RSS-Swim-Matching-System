@@ -35,8 +35,7 @@ def pool_readiness(
         return dict(result, status="no_pool")
     try:
         path = resolve(selected).resolve()
-        if synthetic_source(path) or any(path == resolve(demo).resolve() for demo in demo_paths if demo):
-            return dict(result, status="demo_pool")
+        demo_pool = synthetic_source(path) or any(path == resolve(demo).resolve() for demo in demo_paths if demo)
         rows = read_instructor_pool(path, [])
     except DuplicateInstructorID as exc:
         if exc.instructor_id.isascii() and exc.instructor_id.isdigit():
@@ -52,6 +51,9 @@ def pool_readiness(
     if not selected_ids:
         return dict(result, status="no_pool")
     result["selected_ids"] = selected_ids
+    if demo_pool:
+        # The operator must still confirm the supplied IDs. Never merge demo and saved profiles.
+        return dict(result, status="demo_pool")
     if using_db:
         try:
             # SQLite's normal connection would create a missing database on read.

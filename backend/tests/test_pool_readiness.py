@@ -87,6 +87,19 @@ def test_no_pool_or_demo(pool):
     assert not demo["complete_ids"]
 
 
+def test_demo_confirmation_lists_only_available_ids_without_saved_profiles(pool, tmp_path):
+    client, repository, settings, _ = pool
+    source = tmp_path / "examples" / "demo" / "matching" / "instructors.csv"
+    source.parent.mkdir(parents=True)
+    source.write_text("instructor_id,available_for_slot\n007,1\n008,0\n", encoding="utf-8")
+    settings["last_selected_files"]["instructors"] = str(source)
+    repository.apply_instructors_import(PROFILES, ["007"])
+    demo = client.get(URL).json()
+    assert demo["status"] == "demo_pool"
+    assert demo["selected_ids"] == ["007"]
+    assert demo["complete_ids"] == demo["incomplete_ids"] == []
+
+
 def test_invalid_pool(pool):
     client, _, _, source = pool
     source.write_text("instructor_id\n007\n 007 \n", encoding="utf-8")
