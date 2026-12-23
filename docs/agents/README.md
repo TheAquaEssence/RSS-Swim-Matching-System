@@ -12,7 +12,7 @@ The app's history path runs in this order:
    calls [`read_history`](../../backend/services/source_readiness.py), which calls
    [`reduce_database_history`](../../backend/history_reduction.py).
    [Input capture](../../backend/services/input_snapshot.py) uses the selected
-   CSV or reads the explicitly selected sessions through the repository snapshot.
+   CSV or reads all saved terms by default, optionally narrowed to selected sessions.
    No-history runs read neither source.
 2. Dispatch: [`solver_wrapper.py`](../../solvers/python_cpsat/solver_wrapper.py)
    takes the `use_fixed_class_rosters` branch.

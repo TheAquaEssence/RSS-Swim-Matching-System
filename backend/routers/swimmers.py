@@ -10,13 +10,15 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from backend.request_validation import NonBlank, read_body
+from backend.services.swimmer_review import correct_field
+from core.age import parse_day
 from backend.services.source_readiness import preview_swimmers, readiness_directory
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool
 
 
 REQUIRED_FIELDS = {'swimmer_id', 'first_name', 'last_name', 'age', 'skill_level', 'has_special_needs'}
-OPTIONAL_TEXT = ('notes', 'special_needs_details')
-OPTIONAL_FIELDS = ('swimmer_type_id', *OPTIONAL_TEXT)
+OPTIONAL_TEXT = ('special_needs_details',)
+OPTIONAL_FIELDS = ('swimmer_type_id', 'dob', *OPTIONAL_TEXT)
 EDITABLE = (REQUIRED_FIELDS - {'swimmer_id'}).union(OPTIONAL_FIELDS)
 
 
@@ -69,7 +71,7 @@ def create_swimmers_router(services, save_settings):
             with state.settings_lock:
                 frame, version, options = load()
             return JSONResponse({'ok': True, 'version': version,
-                                 'swimmers': frame.to_dict('records'), 'types': options}, headers=headers)
+                                 'swimmers': frame.drop(columns='notes', errors='ignore').to_dict('records'), 'types': options}, headers=headers)
         except (ValueError, OSError, KeyError) as exc:
             return JSONResponse({'ok': False, 'error': str(exc)}, status_code=400, headers=headers)
 
@@ -103,13 +105,22 @@ def create_swimmers_router(services, save_settings):
                             age = float(value)
                             if not math.isfinite(age) or not 0 <= age <= 100:
                                 raise ValueError('Age must be between 0 and 100')
+                        if field == 'dob' and value and parse_day(value) is None:
+                            raise ValueError('Enter the date of birth as YYYY-MM-DD')
                         if field == 'skill_level' and value and (not value.isascii() or not value.isdigit() or not 1 <= int(value) <= 12):
                             raise ValueError('RSS level must be an integer from 1 to 12, or unknown')
                         if field == 'has_special_needs' and value not in ('', '0', '1'):
                             raise ValueError('Requires adapted teaching must be unknown, yes or no')
                         if field == 'swimmer_type_id' and value not in {o['id'] for o in options}:
                             raise ValueError('Select a swimmer type from the reference list')
-                        frame.loc[index[0], field] = value
+                        row: dict[str, str] = {}
+                        correct_field(row, field, value)
+                        if field == 'skill_level':
+                            row['rss_evidence'] = ''
+                        for name, corrected in row.items():
+                            if name not in frame:
+                                frame[name] = ''
+                            frame.loc[index[0], name] = corrected
                     # A complete new file is published by the atomic settings write.
                     # Existing source files and generated jobs remain untouched.
                     directory = services.paths.app_data_root / 'data' / 'run_edits'

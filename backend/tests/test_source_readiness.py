@@ -109,7 +109,7 @@ def test_preview_is_read_only_and_preserves_groups(slot, tmp_path):
     groups = {row["class_id"]: row for row in report["incomplete_groups"]}
     assert set(groups) == {"001", "003", "004"}
     assert groups["001"]["ids"] == ["011", "012"]
-    assert groups["001"]["missing_information"] == {"012": ["age", "skill_level", "has_special_needs"]}
+    assert groups["001"]["missing_information"] == {"012": ["skill_level"]}
     assert groups["003"]["missing_information"] == {"class": ["registered_swimmers"]}
     assert groups["004"]["missing_information"] == {"014": ["swimmer_record"]}
     assert all(row["reason"] for row in groups.values())
@@ -136,15 +136,15 @@ def test_bundle_student_conversion_and_saved_pool(slot):
     complete_profile(client, "00301")
     report = readiness(client)
     assert report.get("status") == "partial"
-    assert report["pool"]["usable"] == 1 and report["pool"]["excluded"] == 1
+    assert report["pool"]["usable"] == 2 and report["pool"]["incomplete"] == 1
     group, = report["incomplete_groups"]
     assert group["ids"] == ["00101", "00102"]
     assert group["missing_information"] == {"00101": ["skill_level"]}
     source = Path(files["swimmers"]).parent / "standalone.csv"
     source.write_text(mixed_files("age")[STUDENTS_FILE], newline="")
     assert client.post("/api/pick_file", json={"purpose": "swimmers", "selected_path": str(source)}).is_success
-    group, = readiness(client)["incomplete_groups"]
-    assert group["missing_information"] == {"00101": ["age"]}
+    # An unknown age restricts staff instead of holding the booking.
+    assert not readiness(client)["incomplete_groups"]
     assert source.read_bytes() == mixed_files("age")[STUDENTS_FILE].encode()
 
 
@@ -186,7 +186,7 @@ def test_demo_edits_keep_origin_and_cleared_history_stays_off(slot):
     assert client.post("/api/clear_file", json={"purpose": "historical_pairings"}).is_success
     current = client.get("/api/swimmers/current").json()
     assert client.post("/api/swimmers/current", json={
-        "version": current["version"], "swimmer_id": "00101", "changes": {"notes": "Example"},
+        "version": current["version"], "swimmer_id": "00101", "changes": {"first_name": "Example"},
     }).is_success
     report = readiness(client)
     assert report.get("can_generate") is True

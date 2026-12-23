@@ -8,7 +8,7 @@ import pytest
 from backend.instructor_source_editor import PROFILE_COLUMNS, load_profiles, save_profiles
 from backend.spreadsheet_import import read_tabular_file_text
 from backend.tests.xlsx_support import write_minimal_xlsx
-from solvers.python_cpsat.engine.partial_roster import missing_instructor_fields
+from core.instructor_profile import missing_fields as missing_instructor_fields
 
 TRAITS = {"color": {"1", "2", "3", "4"}, "style": {"1", "2", "3", "4", "5", "6"}}
 QUALIFICATIONS = ["can_teach_babies", "can_teach_adults", "can_teach_adapted"]

@@ -42,7 +42,7 @@ def test_preview_generation_download_and_reopen_leave_single_slot_alone(tmp_path
     assert client.post(base + "/run").json()["phase"] == "running"
     done = client.get("/api/weekly").json()
     assert done["phase"] == "finished"
-    # Unconfirmed v1 Special Needs must leave both bookings visible and unassigned.
+    # Unconfirmed v1 Special Needs require adapted-qualified staff, which this pool has.
     assert [s["exported"] for s in done["slots"]] == [True, True, False]
     assert client.get(base + "/0.csv").status_code == 200
     assert client.get(base + "/2.csv").status_code == 404
@@ -56,7 +56,7 @@ def test_preview_generation_download_and_reopen_leave_single_slot_alone(tmp_path
     assert reopened.get("/api/weekly").json()["id"] == report["id"]
     rows = list(csv.DictReader(io.StringIO(reopened.get(base + "/assignments.csv").text)))
     assert [row["class_id"] for row in rows] == ["00200", "00202"]
-    assert all(row["date"] == "2026-09-07" and not row["instructor_id"] for row in rows)
+    assert all(row["date"] == "2026-09-07" and row["instructor_id"] == "00302" for row in rows)
     assert len(list(csv.DictReader(io.StringIO(reopened.get(base + "/summary.csv").text)))) == 3
 
 

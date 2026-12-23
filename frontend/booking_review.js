@@ -47,7 +47,8 @@ window.BookingReview = (() => {
   const key = (r) => JSON.stringify([r.slot.index, r.cid]);
   const concerns = (b) => b.issues.filter((i) => !i.acknowledged && i.level !== "info");
   const describe = (b) => (b.instructor ? [b.name, b.instructor, score(b.score), b.fit].join(" · ") : "Unassigned");
-  const details = (slot, cid) => slot.membership[cid].join(" + ");
+  const details = (slot, cid) =>
+    (slot.held_rosters?.[cid]?.ids || slot.membership[cid]).join(" + ") || "membership unresolved";
   function matches(r, kind) {
     const { slot, cid, b } = r;
     if (kind === "all") return true;
@@ -315,10 +316,10 @@ window.BookingReview = (() => {
     box.append(el("summary", "Correct swimmer " + sid + (r.slot.corrections?.[sid] ? " · Manually corrected" : "")));
     const fields = {
       skill_level: "Current RSS level (1–12)",
-      age: "Age in years",
+      dob: "Date of birth (YYYY-MM-DD)",
+      age: "Age in years, if no date of birth",
       has_special_needs: "Adapted teaching (1 yes, 0 no)",
       swimmer_type_id: "Personality type ID",
-      notes: "Instructor request",
       history: "Replace teaching history (instructor ID, term, lesson count)",
     };
     for (const [name, label] of Object.entries(fields)) field.add(new Option(label, name));
@@ -335,7 +336,7 @@ window.BookingReview = (() => {
     ])
       mode.add(new Option(text, id));
     field.onchange = () => {
-      mode.value = ["notes", "skill_level"].includes(field.value) ? "here" : "all";
+      mode.value = field.value === "skill_level" ? "here" : "all";
     };
     const controls = el("div");
     controls.className = "review-tools";
@@ -345,8 +346,8 @@ window.BookingReview = (() => {
       help.textContent =
         field.value === "history"
           ? "Replaces all selected evidence for this swimmer in the chosen bookings. Leave blank to clear."
-          : field.value === "notes"
-            ? "Use full names with prefer, always, avoid or never. Separate requests with semicolons."
+          : field.value === "age"
+            ? "Replaces the date of birth and imported age for this review."
             : field.value === "swimmer_type_id"
               ? (report.types || []).map((t) => t.id + " · " + t.name).join(" / ")
               : "";
@@ -393,6 +394,8 @@ window.BookingReview = (() => {
     article.append(check(title(slot) + " · Booking " + cid + " · " + details(slot, cid), selected, key(r)));
     article.append(
       el("h3", (slot.invalid[cid] ? "Invalid · " : slot.stale ? "Outdated · " : "") + describe(b)),
+      ...(b.original?.length ? [el("p", "Imported assignment · " + b.original.map(([iid, name]) => [name, iid].filter(Boolean).join(" ")).join(", ") +
+        (b.original.some(([iid]) => iid === b.instructor) ? " · unchanged" : ""))] : []),
       el("p", slot.review_state + " · " + b.origin + " · " + (b.lock ? "Locked · " + b.lock : "Unlocked")),
     );
     if (slot.invalid[cid]) article.append(el("strong", "Invalid · " + slot.invalid[cid]));

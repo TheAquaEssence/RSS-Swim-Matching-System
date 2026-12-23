@@ -1,7 +1,8 @@
 """Explain completed fixed-roster proposals using the pool from the same run."""
 
-from .fixed_class_workflow import _compute_class_scores, _notes_block_instructor
+from .fixed_class_workflow import _compute_class_scores
 from .hard_constraints import instructor_qualification_gaps
+from .qualifications import PERMISSIONS
 from .phase2_cpsat import _resolve_min_auto_assign_score
 
 
@@ -16,6 +17,7 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
     """Describe the first decisive blocker and retain other observed constraints."""
     gaps = set()
     qualified = []
+    unverified = []
     for instructor in instructors:
         missing = [
             (str(swimmer.swimmer_id), qualification)
@@ -25,19 +27,15 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         gaps.update(missing)
         if not missing:
             qualified.append(instructor)
-
-    blocked_ids = set()
-    eligible = []
-    for instructor in qualified:
-        blocked = {str(s.swimmer_id) for s in members if _notes_block_instructor(s, instructor)}
-        blocked_ids.update(blocked)
-        if not blocked:
-            eligible.append(instructor)
+        elif all(getattr(instructor, PERMISSIONS[gap]) is None for _, gap in missing):
+            # Confirming these unknown permissions could staff the booking.
+            unverified.append({"instructor_id": str(instructor.instructor_id),
+                               "qualifications": sorted({gap for _, gap in missing})})
 
     details = {
         "usable_instructor_count": len(instructors),
         "qualified_instructor_count": len(qualified),
-        "eligible_instructor_count": len(eligible),
+        "eligible_instructor_count": len(qualified),
     }
     if gaps:
         details["requirements"] = [
@@ -45,8 +43,6 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
             for s in members for qualification in ("baby", "adult", "adapted")
             if (str(s.swimmer_id), qualification) in gaps
         ]
-    if blocked_ids:
-        details["blocking_swimmer_ids"] = [str(s.swimmer_id) for s in members if str(s.swimmer_id) in blocked_ids]
 
     diagnostic = {"reason_details": details, "flag_codes": []}
     if not instructors:
@@ -56,28 +52,25 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         missing_labels = ", ".join(
             f"{item['qualification']} (swimmer {item['swimmer_id']})" for item in details["requirements"]
         )
+        unknown = ""
+        if unverified:
+            details["unverified_instructors"] = unverified
+            unknown = " Permission unknown: " + ", ".join(
+                f"instructor {item['instructor_id']} ({', '.join(item['qualifications'])})" for item in unverified
+            ) + ". Confirm it to consider them."
         return {
             **diagnostic,
             "reason_code": "qualification_failure",
             "reason": "No usable instructor meets all teaching qualifications for this booking. "
-                      f"Requirements: {missing_labels}.",
+                      f"Requirements: {missing_labels}.{unknown}",
         }
-    if not eligible:
-        swimmers = ", ".join(details["blocking_swimmer_ids"])
-        return {
-            **diagnostic,
-            "reason_code": "request_exclusion",
-            "reason": "Blocking instructor requests rule out every qualified instructor for this booking. "
-                      f"Requests apply to swimmer IDs {swimmers}.",
-        }
-
     competing = [
         {"class_id": str(assignments[i.instructor_id]["class_id"]),
          "match_type": assignments[i.instructor_id]["match_type"]}
-        for i in eligible if i.instructor_id in assignments
+        for i in qualified if i.instructor_id in assignments
     ]
     details["competing_assignments"] = sorted(competing, key=lambda match: match["class_id"])
-    idle = [i for i in eligible if i.instructor_id not in assignments]
+    idle = [i for i in qualified if i.instructor_id not in assignments]
     if not idle:
         if len(assignments) == len(instructors):
             return {

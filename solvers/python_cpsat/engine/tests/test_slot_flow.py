@@ -1,5 +1,9 @@
 """Minimum-cost flow against exhaustive enumeration and the CP-SAT baseline."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -19,7 +23,17 @@ def test_every_priority_matches_exhaustive_enumeration(kind, optimizer):
         assert assignment in outcomes, (kind, seed)
         assert plan.ranks == expected["ranks"], (kind, seed)
         assert set(plan.shortage.get("affected", ())) == expected["tied"], (kind, seed)
-        if "maximum" in expected:
+        if kind == "incomplete_traits":
+            # Stand-ins steer the comparison but never reach a reported score.
+            real = [m[k] for m in matches.values() for k in
+                    (("swimmer_1_score", "swimmer_2_score") if m["type"] == "pair" else ("compatibility_score",))]
+            real = [v for v in [*real, *(k["compatibility_score"] for k in case.kept)] if v is not None]
+            if plan.quality:
+                assert plan.quality["assessed_count"] == len(real)
+                assert plan.quality["minimum"] == min(real)
+            else:
+                assert all(m["compatibility_score"] is None for m in matches.values())
+        elif "maximum" in expected:
             scale = expected["assessed"] * 100
             assert plan.quality["assessed_count"] == expected["assessed"]
             assert plan.quality["maximum_average"] == expected["maximum"] / scale
@@ -27,6 +41,25 @@ def test_every_priority_matches_exhaustive_enumeration(kind, optimizer):
             assert plan.quality["minimum"] == expected["minimum"] / 100
         else:
             assert not plan.quality
+
+
+def test_missing_traits_neither_win_nor_lose_a_booking():
+    """The instructor without a score ranks at the booking's average, never at zero or full marks."""
+    for others, chosen in (((90, 40), "0001"), ((66, 64), "0001")):
+        case = make_slot("no_history", 1, 0, staff=3)
+        case.singles, case.pairs, case.kept = [(case.singles or case.pairs)[0][:2]], [], []
+        swimmer = case.singles[0][1]
+        swimmer.swimmer_type_id, swimmer.age, swimmer.has_special_needs = "1", 8, False
+        case.singles[0][0].swimmer_2_id = None
+        case.staff[2].primary_color_id = None
+        for coach, score in zip(case.staff, (*others, 100)):
+            case.scores[swimmer.swimmer_id, coach.instructor_id] = score
+        for optimizer in ("flow", "cp_sat"):
+            (match,), plan = (lambda r: (r[0].values(), r[1]))(solve(case, optimizer))
+            assert match["instructor_id"] == chosen
+        case.staff = [case.staff[2]]
+        (match,), plan = (lambda r: (r[0].values(), r[1]))(solve(case, "flow"))
+        assert match["compatibility_score"] is None and not plan.quality
 
 
 def _every_match(allowed):
@@ -135,3 +168,10 @@ def test_time_limit_fails_instead_of_returning_an_unproven_result():
 def test_unknown_optimizer_is_rejected():
     with pytest.raises(ValueError, match="Unknown fixed-slot optimizer"):
         solve(make_slot("full", 2, 1), "greedy")
+
+
+def test_the_comparison_script_runs_both_optimizers():
+    script = Path(__file__).resolve().parents[4] / "scripts" / "compare_slot_optimizers.py"
+    done = subprocess.run([sys.executable, str(script), "--sizes", "4", "--seeds", "1", "--repeats", "1", "--kinds", "full"],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]

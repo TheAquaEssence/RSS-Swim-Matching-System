@@ -109,6 +109,7 @@ def _get_unassigned_reason(swimmer, instructors):
         # With no capabilities, the gaps are everything this swimmer requires.
         required = qualification_gaps(
             age=swimmer.age,
+            age_needs=swimmer.age_needs,
             has_special_needs=swimmer.has_special_needs is not False,
             can_teach_babies=False,
             can_teach_adults=False,
@@ -445,7 +446,7 @@ def main(argv=None):
                 preassigned_count=sum(1 for m in continuity_matches if m.get('match_type') == 'pre-assigned'),
             )
             report_path = os.path.join(job_dir, 'report.txt')
-            if partial.diagnostics or partial.excluded_instructors:
+            if partial.diagnostics or partial.incomplete_instructors:
                 report += '\n\nMissing information review\n'
                 report += '\n'.join(
                     f"Swimmer {sid}: {item['reason']}"
@@ -453,7 +454,7 @@ def main(argv=None):
                 )
                 report += '\n' + '\n'.join(
                     f"Instructor {item['instructor_id']}: missing {', '.join(item['missing_fields'])}"
-                    for item in partial.excluded_instructors
+                    for item in partial.incomplete_instructors
                 )
             if use_fixed_class_rosters:
                 report += "\n" + "\n".join(
@@ -492,6 +493,7 @@ def main(argv=None):
                 styles_path=resolve(ref.get('instructor_styles', '')),
                 types_path=resolve(ref.get('swimmer_types', '')),
                 review_profiles=review_profiles,
+                assessed_ages={sid: (s.age, s.age_needs) for sid, s in loader.swimmers.items()},
             )
 
             total_assigned = sum(
@@ -587,7 +589,7 @@ def main(argv=None):
                     if displaced:
                         entry["displaced_continuity"] = displaced
                     for key in ("decision_reasons", "shortage", "history_measure", "num_sessions", "returning_swimmers",
-                                "swimmer_1_score", "swimmer_2_score"):
+                                "swimmer_1_score", "swimmer_2_score", "traits_missing"):
                         if key in m:
                             entry[key] = m[key]
                 if familiar:
@@ -635,12 +637,12 @@ def main(argv=None):
                 "summary": summary,
                 "matches": serialized_matches,
                 "unassigned": serialized_unassigned,
-                "excluded_instructors": partial.excluded_instructors,
+                "incomplete_instructors": partial.incomplete_instructors,
                 "unassigned_groups": list(partial.groups.values()),
                 "warnings": [group['reason'] for group in partial.groups.values()] + [
-                    f"Instructor {item['instructor_id']} excluded: missing "
-                    + ', '.join(item['missing_fields'])
-                    for item in partial.excluded_instructors
+                    f"Instructor {item['instructor_id']}: profile incomplete, missing "
+                    + ', '.join(item['missing_fields']) + ". Available where every needed permission is confirmed."
+                    for item in partial.incomplete_instructors
                 ],
             }
             logger.info(

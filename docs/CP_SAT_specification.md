@@ -19,7 +19,7 @@ There is one Boolean per class and instructor combination. Individual and
 pair variables share instructor capacity. A pair always occupies one seat.
 
 Each class and instructor has an upper bound of one assignment. An equality
-would make understaffed slots infeasible. Qualification failures, exclusions,
+would make understaffed slots infeasible. Qualification failures
 and invalid pairs force the corresponding variables to zero. An explicit
 compatibility floor applies to new matches. The default floor is zero.
 
@@ -85,7 +85,7 @@ the priority order.
 
 | Priority | How flow enforces it |
 | --- | --- |
-| Eligibility, exclusions, Keep | Ineligible arcs never exist. Kept bookings and instructors are removed first. |
+| Eligibility and Keep | Ineligible arcs never exist. Kept bookings and instructors are removed first. |
 | Coverage, then each claim rank | One flow per rank. Its node prices identify every assignment with the same optimum, and later stages can use only those. |
 | Claims in unlike units | Intersect the best assignments of each group and test whether a flow remains. |
 | Shortage draw | Residual paths find bookings that can still vary. Flows then follow the draw order. |
@@ -113,7 +113,8 @@ and the weakest score. When several assignments are equal under every rule,
 each picks one reproducibly, but not necessarily the same one. The recorded
 alternative and the minimum before fairness can then differ too. Even when
 the final assignment agrees, a tie at the maximum-average stage can change
-which bookings show a fairness explanation.
+which bookings show a fairness explanation. A tie before the familiarity
+preference can likewise change which reassignments are explained.
 
 **Rollback.** Set `fixed_optimizer` to `cp_sat` in
 [config.py](../solvers/python_cpsat/engine/config.py) and rebuild. For a single
@@ -132,7 +133,7 @@ bonus while its secondary style differentiates instructors.
 
 The [scorer](../core/scoring/compatibility_scorer.py) combines the two swimmers'
 scores with a harmonic mean. For example, 90 and 30 yield 45. A weak fit
-pulls the pair down, and a zero gives zero before any request bonus.
+pulls the pair down, and a zero gives zero. General notes do not affect the score.
 Use the [weights and bounds](../core/scoring/config.py) and
 [scoring tests](../core/scoring/tests/test_compatibility_scorer.py) for exact
 calculations. Confidence is calculated after matching and cannot change the

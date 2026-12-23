@@ -23,7 +23,9 @@ import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
-from backend.student_conversion import normalize_needs, normalize_request
+from backend.student_conversion import normalize_needs
+from core.age import parse_day
+from core.instructor_profile import PROFILE_FIELDS, is_placeholder
 from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID, NON_RESPONSE_SWIMMER_TYPE_NAME
 from backend.instructor_source_schema import (
     CERTIFICATION_PROFILE_COLUMNS,
@@ -104,6 +106,20 @@ def _parse_age(age_str: str) -> float | str:
         except ValueError:
             return ""
     return age if 0 <= age <= 100 else ""
+
+
+def _age_evidence(row: dict, age: float | str) -> dict[str, str]:
+    """Keep the precision and birth date an older export supplies. It has no reference date."""
+    text = (row.get("Age") or "").strip()
+    raw = (row.get("DOB") or "").strip()
+    born = _parse_partner_date(raw) if raw else ""
+    if parse_day(born) is None:
+        born = ""
+    precision = ""
+    if age != "":
+        precision = "months" if re.search("[a-z]", text, re.IGNORECASE) else "decimal_years" if "." in text else "years"
+    return {"dob": born, "age_precision": precision, "age_reference_date": "",
+            "age_capture": "" if precision else "blank" if not text else "failed"}
 
 
 def _split_instructors(raw: str) -> list[str]:
@@ -202,10 +218,11 @@ CLASSES_INTERNAL_HEADERS = [
     "cat_2",        # No source in partner export — left blank
     "start_date",
     "end_date",
+    "booking_type",
 ]
 
 
-def import_classes(partner_csv_text: str) -> tuple[str, list[str]]:
+def import_classes(partner_csv_text: str, *, verified_sizes: bool = False) -> tuple[str, list[str]]:
     """
     Convert a partner Classes.csv string into the internal classes.csv format.
 
@@ -306,6 +323,9 @@ def import_classes(partner_csv_text: str) -> tuple[str, list[str]]:
                 "cat_2":           "",
                 "start_date":      _parse_partner_date(row.get("Start Date", "")),
                 "end_date":        _parse_partner_date(row.get("End Date", "")),
+                # An older export can derive Size from the class name. Leave its type open.
+                "booking_type":    {"1": "private", "2": "semi-private"}.get(
+                    row.get("Size", "").strip(), "unknown") if verified_sizes else "",
             }
             if assignment_key in seen_assignments:
                 if converted != seen_assignments[assignment_key]:
@@ -336,10 +356,15 @@ SWIMMERS_INTERNAL_HEADERS = [
     "age",
     "has_special_needs",
     "special_needs_details",
-    "notes",
     "pair_id",
     "registered_class_name",
-    "adapted_precaution",
+    # Evidence behind the values above. See core/age.py and core/rss_level.py.
+    "dob",
+    "age_precision",
+    "age_reference_date",
+    "age_capture",
+    "support_evidence",
+    "rss_evidence",
 ]
 
 
@@ -365,11 +390,14 @@ def import_students(
     special_needs_capture: Mapping[str, bool] | None = None,
     preserve_missing: bool = True,
     allow_class_level_inference: bool = False,
+    evidence: Mapping[str, Mapping[str, str]] | None = None,
 ) -> tuple[str, list[str]]:
     """Convert active Jackrabbit students and return operator review messages.
 
     Optional capture evidence is keyed by the exact student ID. True confirms
     capture, False indicates failure. Version 1 supplies no such evidence.
+    Version 3 supplies normalized age and skill evidence. General notes are
+    never imported, because matching does not use them.
     The two legacy policy keywords remain accepted for callers of the old
     adapter. Neither can enable fabricated defaults or class inference.
     """
@@ -422,36 +450,33 @@ def import_students(
         if verified_capture_statuses:
             # Only the versioned bundle validator verifies text/status consistency.
             captured = row["Special Needs Capture Status"] in {"captured", "blank"}
-            if row["Notes Capture Status"] not in {"captured", "blank"}:
-                warnings.append(f"{label}: Notes unavailable. Verify instructor requests before matching.")
         needs, details = normalize_needs(row, special_needs_col, captured)
-        precaution = False
+        support_evidence = ""
         if verified_capture_statuses:
             special, disabilities = (support or {}).get(
                 swimmer_id, (row["Special Needs Capture Status"], "not_captured")
             )
+            support_evidence = f"special_needs:{special},disabilities:{disabilities}"
             if "captured" in (special, disabilities):
                 needs = True
             elif (special, disabilities) == ("blank", "blank"):
                 needs = False
             else:
-                needs, precaution = "", True
+                needs = ""
             if needs is not False:
                 problem = "Data capture failed. " if "failed" in (special, disabilities) else ""
-                decision = "Unknown. " if precaution else ""
+                decision = "Unknown. " if needs == "" else ""
                 warnings.append(f"{label}: {problem}Special Needs {special}, Disabilities {disabilities}. "
                                 f"{decision}Use adapted-qualified staff only.")
         elif needs == "":
-            warnings.append(f"{label}: review Special Needs and confirm whether adapted teaching is required.")
-        notes, request_warning = normalize_request(row.get("Notes"))
-        if request_warning:
-            warnings.append(f"{label}: {request_warning}")
+            warnings.append(f"{label}: adapted requirement unknown. Use adapted-qualified staff until confirmed.")
 
         age = _parse_age(row.get("Age") or "")
-        if age == "":
-            warnings.append(f"{label}: enter a valid Age in years (0–100) for this booking.")
+        details_known = dict((evidence or {}).get(swimmer_id) or _age_evidence(row, age))
+        if age == "" and not details_known["dob"]:
+            warnings.append(f"{label}: age unknown. Use staff qualified for babies and adults until confirmed.")
         skill_level = _parse_exported_skill_level(row)
-        if skill_level == "":
+        if skill_level == "" and not details_known.get("rss_evidence"):
             unresolved_levels += 1
             warnings.append(f"{label}: enter the current RSS skill_level (1–12) for this booking.")
 
@@ -463,11 +488,11 @@ def import_students(
             "skill_level": skill_level,
             "age": age,
             "has_special_needs": needs,
-            "adapted_precaution": "1" if precaution else "",
             "special_needs_details": details,
-            "notes": notes,
             "pair_id": "",
             "registered_class_name": (row.get("Current Classes") or "").strip(),
+            "support_evidence": support_evidence,
+            **details_known,
         })
         imported += 1
 
@@ -577,17 +602,15 @@ def import_instructors(partner_csv_text: str) -> tuple[str, list[str]]:
             )
 
         first_name, last_name = _split_person_name(raw_name)
-        incomplete = (
-            (row.get("profile_source") or "").strip() not in {"", "0"}
-            or (row.get("used_default_profile") or "").strip().lower() not in {"", "0", "false", "no", "n"}
-        )
+        incomplete = placeholder = is_placeholder(row)
 
         profile: dict[str, int | str] = {}
         for field in STYLE_COLOR_PROFILE_COLUMNS:
-            profile[field] = _parse_profile_id(row.get(field))
+            # Nobody confirmed the values of a marked row.
+            profile[field] = "" if placeholder else _parse_profile_id(row.get(field))
             incomplete = incomplete or profile[field] == ""
         for field in CERTIFICATION_PROFILE_COLUMNS:
-            profile[field] = _parse_profile_flag(row.get(field))
+            profile[field] = "" if placeholder else _parse_profile_flag(row.get(field))
             # The export need not state these two. An unreadable value still needs review.
             optional = field in {"is_team_captain", "can_teach_NL"} and not str(row.get(field) or "").strip()
             incomplete = incomplete or (profile[field] == "" and not optional)
@@ -598,7 +621,8 @@ def import_instructors(partner_csv_text: str) -> tuple[str, list[str]]:
             "last_name": last_name,
             **profile,
             "used_default_profile": int(incomplete),
-            "profile_source": int(incomplete),
+            # Partly known profiles keep their values. Only empty ones stay unconfirmed.
+            "profile_source": (2 if any(profile[f] != "" for f in PROFILE_FIELDS) else 1) if incomplete else 0,
             # Class-supplemented identities have no active staff selection.
             "available_for_slot": int(status.lower() == "active"),
         })

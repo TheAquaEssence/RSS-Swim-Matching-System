@@ -10,10 +10,13 @@ from backend.csv_import import import_classes, import_students, is_partner_class
 from backend.history_reduction import reduce_database_history
 from backend.services.assignment_choice import existing_assignments
 from backend.services.instructor_pool import prepare_instructor_pool
+from backend.services.swimmer_review import resolve_source_levels
 from backend.spreadsheet_import import read_tabular_file_text
 from core.roster_scope import InputValidationError, validate_csv_shape, validate_single_slot
 from solvers.python_cpsat.engine.data_loader import DataLoader
-from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster, validate_membership
+from solvers.python_cpsat.engine.partial_roster import (
+    instructor_trait_ids, prepare_partial_roster, validate_membership,
+)
 
 
 RUN_SOURCES = ("classes", "swimmers", "instructors", "historical_pairings")
@@ -61,7 +64,7 @@ def validate_sources(paths, settings, resolve):
 
 def read_source_text(path, key):
     if key == "swimmers" and path.suffix.lower() == ".csv":
-        # Keep line breaks in request notes and descriptions during conversion.
+        # Keep line breaks in descriptions during conversion.
         text = path.read_text(encoding="utf-8-sig", newline="")
     else:
         text = read_tabular_file_text(path)
@@ -113,7 +116,7 @@ def _preview_csv(path, key, directory, detect, convert):
     return destination
 
 
-def _preview_pool(path, using_db, repository, directory):
+def _preview_pool(path, using_db, repository, directory, trait_ids):
     profiles = None
     if using_db:
         try:
@@ -125,12 +128,12 @@ def _preview_pool(path, using_db, repository, directory):
             raise InputValidationError("Cannot load saved profiles. Check the instructor database.") from exc
     destination = directory / "pool.csv"
     try:
-        prepare_instructor_pool(path, destination, [], profiles)
+        review = prepare_instructor_pool(path, destination, [], profiles, trait_ids)
     except ValueError as exc:
         raise InputValidationError(
             "Check the available instructor pool for missing or duplicate IDs and invalid rows."
         ) from exc
-    return destination
+    return destination, review
 
 
 def instructor_reference_paths(settings, resolve):
@@ -149,27 +152,25 @@ def _check_slot(paths, settings, resolve, repository, directory):
     validate_sources(paths, settings, resolve)
     using_db = settings.get("use_db_instructors", False)
     swimmers = preview_swimmers(paths["swimmers"], directory)
-    pool = _preview_pool(paths["instructors"], using_db, repository, directory)
+    if resolved := resolve_source_levels(
+        read_source_text(Path(swimmers), "swimmers"), read_source_text(Path(classes), "classes")
+    ):
+        swimmers = directory / "swimmers_reviewed.csv"
+        swimmers.write_text(resolved, encoding="utf-8", newline="")
+    references = instructor_reference_paths(settings, resolve)
+    pool, review = _preview_pool(paths["instructors"], using_db, repository, directory, instructor_trait_ids(*references))
     partial = prepare_partial_roster(
         classes, swimmers, pool, None, directory,
-        reference_paths=instructor_reference_paths(settings, resolve), require_fixed_roster=True, preview=True,
+        reference_paths=references, require_fixed_roster=True, preview=True,
     )
     usable = len(reader._read_csv(partial.paths["instructors"], "instructors"))
-    excluded = len(partial.excluded_instructors)
+    incomplete = len(partial.incomplete_instructors)
+    disputed = sum(bool(item["conflicts"]) for item in review)
     groups = list(partial.groups.values())
-    if not usable and excluded:
-        for row in bookings:
-            if row["class_id"] not in partial.groups:
-                groups.append({
-                    "class_id": row["class_id"],
-                    "ids": [row[key].strip() for key in ("swimmer_1_id", "swimmer_2_id") if row.get(key, "").strip()],
-                    "reason": "No complete available instructor profiles. Check the selected pool.",
-                    "missing_information": {"class": ["available_instructors"]},
-                })
     unregistered = [
         sid for sid, detail in partial.diagnostics.items() if "class_id" not in detail
     ]
-    needs_review = bool(groups or unregistered or excluded or usable < len(bookings))
+    needs_review = bool(groups or unregistered or incomplete or disputed or usable < len(bookings))
     return {
         "status": "partial" if needs_review else "ready",
         "can_generate": True,
@@ -177,7 +178,8 @@ def _check_slot(paths, settings, resolve, repository, directory):
         "incomplete_groups": groups,
         "unregistered_swimmer_ids": unregistered,
         "existing_assignment_count": len(assignments),
-        "pool": {"mode": "database" if using_db else "csv", "usable": usable, "excluded": excluded},
+        "pool": {"mode": "database" if using_db else "csv", "usable": usable, "incomplete": incomplete,
+                 "disputed": disputed},
     }
 
 

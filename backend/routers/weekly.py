@@ -13,14 +13,17 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal, NotRequired, TypedDict
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from backend import assessment_store
+from backend.history_reduction import history_csv, history_records
 from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES
-from backend.services import review_actions, review_reports, single_review
+from backend.services import import_adjustments, import_summary, review_actions, review_reports, run_history, single_review
 from backend.services.booking_review import staff_names
 from backend.services.generation_service import GenerationService
 from backend.request_validation import read_body
@@ -29,9 +32,17 @@ from backend.services.slot_review import Confirmation, Selection, describe_slots
 from backend.services.source_readiness import instructor_reference_paths, selected_path
 from backend.services.weekly_matching import SUMMARY_FIELDS, generate_slot, prepare_week, slot_folder
 from core.reference_snapshot import REFERENCE_KEYS
+from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids, instructor_trait_names
 
 
-def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
+class SaveHistory(TypedDict):
+    version: str
+    selected: list[list[str]]
+    decisions: dict[str, Literal["stored", "incoming", "confirm_verified"]]
+    operator: NotRequired[str]
+
+
+def create_weekly_router(services, create_service, rate_limit, save_settings, retired_traits=lambda: None) -> APIRouter:
     router = APIRouter(prefix="/api/weekly")
     state = services.state
     jobs = services.paths.jobs_dir
@@ -87,20 +98,45 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
             if report.get("shared") and not inputs_match(stored):
                 return
             current.update(stored)
+            state.student_roster = root / "students.csv"
         except (OSError, ValueError, KeyError, TypeError, RecursionError, sqlite3.Error):
             return
+
+    def saved_assessments():
+        """Freeze the confirmed assessments in this import. Later changes need a new preview."""
+        with state.settings_lock:
+            settings = deepcopy(state.settings)
+        path = create_service().deps.resolve_from_root(selected_path(settings, "swimmer_types"))
+        settings["last_selected_files"]["swimmer_types"] = str(path)
+        known = {row["id"] for row in review_actions.personality_types(settings)}
+        return {sid: row for sid, row in assessment_store.active().items() if row["swimmer_type_id"] in known}
 
     def response():
         return JSONResponse(current.get("report", {}), headers=headers)
 
-    def stage(inputs, monday, choice, saved, source, ids):
-        sessions = []
-        if source == "database":
+    def booked(slots):
+        return {sid for slot in slots for ids in slot.get("membership", {}).values() for sid in ids}
+
+    def history_rows(batch):
+        """This run's relationships for its booked swimmers, before and after staff edits."""
+        root, report = batch["root"], batch["report"]
+        links = root / "links.csv"
+        text = batch["staged"][0].get("history", b"").decode("utf-8-sig") or history_csv([])
+        return run_history.relationships(
+            text, booked(report["slots"]), batch["adjustments"].get("history", []),
+            links.read_text(encoding="utf-8") if links.exists() else "")
+
+    def stage(inputs, monday, choice, saved, source, ids, adjustments=None, sessions=None):
+        # Restaging keeps the history chosen first. Later database changes need a new preview.
+        if source == "database" and sessions is None:
             try:
                 text, sessions = services.repository.history_snapshot(ids)
             except (OSError, sqlite3.Error) as exc:
                 raise ValueError("Cannot read the history database. Refresh sessions.") from exc
             inputs["history"] = text.encode("utf-8")
+            ids = [session["id"] for session in sessions] if ids is None else ids
+        sessions = sessions or []
+        edits = (adjustments or {}).get("history", [])
         root = jobs / f"job_{secrets.token_hex(16)}"
         root.mkdir(mode=0o700, parents=True)
         try:
@@ -109,16 +145,32 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 for name, data in inputs.items():
                     paths[name] = Path(temp) / (name + ".csv")
                     paths[name].write_bytes(data)
+                if edits:
+                    paths["history"] = Path(temp) / "history.csv"
+                    original = inputs.get("history", b"").decode("utf-8-sig")
+                    paths["history"].write_text(run_history.apply_edits(original or history_csv([]), edits),
+                                                encoding="utf-8", newline="")
                 pool = []
                 profiles = services.repository.export_instructors_solver_csv() if saved else None
                 notices = []
+                staff_review: list = []
+                summary: list = []
+                with state.settings_lock:
+                    categories = tuple(state.settings.get("rss_categories", ()))
                 if monday is None:
                     pool = sorted(iid for iid, row in read_instructor_pool(paths["profiles"], notices).items()
                                   if available_for_slot(row))
                     if not pool:
                         raise ValueError("Supply at least one available instructor.")
                     resolved = Path(temp) / "resolved.csv"
-                    prepare_instructor_pool(paths["profiles"], resolved, notices, profiles)
+                    with state.settings_lock:
+                        chosen = deepcopy(state.settings)
+                    traits = instructor_trait_ids(
+                        *instructor_reference_paths(chosen, create_service().deps.resolve_from_root))
+                    trait_names = instructor_trait_names(
+                        *instructor_reference_paths(chosen, create_service().deps.resolve_from_root))
+                    staff_review = prepare_instructor_pool(
+                        paths["profiles"], resolved, notices, profiles, traits, (adjustments or {}).get("profiles"))
                     resolved_rows = read_instructor_pool(resolved, notices)
                     with resolved.open("w", encoding="utf-8", newline="") as stream:
                         writer = csv.DictWriter(stream, fieldnames=list(resolved_rows[pool[0]]))
@@ -129,7 +181,8 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                     paths["profiles"] = Path(temp) / "profiles.csv"
                     paths["profiles"].write_text(profiles, encoding="utf-8", newline="")
                 slots, warnings = prepare_week(paths["bundle"], paths.get("availability"), paths["profiles"],
-                                               monday, root, paths.get("history"))
+                                               monday, root, paths.get("history"),
+                                               adjustments, categories, summary, saved_assessments())
                 warnings.extend(notices)
                 if monday is None:
                     describe_slots(root, slots)
@@ -143,15 +196,29 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                         shutil.copyfile(reference, dest)
                         settings["last_selected_files"][key] = str(dest)
             report = dict(id=root.name, pool=pool, shared=monday is None, monday=monday.isoformat() if monday else "selection", choice=choice, slots=slots,
-                          history="history" in inputs, history_source=source, selected_session_ids=ids, saved=saved, warnings=warnings, phase="preview")
+                          history="history" in inputs or bool(edits), history_source=source, selected_session_ids=ids, saved=saved, warnings=warnings, phase="preview")
             if monday is None:
+                report["import_summary"] = summary
                 report["version"] = secrets.token_hex(16)
                 report["types"] = review_actions.personality_types(settings)
+                for conflict in (c for item in staff_review for c in item["conflicts"]):
+                    names = trait_names.get(conflict["field"].split("_")[1], {})
+                    conflict["labels"] = [names.get(conflict[key], conflict[key]) for key in ("stored", "incoming")]
+                report["staff_review"] = [item for item in staff_review if item["instructor_id"] in pool]
                 report["staff"] = staff_names(resolved_rows[iid] for iid in pool)
             if source == "database":
                 settings["weekly_session_ids"] = ids
             digests = review_actions.fingerprint(root, slots, profiles) if monday is None else None
-            return dict(root=root, report=report, settings=settings, profiles=profiles, sessions=sessions, inputs=digests)
+            batch = dict(root=root, report=report, settings=settings, profiles=profiles, sessions=sessions, inputs=digests,
+                         # Private and in memory only. Lets staff confirm a source value and stage again.
+                         staged=(inputs, choice, saved, source, ids), adjustments=adjustments or {})
+            if monday is None:
+                report["history_edits"] = edits
+                report["history_summary"] = run_history.coverage(
+                    source, sessions, history_rows(batch), booked(slots), sum("membership" in s for s in slots))
+            elif not history_records(inputs.get("history", b"").decode("utf-8-sig") or history_csv([])):
+                warnings.append("No teaching history available. Continuity matching is unavailable.")
+            return batch
         except Exception:
             shutil.rmtree(root, ignore_errors=True)
             raise
@@ -178,15 +245,17 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                     if not data or len(data) > MAX_BUNDLE_BYTES:
                         return error(f"Choose a nonempty {name} file up to 25 MB.")
                     inputs[name] = data
-                source = str(form.get("history_source", "csv" if "history" in inputs else "none"))
-                ids = []
+                source = str(form.get("history_source", "csv" if "history" in inputs else "database"))
+                ids: list[int] | None = []
                 if source == "database":
-                    ids = json.loads(str(form.get("selected_session_ids", "[]")))
-                    if (not isinstance(ids, list) or not ids or
-                            any(type(i) is not int or not 0 < i < 2**63 for i in ids)
-                            or len(ids) != len(set(ids))):
-                        return error("Choose distinct database sessions.")
-                    ids.sort()
+                    ids = None  # Every stored term unless staff narrow it.
+                    if "selected_session_ids" in form:
+                        ids = json.loads(str(form.get("selected_session_ids")))
+                        if (not isinstance(ids, list) or not ids or
+                                any(type(i) is not int or not 0 < i < 2**63 for i in ids)
+                                or len(ids) != len(set(ids))):
+                            return error("Choose distinct database sessions.")
+                        ids.sort()
                 if source not in ("csv", "database", "none") or (source == "csv") != ("history" in inputs):
                     return error("Choose exactly one history source.")
             batch = await run_in_threadpool(stage, inputs, monday, choice, saved, source, ids)
@@ -202,6 +271,7 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
                 shutil.rmtree(current["root"], ignore_errors=True)
             current.clear()
             current.update(batch)
+            state.student_roster = current["root"] / "students.csv"
             return response()
 
     @router.get("")
@@ -295,6 +365,134 @@ def create_weekly_router(services, create_service, rate_limit) -> APIRouter:
             except (OSError, sqlite3.Error):
                 return error("Check local storage and preview again.", 409)
             return response()
+
+    @router.post("/{batch_id}/adjust")
+    async def adjust(batch_id: str, request: Request):
+        body = await read_body(request, import_adjustments.Adjustment)
+        return await run_in_threadpool(restage, batch_id, body)
+
+    def save_profile_choices(review, choices):
+        """Write filled blanks and the file values staff chose. The normal import undo restores them."""
+        updates = import_adjustments.profile_updates(review, choices)
+        if not updates:
+            raise ValueError("Nothing to save. Choose a file value first.")
+        services.repository.save_profile_fields(updates, retired=retired_traits())
+
+    def restage(batch_id, body):
+        with lock:
+            report = current.get("report", {})
+            if (report.get("id") != batch_id or not report.get("shared") or report.get("readonly")
+                    or report["phase"] not in ("preview", "paused", "finished")):
+                return error("Preview the current inputs again.", 409)
+            if body["version"] != report["version"]:
+                return error("Results changed. Refresh the review.", 409)
+            try:
+                if not inputs_match(current):
+                    return error("Inputs changed. Preview the import again.", 409)
+                merged = import_adjustments.merge(current["adjustments"], body, report.get("staff_review", ()),
+                                                  booked(report["slots"]))
+                if labels := body.get("categories"):
+                    remember_categories(report, labels)
+                inputs, choice, saved, source, ids = current["staged"]
+                if body.get("save_profiles"):
+                    if not saved:
+                        raise ValueError("Turn on saved profiles to update them.")
+                    save_profile_choices(report["staff_review"], merged["profiles"])
+                fresh = stage(dict(inputs), None, choice, saved, source, ids, merged, current["sessions"])
+                try:
+                    import_adjustments.carry_over(current, fresh)
+                    review_actions.checkpoint(fresh, fresh["report"])
+                except Exception:
+                    shutil.rmtree(fresh["root"], ignore_errors=True)
+                    raise
+            except (ValueError, csv.Error) as exc:
+                return error(str(exc))
+            except (OSError, sqlite3.Error):
+                return error("Check local storage and preview again.", 409)
+            if any(s["exported"] for s in fresh["report"]["slots"]):
+                pointer = jobs / "latest_week.tmp"
+                pointer.write_text(fresh["root"].name, encoding="ascii")
+                pointer.replace(jobs / "latest_week.txt")
+            old = current["root"]
+            current.clear()
+            current.update(fresh)
+            state.student_roster = current["root"] / "students.csv"
+            shutil.rmtree(old, ignore_errors=True)
+            return response()
+
+    @router.get("/{batch_id}/history")
+    def run_relationships(batch_id: str):
+        with lock:
+            batch = workspace(batch_id)
+            if batch.get("report", {}).get("id") != batch_id or "staged" not in batch or not batch["report"].get("shared"):
+                return error("Preview the current inputs again.", 409)
+            return JSONResponse(dict(rows=history_rows(batch), summary=batch["report"]["history_summary"]),
+                                headers=headers)
+
+    @router.get("/{batch_id}/import-summary")
+    def import_decisions(batch_id: str):
+        """Group recoveries, exclusions, open fields and confirmed changes. Fixed text and IDs only."""
+        with lock:
+            batch = workspace(batch_id)
+            report = batch.get("report", {})
+            if report.get("id") != batch_id or not report.get("shared"):
+                return error("Refresh the current review.", 409)
+            try:
+                found = import_summary.groups(batch["root"], report, batch.get("adjustments", {}))
+            except (ValueError, KeyError, OSError, csv.Error):
+                return error("Could not summarize this import. Preview it again.", 409)
+            return JSONResponse({"groups": found}, headers=headers)
+
+    def correction_text(batch):
+        report = batch["report"]
+        text = run_history.corrections(report.get("history_edits", []), report["slots"])
+        return text if history_records(text) else ""
+
+    @router.get("/{batch_id}/history-corrections")
+    def history_corrections(batch_id: str):
+        """Summarize staff corrections to past teaching. Never lists an assignment."""
+        with lock:
+            batch = workspace(batch_id)
+            if batch.get("report", {}).get("id") != batch_id or not batch["report"].get("shared"):
+                return error("Refresh the current review.", 409)
+            try:
+                text = correction_text(batch)
+                outcomes = services.repository.preview_history_csv(text) if text else []
+            except (ValueError, OSError, sqlite3.Error):
+                return error("Cannot read saved history. Check the corrections and try again.", 409)
+            return JSONResponse({"outcomes": outcomes}, headers=headers)
+
+    @router.post("/{batch_id}/history-corrections")
+    async def save_history_corrections(batch_id: str, request: Request):
+        body = await read_body(request, SaveHistory)
+        return await run_in_threadpool(store_corrections, batch_id, body)
+
+    def store_corrections(batch_id, body):
+        with lock:
+            batch = workspace(batch_id)
+            report = batch.get("report", {})
+            if report.get("id") != batch_id or not report.get("shared") or body["version"] != report.get("version"):
+                return error("Results changed. Refresh the review.", 409)
+            try:
+                text = run_history.select_rows(correction_text(batch), body["selected"])
+                services.repository.import_history_csv(
+                    text, imported_by=body.get("operator") or None, decisions=body["decisions"], origin="staff")
+                outcomes = services.repository.preview_history_csv(correction_text(batch))
+            except (ValueError, csv.Error) as exc:
+                return error(str(exc))
+            except (OSError, sqlite3.Error):
+                return error("Could not save history. Nothing was changed.", 409)
+            return JSONResponse({"outcomes": outcomes}, headers=headers)
+
+    def remember_categories(report, labels):
+        """Save only labels this import actually shows, after staff confirm them."""
+        shown = {slot.get("category") for slot in report["slots"]} - {"", None}
+        if not set(labels) <= shown:
+            raise ValueError("Confirm a category shown in this import.")
+        with state.settings_lock:
+            candidate = dict(state.settings, rss_categories=sorted({*state.settings.get("rss_categories", ()), *labels}))
+            save_settings(candidate)
+            state.settings["rss_categories"] = candidate["rss_categories"]
 
     @router.post("/{batch_id}/run")
     async def run(batch_id: str, tasks: BackgroundTasks, request: Request):

@@ -12,14 +12,16 @@ from fastapi.responses import JSONResponse
 
 from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.generation_service import GenerationService
+from backend.services.run_history import Edit, merge_edits
 
 
 class GenerationRequest(TypedDict, total=False):
     assignment_choice: Literal["keep", "reassign"]
     assignment_fingerprint: NonBlank
     history_source: Literal["csv", "database", "none"]
-    # Only legacy requests without a history source may send null.
+    # Omit to use every stored term. Only requests without a history source may send null.
     selected_session_ids: list[RecordId] | None
+    history_edits: list[Edit]
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class GenerationRouterDependencies:
     finish: Callable[[], None]
     create_service: Callable[[], GenerationService]
     clear_rate_limit: Callable[[], None] = lambda: None
+    release_history: Callable[[str], None] = lambda path: None
 
 
 def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
@@ -40,22 +43,28 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
     async def generate(request: Request):
         body = await read_body(request, GenerationRequest, allow_bodyless=True)
         source = body.get("history_source")
-        ids = body.get("selected_session_ids", [])
-        if source is not None and ids is None:
+        ids = body.get("selected_session_ids")
+        if source is not None and "selected_session_ids" in body and ids is None:
             raise InvalidRequest("'selected_session_ids' must be an array of session IDs")
         if source == "database":
-            if len(set(ids)) != len(ids):
+            if ids is not None and len(set(ids)) != len(ids):
                 raise InvalidRequest("Remove duplicate IDs from 'selected_session_ids'")
-            selected_session_ids = sorted(ids)
+            selected_session_ids = None if ids is None else sorted(ids)
         else:
-            # Legacy requests use the selected CSV or no history, never stored sessions.
+            # With no source named, use the selected CSV or else every stored term.
             selected_session_ids = None if source is None else []
+        try:
+            edits = merge_edits([], body.get("history_edits", []))
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
 
         with deps.settings_lock:
             snapshot = json.loads(json.dumps(deps.get_settings()))
         snapshot["assignment_choice"] = body.get("assignment_choice")
         snapshot["assignment_fingerprint"] = body.get("assignment_fingerprint")
         snapshot["history_source"] = source
+        snapshot["history_edits"] = edits
+        chosen_csv = snapshot["last_selected_files"].get("historical_pairings")
 
         if not snapshot["last_selected_files"].get("classes"):
             return JSONResponse(
@@ -82,6 +91,9 @@ def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
                 request.state.job_id = result.job_id
             if result.status_code == 409:
                 deps.clear_rate_limit()
+            if result.payload.get("ok") and chosen_csv and result.payload.get("history", {}).get("source") == "csv":
+                # A history CSV serves one run. The next one returns to saved history.
+                deps.release_history(chosen_csv)
             return JSONResponse(
                 result.payload,
                 status_code=result.status_code,

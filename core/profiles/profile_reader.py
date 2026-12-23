@@ -14,6 +14,9 @@ from core.reference_values import reference_label
 from core.swimmer_types import coerce_swimmer_type_id
 
 
+NOT_SET = "Not set"
+
+
 def _load_lookup(path: Optional[Union[str, Path]], key_col: str, value_col: str) -> dict:
     """Load a reference CSV and return a dict mapping key_col -> value_col."""
     if path is None:
@@ -76,7 +79,6 @@ def build_swimmer_profile(row, type_lookup: dict) -> dict:
         "age": float(age) if age else None,
         "has_special_needs": _safe_bool(needs) if needs else None,
         "special_needs_details": row.get("special_needs_details", ""),
-        "notes": row.get("notes", ""),
         "pair_id": _safe_int_or_none(row.get("pair_id")),
     }
 
@@ -114,24 +116,24 @@ def build_profiles(
     instructors_df = pd.read_csv(instructors_path, dtype=str, keep_default_na=False)
     instructors = {}
     for _, row in instructors_df.iterrows():
-        pc_id = _safe_id(row["primary_color_id"])
-        sc_id = _safe_id(row["secondary_color_id"])
-        ps_id = _safe_id(row["primary_style_id"])
-        ss_id = _safe_id(row["secondary_style_id"])
+        pc_id = str(row["primary_color_id"]).strip() or None
+        sc_id = str(row["secondary_color_id"]).strip() or None
+        ps_id = str(row["primary_style_id"]).strip() or None
+        ss_id = str(row["secondary_style_id"]).strip() or None
         iid = _safe_id(row["instructor_id"])
         instructors[iid] = {
             "instructor_id": iid,
             "first_name": str(row["first_name"]),
             "last_name": str(row["last_name"]),
-            "name": f"{row['first_name']} {row['last_name']}",
+            "name": f"{row['first_name']} {row['last_name']}".strip() or iid,
             "primary_color_id": pc_id,
-            "primary_color_name": color_lookup.get(pc_id, f"Color {pc_id}"),
+            "primary_color_name": color_lookup.get(pc_id, f"Color {pc_id}" if pc_id else NOT_SET),
             "secondary_color_id": sc_id,
-            "secondary_color_name": color_lookup.get(sc_id, f"Color {sc_id}"),
+            "secondary_color_name": color_lookup.get(sc_id, f"Color {sc_id}" if sc_id else NOT_SET),
             "primary_style_id": ps_id,
-            "primary_style_name": style_lookup.get(ps_id, f"Style {ps_id}"),
+            "primary_style_name": style_lookup.get(ps_id, f"Style {ps_id}" if ps_id else NOT_SET),
             "secondary_style_id": ss_id,
-            "secondary_style_name": style_lookup.get(ss_id, f"Style {ss_id}"),
+            "secondary_style_name": style_lookup.get(ss_id, f"Style {ss_id}" if ss_id else NOT_SET),
             "is_team_captain": _safe_bool(row["is_team_captain"]),
             "can_teach_NL": _safe_bool(row["can_teach_NL"]),
             "can_teach_babies": _optional_bool(row["can_teach_babies"]),
@@ -151,6 +153,7 @@ def write_profiles_json(
     types_path: Optional[Union[str, Path]] = None,
     *,
     review_profiles: Optional[dict] = None,
+    assessed_ages: Optional[dict] = None,
 ) -> str:
     """Build profiles and write them to a JSON file.
 
@@ -169,6 +172,11 @@ def write_profiles_json(
         styles_path=styles_path,
         types_path=types_path,
     )
+
+    # Lesson dates decide the age needs, and a swimmer file alone has no dates.
+    for sid, (shown, needs) in (assessed_ages or {}).items():
+        if sid in profiles["swimmers"]:
+            profiles["swimmers"][sid].update(age=shown, age_needs=needs and list(needs))
 
     if review_profiles:
         profiles["swimmers"].update(review_profiles)

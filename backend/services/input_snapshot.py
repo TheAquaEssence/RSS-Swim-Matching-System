@@ -5,7 +5,10 @@ import json
 import shutil
 from pathlib import Path
 
+from backend.history_reduction import history_csv
+from backend.services.run_history import apply_edits
 from backend.services.source_readiness import (
+    read_source_text,
     selected_path,
     selected_sources,
     synthetic_source,
@@ -45,7 +48,12 @@ def freeze_inputs(
     folder = job / "inputs"
     selected = settings["last_selected_files"]
     csv_path = selected.get("historical_pairings")
-    mode = settings.get("history_source") or ("csv" if csv_path else "none")
+    mode = settings.get("history_source")
+    if mode is None:
+        classes = selected_sources(settings, resolve).get("classes")
+        demo = classes is not None and synthetic_source(classes)
+        mode = "csv" if csv_path else "none" if demo or get_sessions is None else "database"
+    settings["history_source"] = mode
     if mode not in ("csv", "database", "none"):
         raise InputValidationError("Choose CSV, database sessions or no history.")
     if mode == "csv" and not csv_path:
@@ -70,7 +78,7 @@ def freeze_inputs(
         )
     history = {
         "source": mode,
-        "session_ids": ids if mode == "database" else [],
+        "session_ids": ids or [] if mode == "database" else [],
         "sessions": [],
     }
     manifest = {
@@ -106,10 +114,21 @@ def freeze_inputs(
                     "Cannot read the history database. Check storage and refresh sessions."
                 ) from exc
     if mode == "database":
+        history["session_ids"] = [session["id"] for session in history["sessions"]] if ids is None else ids
         destination = folder / "stored_history.csv"
         destination.write_text(text, encoding="utf-8", newline="")
         selected["historical_pairings"] = str(destination)
         manifest["files"]["historical_pairings"] = _record(job, destination, "database")
+    if edits := settings.get("history_edits"):
+        original = selected.get("historical_pairings")
+        text = read_source_text(Path(original), "historical pairings") if original else history_csv([])
+        destination = folder / "edited_history.csv"
+        destination.write_text(apply_edits(text, edits), encoding="utf-8", newline="")
+        if original:
+            manifest["files"]["unedited_history"] = manifest["files"]["historical_pairings"]
+        selected["historical_pairings"] = str(destination)
+        manifest["files"]["historical_pairings"] = _record(job, destination, "staff corrections")
+        history["edits"] = edits
     if any(_signature(path) != before[key] for key, path in sources.items()):
         raise InputValidationError(
             "An input changed while copying. Recheck sources and try again."

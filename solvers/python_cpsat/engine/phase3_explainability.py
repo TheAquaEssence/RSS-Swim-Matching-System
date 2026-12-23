@@ -17,7 +17,7 @@ from core.flags import (
 )
 from core.swimmer_types import is_non_response_swimmer_type
 
-from .booking_scores import member_review, review_label, display_score, individual_scores, score_members, score_summary
+from .booking_scores import member_review, review_label, display_score, individual_scores, score_members, score_summary, traits_complete
 from .config import COMPATIBILITY_REVIEW_THRESHOLD, CONFIDENCE, REVIEW_THRESHOLDS
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
 from .hard_constraints import individual_candidate_is_feasible, instructor_is_qualified
@@ -53,6 +53,8 @@ def generate_explanations(
 
     for match in all_matches:
         instructor = instructors_dict[match['instructor_id']]
+        if "compatibility_score" in match and not traits_complete(instructor):
+            match["traits_missing"] = True
 
         confidence = None
         if "compatibility_score" not in match or match["compatibility_score"] is not None:
@@ -271,24 +273,6 @@ def _has_weak_signals(result: CompatibilityResult) -> bool:
     return False
 
 
-def _check_first_choice(
-    swimmer: Swimmer,
-    instructor_id: EntityId,
-    instructors: List[Instructor],
-    scorer: CompatibilityScorer,
-    style_lookup
-) -> bool:
-    """Check if the assigned instructor was the swimmer's top match."""
-    best_score = -1
-    best_id = None
-    for instr in instructors:
-        s = scorer.score_match_value(swimmer, instr, style_lookup)
-        if s > best_score:
-            best_score = s
-            best_id = instr.instructor_id
-    return best_id == instructor_id
-
-
 # =============================================================================
 # EXPLANATION GENERATION
 # =============================================================================
@@ -357,6 +341,8 @@ def _generate_compatibility_explanation(
     data_loader: DataLoader
 ) -> str:
     """Generate rank-aware explanation for a compatibility match."""
+    if match.get("traits_missing"):
+        return f"Assigned to {instructor.name}. Compatibility unavailable until their colours and styles are complete."
     if None in individual_scores(match):
         return f"Assigned to {instructor.name}. Insufficient information for a complete compatibility score."
     score = match.get('compatibility_score', 0)
@@ -406,7 +392,8 @@ def _explain_individual(
     for alt_instr in instructors:
         if alt_instr.instructor_id != instructor.instructor_id and individual_candidate_is_feasible(swimmer, alt_instr):
             alt_score, _ = score_members([swimmer], alt_instr, scorer, data_loader)
-            alternatives.append((alt_instr, alt_score))
+            if alt_score is not None:
+                alternatives.append((alt_instr, alt_score))
     alternatives.sort(key=lambda x: x[1], reverse=True)
 
     if alternatives:

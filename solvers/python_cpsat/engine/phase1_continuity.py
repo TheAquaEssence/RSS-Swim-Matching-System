@@ -14,7 +14,6 @@ Algorithm:
 from typing import Dict, List, Tuple, Optional, Set
 from .data_loader import Swimmer, Instructor, HistoricalPairing
 from .hard_constraints import instructor_is_qualified, instructor_qualification_gaps, pair_satisfies_constraints
-from .notes_parser import notes_exclude_instructor
 
 
 def continuity_pass(
@@ -53,7 +52,7 @@ def continuity_pass(
         hp.swimmer_id: hp for hp in historical_pairings
     }
 
-    # Build instructor lookup for notes checking
+    # Build instructor lookup for qualification checks
     instructor_lookup: Dict[str | int, Instructor] = {i.instructor_id: i for i in instructors}
 
     # Separate individuals and pairs
@@ -83,11 +82,7 @@ def continuity_pass(
     for swimmer, history in individuals_with_history:
         prev_instructor_id = history.instructor_id
 
-        # Notes suppression: skip continuity if swimmer explicitly avoids this instructor
         instructor = instructor_lookup.get(prev_instructor_id)
-        if instructor and _notes_block_instructor(swimmer, instructor):
-            unmatched_swimmers.append(swimmer)
-            continue
 
         # HC guard: continuity never overrides instructor qualifications.
         match_flags: List[str] = []
@@ -140,11 +135,6 @@ def continuity_pass(
 
             if prev_instr1 == prev_instr2:
                 instr = instructor_lookup.get(prev_instr1)
-                # Either member's avoid/never request rules out the shared instructor.
-                if instr and any(_notes_block_instructor(s, instr) for s in (swimmer1, swimmer2)):
-                    unmatched_swimmers.append(swimmer1)
-                    unmatched_swimmers.append(swimmer2)
-                    continue
                 # HC guard: all instructor qualifications remain hard stops.
                 pair_flags: List[str] = []
                 if instr:
@@ -235,13 +225,6 @@ def _continuity_hc_check(
     if "adapted" in gaps:
         return False, ["continuity_blocked_by_adapted_capability"]
     return True, []
-
-
-def _notes_block_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
-    """Return True if swimmer's notes explicitly avoid/never this instructor."""
-    if not swimmer.notes:
-        return False
-    return notes_exclude_instructor(swimmer.notes, instructor.name)
 
 
 def _separate_swimmers(

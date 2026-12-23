@@ -10,7 +10,6 @@ import re
 import zlib
 
 from core.roster_scope import validate_single_slot
-from solvers.python_cpsat.engine.notes_parser import parse_notes
 
 
 def _check(condition, message):
@@ -73,30 +72,26 @@ def validate_source(root, classes="classes.csv"):
                 _check(1 <= int(s["skill_level"]) <= 12, "Invalid level")
         if len(group) == 2:
             first, second = (swimmers[sid] for sid in group)
-            for field, limit in (("age", 2), ("skill_level", 1)):
-                if first[field] and second[field]:
-                    _check(
-                        abs(float(first[field]) - float(second[field])) <= limit,
-                        f"Invalid pair {cid} exceeds {field} limit",
-                    )
+            if first["skill_level"] and second["skill_level"]:
+                _check(
+                    abs(int(first["skill_level"]) - int(second["skill_level"])) <= 1,
+                    f"Invalid pair {cid} exceeds skill_level limit",
+                )
     return bookings, swimmers, pool
 
 
 def _check_assignment(swimmer, coach):
     _check(
-        all(swimmer[key] for key in ("age", "skill_level", "has_special_needs")),
+        swimmer["skill_level"],
         "Assigned incomplete swimmer",
     )
-    age = float(swimmer["age"])
+    age = float(swimmer["age"]) if swimmer["age"] else None
     for needed, field in (
-        (age < 2.5, "can_teach_babies"),
-        (age >= 18, "can_teach_adults"),
-        (swimmer["has_special_needs"] == "1", "can_teach_adapted"),
+        (age is None or age < 2.5, "can_teach_babies"),
+        (age is None or age >= 18, "can_teach_adults"),
+        (swimmer["has_special_needs"] != "0", "can_teach_adapted"),
     ):
         _check(not needed or coach[field] == "1", f"Missing qualification {field}")
-    requests = parse_notes(swimmer["notes"])
-    excluded = {name.casefold() for name in requests["avoid"] + requests["never"]}
-    _check(_name(coach).casefold() not in excluded, "Excluded instructor")
 
 
 def _pdf_cells(path):

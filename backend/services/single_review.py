@@ -5,6 +5,7 @@ import json
 import secrets
 import shutil
 
+from backend.services.assignment_choice import link_instructors
 from backend.services.booking_review import build_bookings, draft_state, staff_names
 from backend.services.review_actions import fingerprint, personality_types
 from backend.services.slot_review import rows
@@ -53,6 +54,9 @@ def from_job(job, root, settings):
         term=next(iter(terms)) if len(terms) == 1 and all(terms) else "Term missing or conflicting",
         available=len(pool),
         membership=membership,
+        existing=[dict(class_id=r["class_id"], instructors=original) for r in classes
+                  if (original := json.loads(r.get("original_assignments") or "[]"))],
+        linked_instructors={r["class_id"]: ids for r in classes if (ids := link_instructors(r))},
         classes=len(classes),
         bookings=sum(map(bool, membership.values())),
         enrolled=sum(map(len, membership.values())),
@@ -88,6 +92,7 @@ def from_job(job, root, settings):
         warnings=[],
         history_source=manifest["history"]["source"],
         history=(root / "history.csv").exists(),
+        history_edits=manifest["history"].get("edits", []),
         selected_session_ids=manifest["history"]["session_ids"],
         phase="finished",
         version=secrets.token_hex(16),

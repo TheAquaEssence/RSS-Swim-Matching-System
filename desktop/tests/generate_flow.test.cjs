@@ -169,7 +169,7 @@ test("File progress stays distinct from readiness, history checks and partial re
   historyReady = false;
   refresh();
   assert.ok(elements.generateButton.disabled);
-  assert.match(elements.runReadinessStatus.textContent, /history sessions/);
+  assert.match(elements.runReadinessStatus.textContent, /history term/);
   historyReady = true;
   refresh();
   assert.equal(elements.generateButton.disabled, false);
@@ -203,4 +203,30 @@ test("Results filter by padded instructor ID and clear back to all bookings", ()
   assert.equal(controls.resultsFilterSummary.textContent, "2 of 2 results");
   assert.equal(clear.disabled, true);
   assert.equal(search.focused, true);
+});
+
+test("History bulk replacement skips verified counts and individual replacement needs confirmation", () => {
+  const window = { confirm: () => false };
+  vm.runInNewContext(fs.readFileSync(path.join(FRONTEND, "run_history.js"), "utf8"), {
+    window, document: { createElement: fakeElement },
+  });
+  const choices = [];
+  const row = { status: "conflict", swimmer_id: "01", instructor_id: "02", stored: "3", incoming: "4" };
+  const view = window.HistoryTools.outcomes([
+    { ...row, id: "verified", session: "First", verified: "2026-09-07" },
+    { ...row, id: "ordinary", session: "Second" },
+  ], (ids, choice) => choices.push([[...ids], choice]));
+  const buttons = [];
+  function collect(element) {
+    if (element.tag === "button") buttons.push(element);
+    element.children.forEach(collect);
+  }
+  collect(view);
+  buttons.find(button => button.textContent === "Use 1 file values").onclick();
+  const replace = buttons.find(button => button.textContent === "Use file");
+  replace.onclick();
+  assert.deepEqual(choices, [[["ordinary"], "incoming"]]);
+  window.confirm = () => true;
+  replace.onclick();
+  assert.deepEqual(choices[1], [["verified"], "confirm_verified"]);
 });

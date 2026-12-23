@@ -1,6 +1,5 @@
 """Tests for Phase 1: Continuity Matching (v2)."""
 
-import pytest
 from solvers.python_cpsat.engine.data_loader import (
     Swimmer, Instructor, HistoricalPairing
 )
@@ -13,7 +12,7 @@ def _make_swimmer(sid, pair_id=None, age=10.0, special_needs=False):
     return Swimmer(
         swimmer_id=sid, first_name=f"S{sid}", last_name="Test",
         swimmer_type_id=1, skill_level=3, age=age,
-        has_special_needs=special_needs, notes="", pair_id=pair_id
+        has_special_needs=special_needs, pair_id=pair_id
     )
 
 
@@ -193,57 +192,6 @@ class TestContinuityDispute:
         )
         assert disputes == set()  # no dispute — instructor just wasn't available
 
-
-class TestContinuityNotesSuppress:
-
-    def test_avoid_suppresses_continuity(self):
-        """If swimmer notes say 'no [instructor name]', skip continuity for that instructor."""
-        swimmer = Swimmer(
-            swimmer_id=1, first_name="S1", last_name="Test",
-            swimmer_type_id=1, skill_level=3, age=10.0,
-            has_special_needs=False, notes="no I10 Test"
-        )
-        instructor = Instructor(
-            instructor_id=10, first_name="I10", last_name="Test",
-            primary_color_id=1, secondary_color_id=2,
-            primary_style_id=1, secondary_style_id=2,
-            is_team_captain=False, can_teach_NL=True,
-            can_teach_babies=True, can_teach_adults=True,
-            can_teach_adapted=True
-        )
-        history = [_make_history(1, 10, num_sessions=5)]
-        matches, unmatched, available, disputes, _ = continuity_pass(
-            [swimmer], [instructor], history
-        )
-        assert len(matches) == 0
-        assert swimmer in unmatched
-
-
-    def test_exclusion_ignores_case(self):
-        swimmer = _make_swimmer(1)
-        swimmer.notes = "never i10 TEST"
-        instructor = _make_instructor(10)
-        matches, unmatched, available, _, _ = continuity_pass(
-            [swimmer], [instructor], [_make_history(1, 10, num_sessions=5)]
-        )
-        assert matches == []
-        assert unmatched == [swimmer]
-        assert available == [instructor]
-
-    @pytest.mark.parametrize("member, note", [
-        (0, "avoid I100 Test"), (1, "never i100 test"), (1, "no I100 TEST"),
-    ])
-    def test_either_pair_member_excludes_shared_instructor(self, member, note):
-        swimmers = [_make_swimmer(1, pair_id=10), _make_swimmer(2, pair_id=10)]
-        swimmers[member].notes = note
-        instructors = [_make_instructor(100)]
-        history = [_make_history(s.swimmer_id, 100, num_sessions=3) for s in swimmers]
-        matches, unmatched, available, disputes, _ = continuity_pass(
-            swimmers, instructors, history
-        )
-        assert matches == [] and disputes == set()
-        assert unmatched == swimmers
-        assert available == instructors
 
 def _make_nonadapted_instructor(iid):
     """Instructor who is NOT adapted-capable (for HC-2 override tests)."""

@@ -74,7 +74,7 @@ class TestBuildSwimmerProfiles:
         assert swimmer["skill_level"] == 3
         assert swimmer["age"] == 7.0
         assert swimmer["has_special_needs"] is False
-        assert swimmer["notes"] == "afraid of deep water"
+        assert "notes" not in swimmer
 
     def test_resolved_type_name(self, data_dir):
         profiles = build_profiles(

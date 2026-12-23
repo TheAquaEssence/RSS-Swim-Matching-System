@@ -284,9 +284,9 @@ async function exerciseAssignmentWorkflow(application, page, { inputs, appDataPa
     for (const [choice, label] of [["keep", "Keep existing instructors"], ["reassign", "Reassign instructors"],
       ["blank", null]]) {
       const roster = label ? existing : "classes-blank.csv";
-      if (choice === "reassign") await page.locator("#matchingNavLink").click();
-      if (!label) await selectInputs(page, inputs, roster);
       if (choice !== "keep") {
+        // A history CSV covers one completed run, so choose it again.
+        await selectInputs(page, inputs, roster);
         await delay(Math.max(0, GENERATE_INTERVAL_MS - (performance.now() - lastGenerateRequest)));
       }
       const before = requestCount;

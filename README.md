@@ -24,14 +24,16 @@ The booked swimmers on each class row define the group; a swimmer file's legacy
 `pair_id` does not change it.
 Fixed-roster runs match complete groups while leaving groups with missing
 required information intact and unassigned, with specific review reasons.
-A gap over one RSS level or two years holds the pair together for correction. Synthetic tests cover
+A gap over one RSS level holds the pair together for correction. An age gap over
+two years is a warning. Synthetic tests cover
 [partial runs](backend/tests/test_partial_run.py) and
 [pair rejection](backend/tests/test_roster_validation.py). Verification with a
 real Jackrabbit export remains open in
 [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 Missing swimmer type does not block matching: Non-Response / Unknown is used
-and the result is flagged for the manager to allocate a type. Notes are optional.
-Incomplete instructor profiles are excluded. Saved instructor profiles can
+and the result is flagged for the manager to allocate a type. General notes never affect matching.
+Incomplete instructor profiles stay in the pool, and an unknown qualification
+rules them out only for bookings that need it. Saved instructor profiles can
 only supply instructors in the selected pool; trial assignments are not
 automatically saved as teaching history.
 

@@ -28,7 +28,7 @@ PURPOSES = {
 
 def _convert(name, text, stage):
     if name == STUDENTS_FILE:
-        return import_students(text, verified_capture_statuses=True, support=stage.support)
+        return import_students(text, verified_capture_statuses=True, **stage.import_options)
     if name == STAFF_FILE:
         return import_instructors(text)
     if name == PAIRINGS_FILE:
@@ -36,17 +36,17 @@ def _convert(name, text, stage):
             "Only archived enrollment links are used for this history input."
         ]
     classes, warnings = import_classes(text)
-    if stage.held and not next(csv.DictReader(io.StringIO(classes)), None):
+    if stage.unready and not next(csv.DictReader(io.StringIO(classes)), None):
         return None, ["No verified class slot. The selected files are unchanged."]
     # A classes companion contains the verified member IDs even without a pairings CSV.
     links = io.StringIO(newline="")
     writer = csv.DictWriter(links, fieldnames=FILE_HEADERS[PAIRINGS_FILE])
     writer.writeheader()
     for item in stage.evidence.classes:
-        if item.class_id not in stage.held:
+        if item.class_id not in stage.unready:
             for sid in item.roster.student_ids or []:
                 writer.writerow(dict(class_id=item.class_id, swimmer_id=sid, status="active"))
-    roster = build_fixed_roster(classes, links.getvalue(), held=stage.held)
+    roster = build_fixed_roster(classes, links.getvalue(), held=stage.unready)
     return roster.classes_csv, warnings + roster.warnings
 
 

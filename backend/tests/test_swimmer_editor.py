@@ -47,12 +47,12 @@ def test_complete_swimmer_match_and_fresh_import(tmp_path):
     original_bytes = original.read_bytes()
     response = client.post('/api/swimmers/current', json={
         'version': data['version'], 'swimmer_id': '00101',
-        'changes': {'has_special_needs': '0', 'swimmer_type_id': '1', 'notes': 'Synthetic, note'},
+        'changes': {'has_special_needs': '0', 'swimmer_type_id': '1', 'dob': '2018-05-04'},
     })
     assert response.status_code == 200, response.text
     assert original.read_bytes() == original_bytes
     assert response.json()['swimmers'][0]['swimmer_id'] == '00101'
-    assert response.json()['swimmers'][0]['notes'] == 'Synthetic, note'
+    assert response.json()['swimmers'][0]['dob'] == '2018-05-04'
     complete_profile(client, '00301')
     complete_profile(client, '00302')
     result = client.post('/api/generate', json={'selected_session_ids': [], 'assignment_choice': 'reassign'})

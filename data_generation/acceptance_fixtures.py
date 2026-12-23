@@ -12,7 +12,7 @@ from backend import db
 from backend.jackrabbit_bundle import FILE_HEADERS, STUDENTS_FILE
 
 
-UNASSIGNED_CASES = ("qualification_failure", "request_exclusion", "competing_assignment")
+UNASSIGNED_CASES = ("qualification_failure", "competing_assignment")
 
 
 def _write(path, rows):
@@ -189,8 +189,6 @@ def generate(root: Path, seed: int = 11, *, unassigned_case: str | None = None) 
     # exercise each other cause while retaining all eight fixed bookings.
     if unassigned_case == "qualification_failure":
         next(coach for coach in pool if coach["instructor_id"] == "0202")["can_teach_adults"] = 0
-    elif unassigned_case == "request_exclusion":
-        next(swimmer for swimmer in swimmers if swimmer["swimmer_id"] == "0112")["notes"] = "never Coach I0202"
     elif unassigned_case == "competing_assignment":
         pool.append(_coach("0205"))
     random.Random(seed).shuffle(pool)

@@ -83,11 +83,10 @@ def test_fixed_pair_accepts_both_gaps_at_the_limit(tmp_path):
 
 @pytest.mark.parametrize(("level", "age", "message"), [
     ("6", "10", "RSS level between booked swimmers must be at most 1"),
-    ("5", "10.5", "age in years between booked swimmers must be at most 2"),
     ("6", "10.5", "RSS level between booked swimmers must be at most 1"),
     ("6", "", "RSS level between booked swimmers must be at most 1"),
-    ("", "10.5", "age in years between booked swimmers must be at most 2"),
-], ids=["level", "age", "level-before-age", "missing-age", "missing-level"])
+    ("", "10.5", "Missing information: 012: skill_level"),
+], ids=["level", "level-with-age", "missing-age", "missing-level"])
 def test_fixed_pair_reports_first_known_gap(tmp_path, level, age, message):
     response = generate(tmp_path, HEADER + PAIR + SINGLE, level=level, age=age)
     assert response.status_code == 200, response.text
@@ -101,23 +100,22 @@ def test_fixed_pair_reports_first_known_gap(tmp_path, level, age, message):
     assert not held["instructor_id"] and message in held["match_reason"]
 
 
-def test_keep_exclusion(tmp_path):
-    response = generate(tmp_path, HEADER + PAIR.replace(",,", ",031,"),
-                        choice="keep", notes="never Sample Coach")
-    assert response.status_code == 400
-    assert response.json().get("error_kind") == "invalid_input"
-    assert "Reassign" in response.json()["error"]
-
-
-def test_excluded_pair_stays_visible_after_continuity_and_optimization(tmp_path):
-    response = generate(tmp_path, notes="avoid Sample Coach",
-                        history="011,031,Past,2\n012,031,Past,2\n")
-    assert response.status_code == 200
-    assert response.json()["matches"] == []
-    groups = response.json()["unassigned_groups"]
-    assert len(groups) == 1
-    assert groups[0]["ids"] == ["011", "012"] and groups[0]["class_id"] == "001"
-    assert groups[0]["reason"]
+@pytest.mark.parametrize("choice", ["keep", "reassign"])
+def test_notes_leave_every_outcome_identical(tmp_path, choice):
+    """Counts, preferences, exclusions and stored text are all outside matching."""
+    bodies = []
+    for index, note in enumerate(("", "3", "prefer Sample Coach", "never Sample Coach", "avoid sample coach")):
+        folder = tmp_path / str(index)
+        folder.mkdir()
+        roster = HEADER + (PAIR.replace(",,", ",031,") if choice == "keep" else PAIR)
+        response = generate(folder, roster, choice=choice, notes=note, first_notes=note,
+                            history="011,031,Past,2\n012,031,Past,2\n")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert note == "" or note == "3" or note not in response.text
+        bodies.append({key: body.get(key) for key in ("matches", "unassigned", "unassigned_groups", "warnings", "summary")})
+    assert bodies[0]["matches"][0]["instructor_id"] == "031"
+    assert all(body == bodies[0] for body in bodies)
 
 
 def test_blank_level_retains_partial_pair_and_matches_other_booking(tmp_path):
@@ -159,12 +157,24 @@ def _explained_group(response, class_id, ids, code):
 def test_unassigned_capacity_when_all_usable_instructors_are_occupied(tmp_path):
     response = generate(
         tmp_path, HEADER + PAIR + SINGLE,
-        coaches=COACH + "032,Missing,Coach,1,2,1,2,0,0,\n",
+        coaches=COACH,
     )
     group = _explained_group(response, "002", ["013"], "capacity_shortage")
     assert group["reason"] == "All usable instructors are assigned to other bookings."
-    assert response.json()["excluded_instructors"][0]["instructor_id"] == "032"
     assert "missing_required_information" not in group["flag_codes"]
+
+
+def test_unknown_permission_only_limits_bookings_that_need_it(tmp_path):
+    coaches = COACH + "032,Missing,Coach,1,2,1,2,0,0,\n"
+    response = generate(tmp_path / "plain", HEADER + PAIR + SINGLE, coaches=coaches)
+    assert len(response.json()["matches"]) == 2
+    assert response.json()["incomplete_instructors"] == [
+        {"instructor_id": "032", "missing_fields": ["can_teach_adapted"]}]
+    # Pool order never matters, so the only adapted need decides who stays out.
+    response = generate(tmp_path / "adapted", coaches=coaches.replace("1,2,1,2,0,0,1", "1,2,1,2,0,0,0"), needs="1")
+    group = _explained_group(response, "001", ["011", "012"], "qualification_failure")
+    assert group["reason_details"]["unverified_instructors"] == [
+        {"instructor_id": "032", "qualifications": ["adapted"]}]
 
 
 @pytest.mark.parametrize(("first_age", "age", "coaches", "requirements"), [
@@ -175,25 +185,13 @@ def test_unassigned_capacity_when_all_usable_instructors_are_occupied(tmp_path):
 def test_unassigned_qualification_checks_the_whole_pair(tmp_path, first_age, age, coaches, requirements):
     response = generate(
         tmp_path, first_age=first_age, age=age, coaches=coaches,
-        needs="1" if len(requirements) > 1 else "0", first_notes="avoid Sample Coach",
+        needs="1" if len(requirements) > 1 else "0",
     )
     assert response.json()["matches"] == []
     group = _explained_group(response, "001", ["011", "012"], "qualification_failure")
     assert group["reason_details"]["requirements"] == [
         {"qualification": requirement, "swimmer_id": "012"} for requirement in requirements
     ]
-
-
-@pytest.mark.parametrize(("first_notes", "notes", "blocking_id"), [
-    ("avoid Sample Coach", "prefer Sample Coach", "011"),
-    ("prefer Sample Coach", "never Sample Coach", "012"),
-], ids=["first-swimmer", "second-swimmer"])
-def test_unassigned_request_only_counts_blocking_exclusions(tmp_path, first_notes, notes, blocking_id):
-    response = generate(tmp_path, first_notes=first_notes, notes=notes)
-    group = _explained_group(response, "001", ["011", "012"], "request_exclusion")
-    assert group["reason_details"]["blocking_swimmer_ids"] == [blocking_id]
-    assert "Sample Coach" not in group["reason"]
-    assert response.json()["matches"] == []
 
 
 @pytest.mark.parametrize(("choice", "history", "match_type", "label"), [
@@ -270,7 +268,17 @@ def test_combined_result_rejects_swapped_bookings(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("jobs/*/classes_filled.csv"))
 
 
-@pytest.mark.parametrize("fields", [{"level": "6"}, {"age": "10.5"}])
+@pytest.mark.parametrize("choice", ["keep", "reassign"])
+def test_pair_over_two_years_apart_is_assigned_with_a_warning(tmp_path, choice):
+    classes = HEADER + (PAIR.replace(",,", ",031,") if choice == "keep" else PAIR)
+    response = generate(tmp_path, classes, age="10.5", choice=choice)
+    assert response.status_code == 200, response.text
+    match, = response.json()["matches"]
+    assert match["instructor_id"] == "031"
+    assert any("Booking 001 · Booked swimmers are more than two years apart" in w for w in response.json()["warnings"])
+
+
+@pytest.mark.parametrize("fields", [{"level": "6"}])
 def test_reversed_pair_hold(tmp_path, fields):
     classes = HEADER + PAIR.replace("011,012", "012,011") + SINGLE
     response = generate(tmp_path, classes, **fields)

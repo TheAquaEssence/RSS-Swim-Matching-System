@@ -180,7 +180,7 @@
         if (data.status === "complete") return summary;
         return `${summary}. ${saved
           ? "In Manage Instructors, import missing IDs and complete names, colors, styles and qualifications."
-          : "If you have the missing details, choose Edit instructor profiles to add them."} Only complete profiles can teach.`;
+          : "If you have the missing details, choose Edit instructor profiles to add them."} Until then they can teach only bookings whose needed permissions are confirmed, without a compatibility score if colors or styles are missing.`;
       }
       default: throw new Error("Unknown pool status");
     }
@@ -287,6 +287,7 @@
       }
       if (result?.ok && ["classes", "historical_pairings"].includes(purposeKey)) window.AquaHistory?.reset();
       await refreshUiFromHost();
+      if (result?.ok && purposeKey === "historical_pairings") window.AquaHistory?.none();
     });
   }
 

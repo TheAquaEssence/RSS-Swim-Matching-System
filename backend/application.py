@@ -38,6 +38,8 @@ class ApplicationState:
     settings_lock: threading.Lock = field(default_factory=threading.Lock)
     generate_guard_lock: threading.Lock = field(default_factory=threading.Lock)
     last_job_dir: str = ""
+    # Private roster of the current slot import, used to check assessment links.
+    student_roster: Path | None = None
     generate_in_progress: bool = False
     last_generate_started_at: float = 0.0
     last_heartbeat: float = field(default_factory=time.monotonic)

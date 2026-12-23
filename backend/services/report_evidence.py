@@ -38,16 +38,12 @@ FINDINGS = {
         "Complete missing records and regenerate.",
     ),
     "pair_limits": (
-        "Invalid pair age or RSS difference",
+        "RSS levels more than one apart",
         "Verify both profiles and correct the source booking.",
     ),
     "qualification_failure": (
         "No qualified instructor",
         "Verify qualifications or supply eligible staff.",
-    ),
-    "request_exclusion": (
-        "No eligible instructor after exclusions",
-        "Review eligibility and supply eligible staff.",
     ),
     "below_min_auto_assign_score": (
         "Below the assignment threshold",
@@ -67,6 +63,19 @@ ORIGINS = {
 }
 
 
+EVIDENCE = {
+    "age": "Check age evidence",
+    "pair_age": "Check the age difference between booked swimmers",
+    "support": "Restricted staffing. Check the source evidence",
+    "level": "Provisional RSS level. Check the evidence",
+    "assignment_disagreement": "Check conflicting assignment sources",
+    "time_adjusted": "Lesson time adjusted. Check the source time",
+    "booking_type_unknown": "Purchased booking type unknown. No private priority",
+    "placement_confirmed": "Placement confirmed by staff",
+    "recurring_days": "One instructor covers every listed weekday",
+}
+
+
 def missing_fields(entry):
     allowed = {
         "age",
@@ -81,6 +90,7 @@ def missing_fields(entry):
         "completed RSS only",
         "non-RSS evidence",
         "current RSS conflicts with booking",
+        "RSS evidence could change pair eligibility",
         "available_instructors",
     }
     return ", ".join(
@@ -211,8 +221,8 @@ def warnings(entry):
             label = "Continuity dispute. Review competing relationships and locks."
         elif code == "pre_assigned_instructor" and entry["origin"] != "pre-assigned":
             label = "Protected during regeneration"
-        elif code in ("note_requested_assignment", "continuity_excluded"):
-            label = "Review assignment eligibility"
+        elif kind := EVIDENCE.get(code.split("/")[0]):
+            label = kind
         elif code.startswith("continuity_blocked_by_") or "adapted" in code:
             label = "Check instructor qualifications"
         elif code in {

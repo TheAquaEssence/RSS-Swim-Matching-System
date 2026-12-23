@@ -36,8 +36,9 @@ def test_reduced_history_keeps_longer_relationship_first_in_continuity():
     history = [SimpleNamespace(**{**row, 'num_sessions': int(row['num_sessions'])})
                for row in csv.DictReader(io.StringIO(reduced))]
     groups = [(SimpleNamespace(class_id=sid, session="", swimmer_1_id=sid), SimpleNamespace(
-        swimmer_id=sid, swimmer_type_id="1", notes='', age=7, has_special_needs=False)) for sid in ('001', '002')]
-    instructor = SimpleNamespace(instructor_id='010', can_teach_babies=False,
+        swimmer_id=sid, swimmer_type_id="1", age=7, age_needs=None, has_special_needs=False)) for sid in ('001', '002')]
+    instructor = SimpleNamespace(instructor_id='010', primary_color_id='1', secondary_color_id='1',
+                                 primary_style_id='1', secondary_style_id='1', can_teach_babies=False,
                                  can_teach_adults=False, can_teach_adapted=False)
     from solvers.python_cpsat.engine.fixed_class_workflow import compatibility_pass_fixed_rosters
     instructor.first_name, instructor.last_name, instructor.name = "Synthetic", "Coach", "Synthetic Coach"
@@ -120,11 +121,11 @@ def test_ambiguous_history_matches_pair_with_review_flag(tmp_path):
     assert manifest['swimmer_type_color_rankings']['source'] == str(custom_rankings)
 
 
-def test_explanations_honor_case_insensitive_exclusions():
+def test_stored_note_text_never_blocks_an_explanation():
     engine = WhatIfEngine(SimpleNamespace(matches=[]))
     swimmer = dict(age=7, skill_level=3, has_special_needs=False, swimmer_type_id=1, notes="never test coach")
     coach = dict(name="Test Coach", can_teach_babies=True, can_teach_adults=True, can_teach_adapted=True)
-    assert engine.check_constraints(swimmer, coach) == ["excluded by swimmer notes"]
+    assert engine.check_constraints(swimmer, coach) == []
 
 
 def test_current_run_cover_and_confirmed_gaps():

@@ -124,12 +124,12 @@ def test_pair_qualification_decisions(
 @pytest.mark.parametrize(
     "age, needs_adapted, baby_capability, expected",
     [
-        (2.49, True, None, ["missing instructor qualifications", "adapted"]),
-        (2.49, None, False, ["missing swimmer information", "babies"]),
-        (None, True, False, ["adapted", "missing swimmer age"]),
+        (2.49, True, None, ["adapted", "baby teaching permission unknown"]),
+        (2.49, None, False, ["adapted", "babies"]),
+        (None, True, False, ["adapted", "babies"]),
     ],
 )
-def test_replacement_distinguishes_incomplete_fields_from_confirmed_gaps(
+def test_replacement_treats_unknown_swimmer_evidence_as_a_requirement(
     dashboard, age, needs_adapted, baby_capability, expected,
 ):
     swimmer = dict(age=age, has_special_needs=needs_adapted, skill_level=3, swimmer_type_id=1)

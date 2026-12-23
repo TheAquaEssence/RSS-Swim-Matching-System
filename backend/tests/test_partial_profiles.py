@@ -10,7 +10,7 @@ from backend.jackrabbit_bundle import STUDENTS_FILE
 from backend.tests.roster_support import (
     _csv_text, _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
 )
-from backend.tests.test_needs_review import DETAILS, EDITOR, REQUEST, save, selected_run
+from backend.tests.test_needs_review import DETAILS, EDITOR, save, selected_run
 from backend.tests.test_student_normalization import _student
 
 
@@ -34,7 +34,7 @@ def test_descriptive_pair_review_edit_and_reopen(tmp_path, monkeypatch, caplog):
     cues = 'never Grace Coach; "private cues", one\r\ntwo'
     support = "private support ☀"
     files[STUDENTS_FILE] = _csv_text(STUDENTS_FILE, [
-        _student(age="", needs=cues, notes="prefer Grace Coach"),
+        _student(level="", needs=cues, notes="prefer Grace Coach"),
         _student("00102", needs=support, notes="never Robin Coach"),
         _student("00103", needs="0"),
     ])
@@ -60,13 +60,13 @@ def test_descriptive_pair_review_edit_and_reopen(tmp_path, monkeypatch, caplog):
     group, = result["unassigned_groups"]
     assert group["class_id"] == "00201"
     assert group["ids"] == ["00101", "00102"]
-    assert group["missing_information"] == {"00101": ["age"]}
+    assert group["missing_information"] == {"00101": ["skill_level"]}
     job = Path(services.state.last_job_dir)
     saved = (job / "profiles.json").read_bytes()
     pair = [profile(client, sid) for sid in group["ids"]]
     assert [p.get("special_needs_details") for p in pair] == [cues, support]
-    assert [p["notes"] for p in pair] == ["prefer Grace Coach", "never Robin Coach"]
-    assert [p["age"] for p in pair] == [None, 7]
+    assert not any("notes" in p for p in pair)
+    assert [p["skill_level"] for p in pair] == [None, 4]
     for swimmer in pair:
         assert swimmer["has_special_needs"] is True
         assert swimmer["swimmer_type_id"] == "8"
@@ -76,7 +76,7 @@ def test_descriptive_pair_review_edit_and_reopen(tmp_path, monkeypatch, caplog):
         assert swimmer["class_id"] == "00201"
 
     edited = client.post(EDITOR, json={
-        "version": editor["version"], "swimmer_id": "00101", "changes": {"age": "7"},
+        "version": editor["version"], "swimmer_id": "00101", "changes": {"skill_level": "4"},
     })
     assert edited.status_code == 200
     assert Path(services.state.settings["last_selected_files"]["swimmers"]) != source
@@ -88,13 +88,12 @@ def test_descriptive_pair_review_edit_and_reopen(tmp_path, monkeypatch, caplog):
     assert rerun["unassigned"] == []
     match = next(m for m in rerun["matches"] if m["class_id"] == "00201")
     assert [match["swimmer_1_id"], match["swimmer_2_id"]] == group["ids"]
-    assert match["instructor_id"] == "00301"
     for before in pair:
         after = profile(reopened, before["swimmer_id"])
-        assert after["age"] == 7
+        assert after["skill_level"] == 4
         assert "missing_information" not in after
-        for key in ("first_name", "last_name", "swimmer_type_name", "skill_level",
-                    "special_needs_details", "has_special_needs", "notes"):
+        for key in ("first_name", "last_name", "swimmer_type_name", "age",
+                    "special_needs_details", "has_special_needs"):
             assert after[key] == before[key]
     assert source.read_bytes() == original
     assert (job / "profiles.json").read_bytes() == saved
@@ -109,15 +108,16 @@ def test_descriptive_pair_review_edit_and_reopen(tmp_path, monkeypatch, caplog):
 def test_unknown_needs_and_partner_are_independent(tmp_path):
     _, client = selected_run(tmp_path, needs="")
     result = generate(client)
-    assert result["matches"] == []
-    assert result["unassigned_groups"][0]["missing_information"] == {"0002": ["has_special_needs"]}
+    # Only an adapted-qualified instructor may teach while the requirement is unknown.
+    match, = result["matches"]
+    assert match["instructor_id"] == "0004"
+    assert any("0002" in w and "Adapted requirement unknown" in w for w in result["warnings"])
     incomplete = profile(client, "0002")
     partner = profile(client, "0001")
     assert incomplete["has_special_needs"] is None
     assert partner["has_special_needs"] is False
     assert incomplete.get("special_needs_details") == DETAILS
-    assert incomplete["notes"] == REQUEST
-    assert partner["notes"] == partner["special_needs_details"] == ""
+    assert partner["special_needs_details"] == ""
     assert partner["swimmer_type_id"] == "1"
     assert partner["first_name"] == "First"
     assert partner["last_name"] == "Example"
@@ -139,11 +139,9 @@ def test_absent_record_keeps_booking_and_existing_partner(tmp_path):
     assert absent["name"] == "0001"
     assert absent["has_special_needs"] is None
     assert absent.get("special_needs_details") is None
-    assert absent.get("notes") is None
     assert absent["missing_information"] == group["missing_information"]
     partner = profile(client, "0002")
     assert partner.get("special_needs_details") == DETAILS
-    assert partner["notes"] == REQUEST
     assert partner["has_special_needs"] is True
 
 
@@ -157,15 +155,14 @@ def test_optional_columns_can_be_omitted_and_added_during_review(tmp_path):
     original = source.read_bytes()
     assert generate(client)["matches"] == []
     partial = profile(client, "0002")
-    assert partial.get("special_needs_details") == partial.get("notes") == ""
+    assert partial.get("special_needs_details") == ""
     assert partial["skill_level"] is None
     assert partial["swimmer_type_id"] == "8"
     editor = client.get(EDITOR)
     assert editor.status_code == 200
-    saved = save(client, editor.json(), notes=REQUEST, special_needs_details=DETAILS, swimmer_type_id="1")
+    saved = save(client, editor.json(), special_needs_details=DETAILS, swimmer_type_id="1")
     assert saved.status_code == 200
     second = saved.json()["swimmers"][1]
-    assert second["notes"] == REQUEST
     assert second["special_needs_details"] == DETAILS
     assert second["swimmer_type_id"] == "1"
     assert source.read_bytes() == original

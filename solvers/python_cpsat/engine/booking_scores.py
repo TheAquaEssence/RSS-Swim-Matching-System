@@ -3,30 +3,26 @@
 from core.scoring.compatibility_scorer import aggregate_pair_score
 from core.swimmer_types import find_non_response_swimmer_type_id
 from .config import CPSAT
-from .notes_parser import apply_request_bonus, parse_notes
 
 
-def combine(scores, notes, name):
-    known = [(score, note) for score, note in zip(scores, notes) if score is not None]
+def combine(scores):
+    """Average only measured members. A missing score is never a zero."""
+    known = [score for score in scores if score is not None]
     if not known:
-        return dict(score=None, base_score=None, request_bonus=None, assessed_count=0)
-    base = (
-        known[0][0]
-        if len(known) == 1
-        else aggregate_pair_score(known[0][0], known[1][0])
-    )
-    total = apply_request_bonus(
-        base, name, *(parse_notes(note or "") for _, note in known)
-    )
-    return dict(
-        score=total,
-        base_score=base,
-        request_bonus=round(total - base, 2),
-        assessed_count=len(known),
-    )
+        return dict(score=None, assessed_count=0)
+    score = known[0] if len(known) == 1 else aggregate_pair_score(*known)
+    return dict(score=score, assessed_count=len(known))
+
+
+def traits_complete(instructor):
+    """Compatibility needs all four colour and style picks."""
+    return all((instructor.primary_color_id, instructor.secondary_color_id,
+                instructor.primary_style_id, instructor.secondary_style_id))
 
 
 def score_members(members, instructor, scorer, loader):
+    if not traits_complete(instructor):
+        return None, [None] * len(members)
     types = {k: v.swimmer_type_name for k, v in loader.swimmer_types.items()}
     unknown = find_non_response_swimmer_type_id(types)
     scores = [
@@ -35,8 +31,7 @@ def score_members(members, instructor, scorer, loader):
         else scorer.score_match_value(s, instructor, loader.get_style_code)
         for s in members
     ]
-    result = combine(scores, [s.notes for s in members], instructor.name)
-    return result["score"], scores
+    return combine(scores)["score"], scores
 
 
 def individual_scores(match):
@@ -82,7 +77,9 @@ def member_review(match):
     for index, score in enumerate(individual_scores(match), 1):
         key = "swimmer" if match["type"] == "individual" else f"swimmer_{index}"
         sid = match.get(key + "_id")
-        if score is None:
+        if score is None and match.get("traits_missing"):
+            label, action = "Insufficient information", "Complete the instructor's colours and styles"
+        elif score is None:
             label, action = "Insufficient information", "Check the personality assessment"
         elif score < 50:
             label, action = "Priority review", "Preview another instructor or acknowledge this fit"

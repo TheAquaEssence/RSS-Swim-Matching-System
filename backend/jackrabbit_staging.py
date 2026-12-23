@@ -6,12 +6,13 @@ import json
 import re
 import secrets
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE, STAFF_FILE, STUDENTS_FILE
 from backend.jackrabbit_evidence import Evidence, require, unique
 from core.roster_scope import slot_key
+from core.rss_level import pack_skills
 
 
 def new_import_directory(root):
@@ -27,10 +28,19 @@ class Staging:
     evidence: Evidence
     held: dict[str, str]
     warnings: list[str]
+    # Classes without a verified time, and every original link, for the shared review.
+    pending: list[dict] = field(default_factory=list)
+    links: list[dict] = field(default_factory=list)
+    unscheduled: set[str] = field(default_factory=set)
+
+    @property
+    def unready(self):
+        """Everything that cannot enter matching without a staff decision."""
+        return {**dict.fromkeys(sorted(self.unscheduled), "ambiguous or unverified schedule"), **self.held}
 
     def save(self, directory):
         data = self.evidence.model_dump(by_alias=True)
-        data.update(held=self.held)
+        data.update(held=self.unready)
         (directory / "evidence.json").write_text(json.dumps(data), encoding="utf-8")
 
     @property
@@ -41,6 +51,27 @@ class Staging:
     @property
     def support(self):
         return {s.student_id: (s.special_needs.status, s.disabilities.status) for s in self.evidence.students}
+
+    @property
+    def student_evidence(self):
+        """Normalized age and skill evidence for each swimmer, without other source text."""
+        found = {}
+        for item in self.evidence.students:
+            age = item.reported_age
+            found[item.student_id] = {
+                "dob": item.dob.value or "",
+                "age_precision": age.precision or "",
+                "age_reference_date": age.reference_date or "",
+                "age_capture": "" if age.status == "captured"
+                else "failed" if "failed" in (age.status, item.dob.status) else age.status,
+                "rss_evidence": pack_skills(item.skills),
+            }
+        return found
+
+    @property
+    def import_options(self):
+        """Arguments that carry the evidence into the shared student converter."""
+        return dict(support=self.support, evidence=self.student_evidence)
 
 
 def _identifier(value):
@@ -177,8 +208,11 @@ def _stage_classes(stage, files, rows, links):
         if link["status"] == "active":
             active[cid].add(sid)
     csv_ids = {r["Class ID"] for r in rows}
-    if CLASSES_FILE in files:
-        require(active.keys() <= csv_ids)
+    stage.links = [dict(link) for link in links]
+    outside = active.keys() - csv_ids if CLASSES_FILE in files else set()
+    if outside:
+        count = sum(len(active.pop(cid)) for cid in outside)
+        stage.warnings.append(f"{count} active enrollment links outside the exported classes. Excluded.")
     for cid in sorted(csv_ids | set(by_id) | set(active)):
         item = by_id.get(cid)
         if not item:
@@ -205,12 +239,16 @@ def _stage_classes(stage, files, rows, links):
         item = by_id.get(cid)
         if not item:
             excluded.add(cid)
+            row.update(Size="", instructor_id="", Instructors="")
+            stage.pending.append(row)
             continue
         schedule = item.schedule
         if row["Status"].lower() != "active":
             excluded.add(cid)
             stage.held.setdefault(cid, "verify class status")
+            stage.pending.append(row)
             continue
+        verified = True
         try:
             day, _, _ = slot_key(
                 dict(
@@ -231,13 +269,13 @@ def _stage_classes(stage, files, rows, links):
                 raise ValueError
         except ValueError:
             excluded.add(cid)
-            stage.held.setdefault(cid, "ambiguous or unverified schedule")
-            continue
+            stage.unscheduled.add(cid)
+            verified = False
         row.update(
             {
                 "Size": str(item.size.value) if item.size.value in (1, 2) else "",
-                "Start Time": schedule.start_time.value,
-                "End Time": schedule.end_time.value,
+                "Start Time": schedule.start_time.value or "",
+                "End Time": schedule.end_time.value or "",
                 "Start Date": item.start_date.value or "",
                 "End Date": item.end_date.value or "",
             }
@@ -248,8 +286,8 @@ def _stage_classes(stage, files, rows, links):
                     f"Class {cid} — instructor assignment unverified. Review before matching."
                 )
             row.update(instructor_id="", Instructors="")
-        ready.append(row)
-    for cid, reason in stage.held.items():
+        (ready if verified else stage.pending).append(row)
+    for cid, reason in sorted(stage.unready.items()):
         stage.warnings.append(f"Class {cid} held for review — {reason}.")
     if CLASSES_FILE in files:
         _replace(files, CLASSES_FILE, [r for r in ready if r["Class ID"] not in excluded])
@@ -257,7 +295,11 @@ def _stage_classes(stage, files, rows, links):
         _replace(
             files,
             PAIRINGS_FILE,
-            [r for r in links if r["status"] == "archived" or r["class_id"] not in stage.held],
+            [
+                r for r in links
+                if r["status"] == "archived"
+                or r["class_id"] not in stage.unready.keys() | outside
+            ],
         )
 
 

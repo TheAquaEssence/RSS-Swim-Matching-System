@@ -15,7 +15,8 @@ from solvers.python_cpsat.engine.fixed_class_workflow import (
 )
 
 # "unlike_history" is a stress case for claims recorded in different units.
-KINDS = ("ordinary", "full", "shortage", "no_history", "mixed_assessment", "tied", "familiar")
+KINDS = ("ordinary", "full", "shortage", "no_history", "mixed_assessment", "tied", "familiar",
+         "incomplete_traits", "no_traits")
 UNKNOWN_TYPE = "8"
 
 
@@ -58,6 +59,8 @@ def make_slot(kind, bookings, seed, *, staff=None):
             f"{n + 1:04}", "Coach", f"I{n + 1:04}", "1", "2", "1", "2", False, True,
             rng.random() < 0.7, rng.random() < 0.8,
             rng.random() < (0.5 if kind == "unlike_history" else 0.6)))
+        if kind == "no_traits" or kind == "incomplete_traits" and rng.random() < 0.4:
+            setattr(case.staff[-1], rng.choice(("primary_color_id", "secondary_color_id", "secondary_style_id")), None)
     ids = [coach.instructor_id for coach in case.staff]
     unknown = {"mixed_assessment": 0.4, "ordinary": 0.1, "shortage": 0.1}.get(kind, 0)
     term = rng.choice(("Spring", "Fall", ""))
@@ -70,10 +73,8 @@ def make_slot(kind, bookings, seed, *, staff=None):
             number += 1
             sid = f"{number:05}"
             age = rng.choice((8, 8, 8, 8, 9, 2, 19)) if not members else members[0].age
-            avoided = rng.choice(ids)
-            notes = f"avoid Coach I{avoided}" if rng.random() < 0.15 else ""
             members.append(Swimmer(sid, "Swimmer", sid, UNKNOWN_TYPE if rng.random() < unknown else "1",
-                                   3, age, rng.random() < (0.4 if kind == "unlike_history" else 0.15), notes))
+                                   3, age, rng.random() < (0.4 if kind == "unlike_history" else 0.15)))
             for iid in ids:
                 case.scores[sid, iid] = (
                     rng.choice((50, 60, 70)) if kind == "tied"

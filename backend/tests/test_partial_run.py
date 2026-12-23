@@ -14,13 +14,12 @@ from backend.tests.roster_support import (
 )
 
 
-@pytest.mark.parametrize('missing', ['age', 'level', 'needs'])
-def test_missing_member_keeps_pair_unassigned_but_matches_other_group(tmp_path, missing):
+def test_missing_level_keeps_pair_unassigned_but_matches_other_group(tmp_path):
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
-    assert _post_bundle(client, make_bundle(files=mixed_files(missing))).status_code == 200
+    assert _post_bundle(client, make_bundle(files=mixed_files('level'))).status_code == 200
     complete_profile(client, '00301')
-    # The other supplied instructor remains incomplete and must be excluded.
+    # The other supplied instructor stays available with an incomplete profile.
     response = client.post('/api/generate', json={'selected_session_ids': [], 'assignment_choice': 'reassign'})
     assert response.status_code == 200, response.text
     result = response.json()
@@ -28,7 +27,7 @@ def test_missing_member_keeps_pair_unassigned_but_matches_other_group(tmp_path, 
     assert result['matches'][0]['swimmer_id'] == '00103'
     assert {r['swimmer_id'] for r in result['unassigned']} == {'00101', '00102'}
     assert all('missing_required_information' in r['flag_codes'] for r in result['unassigned'])
-    assert result['excluded_instructors'][0]['instructor_id'] == '00302'
+    assert result['incomplete_instructors'][0]['instructor_id'] == '00302'
     job = Path(services.state.last_job_dir)
     with (job / 'classes_filled.csv').open(newline='', encoding='utf-8') as f:
         rows = {r['class_id']: r for r in csv.DictReader(f)}
@@ -49,12 +48,25 @@ def test_missing_member_keeps_pair_unassigned_but_matches_other_group(tmp_path, 
     assert rows['00201']['review_severity'] == 'review'
     assert 'Missing information' in rows['00201']['match_reason']
     profiles = json.loads((job / 'profiles.json').read_text(encoding='utf-8'))
-    assert profiles['swimmers']['00101']['age' if missing == 'age' else 'skill_level' if missing == 'level' else 'has_special_needs'] is None
+    assert profiles['swimmers']['00101']['skill_level'] is None
     pdf = _pdf_cells(job / 'matching_report.pdf')
     assert 'Monday 16:00 to 16:30' in pdf
     assert pdf.count('Class ID') == 2
     assert pdf.count('00201') == 2
     assert pdf.count('00202') == 1
+
+
+@pytest.mark.parametrize('missing', ['age', 'needs'])
+def test_unknown_requirement_restricts_staff_without_holding_the_pair(tmp_path, missing):
+    services = _test_services(tmp_path)
+    client = TestClient(server.create_app(services))
+    assert _post_bundle(client, make_bundle(files=mixed_files(missing))).status_code == 200
+    complete_profile(client, '00301', adapted=0)
+    response = client.post('/api/generate', json={'selected_session_ids': [], 'assignment_choice': 'reassign'})
+    result = response.json()
+    # Nobody holds the needed qualification, so the pair stays visible and unassigned.
+    assert {r['swimmer_id'] for r in result['unassigned']} >= {'00101', '00102'}
+    assert not any('missing_required_information' in r['flag_codes'] for r in result['unassigned'])
 
 
 def test_old_database_instructor_cannot_join_new_import_pool(tmp_path):
@@ -79,7 +91,7 @@ def test_old_database_instructor_cannot_join_new_import_pool(tmp_path):
         assert [r['instructor_id'] for r in csv.DictReader(f)] == ['00302']
 
 
-def test_all_instructors_incomplete_returns_flagged_unassigned_groups(tmp_path):
+def test_unknown_permissions_leave_restricted_bookings_open_and_explained(tmp_path):
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
     assert _post_bundle(client, make_bundle(files=mixed_files(None))).status_code == 200
@@ -88,11 +100,12 @@ def test_all_instructors_incomplete_returns_flagged_unassigned_groups(tmp_path):
     payload = result.json()
     assert payload['matches'] == []
     assert len(payload['unassigned']) == 3
-    assert len(payload['excluded_instructors']) == 2
-    assert all('missing_required_information' in r['flag_codes'] for r in payload['unassigned'])
-    assert all(g['reason_code'] == 'missing_required_information' for g in payload['unassigned_groups'])
+    assert len(payload['incomplete_instructors']) == 2
+    assert all(g['reason_code'] == 'qualification_failure' for g in payload['unassigned_groups'])
     assert all(
-        g['reason_details']['missing_information'].keys() == {'00301', '00302'}
+        g['reason_details']['unverified_instructors'] == [
+            {'instructor_id': iid, 'qualifications': ['adapted']} for iid in ('00301', '00302')
+        ] and 'Permission unknown' in g['reason']
         for g in payload['unassigned_groups']
     )
 
@@ -143,8 +156,8 @@ def test_nameless_student_retains_pair_constraints(tmp_path):
     report = client.get("/api/settings").json()["source_readiness"]
     assert report["can_generate"] and report["status"] == "partial"
     pair = next(g for g in report["incomplete_groups"] if g["class_id"] == "00201")
-    assert "age" in pair["reason"] and pair["ids"] == ["00101", "00102"]
+    assert "first_name" in pair["reason"] and pair["ids"] == ["00101", "00102"]
     response = client.post("/api/generate", json={"assignment_choice": "reassign"})
     assert response.is_success, response.text
     held = next(g for g in response.json()["unassigned_groups"] if g["class_id"] == "00201")
-    assert held["ids"] == pair["ids"] and "age" in held["reason"]
+    assert held["ids"] == pair["ids"] and "first_name" in held["reason"]

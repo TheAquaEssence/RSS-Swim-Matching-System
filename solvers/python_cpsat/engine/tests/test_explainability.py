@@ -39,7 +39,7 @@ def _make_swimmer(sid, type_id=1):
     return Swimmer(
         swimmer_id=sid, first_name=f"S{sid}", last_name="Test",
         swimmer_type_id=type_id, skill_level=3, age=10.0,
-        has_special_needs=False, notes=""
+        has_special_needs=False
     )
 
 
@@ -381,12 +381,12 @@ class TestOutputCSVDisputeColumn:
             'swimmer_1': Swimmer(
                 swimmer_id=1, first_name='Alice', last_name='Able',
                 swimmer_type_id=1, skill_level=3, age=10.0,
-                has_special_needs=False, notes=''
+                has_special_needs=False
             ),
             'swimmer_2': Swimmer(
                 swimmer_id=2, first_name='Bob', last_name='Baker',
                 swimmer_type_id=1, skill_level=3, age=10.0,
-                has_special_needs=False, notes=''
+                has_special_needs=False
             ),
             'instructor_id': 10,
             'instructor_name': 'I10 Test',
@@ -818,7 +818,7 @@ def _make_adapted_swimmer(sid):
     return Swimmer(
         swimmer_id=sid, first_name=f"A{sid}", last_name="Test",
         swimmer_type_id=1, skill_level=3, age=10.0,
-        has_special_needs=True, notes=""
+        has_special_needs=True
     )
 
 

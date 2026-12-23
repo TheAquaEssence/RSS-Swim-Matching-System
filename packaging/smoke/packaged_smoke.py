@@ -270,8 +270,10 @@ def run_assignment_workflow(harness: BackendProcessHarness, work_dir: Path, repo
     last_generate_started = None
     for case in ("keep", "reassign", "blank"):
         roster = "classes-blank.csv" if case == "blank" else assigned_roster
-        if case == "blank":
+        if case != "keep":
+            # A history CSV covers one completed run, so choose it again.
             select(roster)
+        if case == "blank":
             _require(not any(row["instructor_id"] or row["instructor_name"]
                              for row in _class_rows(sources[roster], "source").values()),
                      "the blank-assignment fixture has existing assignments")

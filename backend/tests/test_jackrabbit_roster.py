@@ -58,10 +58,11 @@ def test_imported_pair_stays_together_through_generation_and_export(tmp_path):
     assert rows[0]['instructor_id'] in {'00301', '00302'}
 
 
-@pytest.mark.parametrize('problem', [
-    'oversized', 'duplicate_membership', 'conflicting_class', 'missing_class_id', 'unknown_status',
+@pytest.mark.parametrize('problem,held', [
+    ('oversized', ['00201']), ('duplicate_membership', ['00201', '00202']), ('unknown_status', ['00201']),
+    ('conflicting_class', None), ('missing_class_id', None),
 ])
-def test_ambiguous_groups_fail_before_selected_sources_change(tmp_path, problem):
+def test_ambiguous_groups_are_held_or_fail_before_selected_sources_change(tmp_path, problem, held):
     files = pair_files()
     classes = list(csv.reader(io.StringIO(files[CLASSES_FILE])))[1:]
     links = list(csv.reader(io.StringIO(files[PAIRINGS_FILE])))[1:]
@@ -82,6 +83,13 @@ def test_ambiguous_groups_fail_before_selected_sources_change(tmp_path, problem)
     files[PAIRINGS_FILE] = _csv_text(PAIRINGS_FILE, links)
     services = _test_services(tmp_path)
     result = _post_bundle(TestClient(server.create_app(services)), make_bundle(files=files))
+    if held:
+        assert result.status_code == 200, result.text
+        rows = _selected_csv(services, 'classes')
+        assert [r['class_id'] for r in rows if r['roster_review']] == held
+        assert not any(r['swimmer_1_id'] or r['swimmer_2_id'] for r in rows)
+        assert any('00201 held' in w and '00101' in w for w in result.json()['warnings'])
+        return
     assert result.status_code == 400, result.text
     assert services.state.settings['last_selected_files']['classes'] == ''
 

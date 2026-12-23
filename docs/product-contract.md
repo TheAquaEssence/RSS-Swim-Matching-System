@@ -1,6 +1,6 @@
 # Product contract: instructor assignment for one time slot
 
-For the next build, read the [consolidated matching target](matching-spec.md)
+Read the [consolidated matching target](matching-spec.md)
 and [implementation gaps](matching-implementation-gaps.md) alongside this
 baseline. The target revises slot selection, continuity ordering, handling
 of isolated booking errors, scoring and review. The mandatory eligibility
@@ -36,12 +36,15 @@ and packaged verification in
   choices. Generation uses just the chosen source. Do not mix sources silently
   or automatically save proposals as
   teaching history. Preserve supplied counts when importing history into storage.
-- For Jackrabbit's descriptive Special Needs field, nonblank text means adapted
-  teaching is required and a confirmed blank means no recorded special needs.
-  Preserve the description separately from instructor-request Notes. Absent or
-  failed field capture remains unknown; internal boolean inputs keep their meaning.
+- Check Special Needs and Disabilities separately. Descriptive text in either
+  requires adapted teaching. Only two verified blanks clear the requirement.
+  Incomplete evidence without an affirmative answer leaves the status unknown
+  and requires adapted capability as a precaution. Explicit internal boolean
+  inputs keep their meaning. Ignore general notes throughout matching.
+- Use DOB across applicable dates. When age cannot be established, require
+  both baby and adult capabilities. Preserve the uncertainty for review.
 - Unknown swimmer type remains acceptable. Exporter capture of current RSS level,
-  actual request notes, and stable booked-group membership belongs to the separate
+  support evidence and stable booked-group membership belongs to the separate
   exporter project. The app validates supplied data and never invents groups or levels.
 
 The sections below retain implementation details and prior decision history.
@@ -72,8 +75,8 @@ number of swimmers competing for instructors in one run.
   shift scheduling or an availability-discovery service.
 - Each instructor may teach at most one roster row in the run. Each group
   receives at most one instructor. Do not split a pair to fill spare capacity.
-- Hard qualifications and pairing constraints take priority over continuity,
-  notes, and scores. Continuity never authorizes an unsafe assignment.
+- Hard qualifications and pairing constraints take priority over continuity
+  and scores. Continuity never authorizes an unsafe assignment.
 - After valid Keep assignments, maximize swimmer coverage. Then preserve
   continuity in descending order of individual relationship strength across
   the slot. Either partner may establish a claim. A confirmed private booking
@@ -93,7 +96,8 @@ The current four constraints remain:
 2. A group containing an adapted swimmer needs an adapted-capable instructor.
 3. Swimmers under 2.5 years require baby qualification; swimmers aged 18 or
    older require adult qualification. Check both members of a pair.
-4. Paired swimmers differ by at most one RSS level and two years of age.
+4. Paired swimmers differ by at most one RSS level. An existing pair more than
+   two years apart gets a warning and can still be matched.
 
 The archive assumed valid inputs and balanced file sizes. The release must
 validate IDs, references, group membership, data ranges, and the supported
@@ -104,16 +108,16 @@ The owner confirmed partial matching for missing required information: match
 unaffected bookings, leave affected bookings unassigned, and flag the specific
 missing information for optional manager review and correction. Preserve those
 bookings in results and exports. If either member of a fixed pair is affected,
-keep the entire pair together and unassigned. Instructors with unresolved
-required capabilities must not receive assignments; continue with the usable
-pool and explain any resulting unassigned bookings.
+keep the entire pair together and unassigned. An unknown instructor
+qualification blocks only bookings that need it. Explain any resulting
+unassigned bookings.
 
 The fixed-roster worker now partitions missing swimmer/profile information
 before strict loading and retains affected groups in review output. The manager
 can edit current-run swimmer profiles; the non-RSS level model remains outstanding.
 This does not authorize unsafe assignments,
 guessing identities, or splitting/regrouping pairs. Malformed membership blocks the affected roster. An identifiable pair
-that exceeds either gap stays unassigned with its reason while valid groups proceed. A valid but understaffed
+more than one RSS level apart stays unassigned with its reason while valid groups proceed. A valid but understaffed
 roster likewise returns safe assignments and explicit unstaffed groups.
 
 Do not hardcode the prototype generator's seven-to-nine-instructor range or
@@ -122,25 +126,21 @@ Unused instructors and unstaffed groups must be represented honestly.
 
 ## Input contract and remaining format decision
 
-**8 September scope clarification:** swimmer profiles remain part of the
-imported CSV for now. A persistent swimmer database and cross-run profile reuse
-are deferred until the company clarifies profile requirements. The existing
-current-run CSV editor does not establish a permanent swimmer registry. Missing
-swimmer type uses Non-Response / Unknown and a review flag; it does not block
-matching. Notes are optional.
+Imported profiles and edits belong to the current run. The separate
+assessment store reuses confirmed types by exact Student ID. It stores
+neither names nor dates of birth. Missing types retain equal coverage
+priority and contribute no compatibility score.
 
-Instructors discovered through class records may lack matching profiles. Their
-identity alone must not create qualifications or scoring traits; incomplete
-instructors stay excluded with a completion warning. Do not treat removing all
-class-based identity supplementation as an approved requirement.
+Only supplied staff are available. An incomplete profile can still teach
+when all required permissions are confirmed. Missing traits leave the
+assignment unscored and visible for review.
 
 Non-RSS baby-program levels are set aside pending clarification with the company.
 Do not invent numeric RSS levels or treat resolving that model as the next task.
 
 Swimmer types come from survey information, managed by the RSS program manager.
 The final app must let the manager enter, save and update each swimmer's type.
-Associate that information with the swimmer's stable ID within the run.
-Automatic reuse across runs is deferred under the fresh-run decision below.
+Associate that information with the swimmer's stable ID.
 Until supplied, retain the existing Non-Response / Unknown
 type and review flag. This confirms the need for manager entry; survey sending,
 survey hosting and automatic response integration have not been requested as
@@ -152,8 +152,8 @@ records or editing enrollment membership is not part of this panel.
 
 Owner clarification: use the RSS level the swimmer is currently learning
 (completed RSS 3 and now learning RSS 4 means level 4). Determining that current
-record from multiple or incomplete Jackrabbit skill records remains import work;
-do not automatically add one to a completed level.
+record follows the [RSS evidence rules](matching-spec.md#decision-29--identify-the-current-rss-level).
+Never automatically add one to a completed level.
 
 Instructors enter their baby/adult/adapted teaching capabilities in the app's
 instructor panel. These app-owned fields, rather than an inferred Jackrabbit
@@ -211,11 +211,12 @@ format.
 
 ## Scoring, confidence, and history
 
-**History and recovery.** Each run takes a CSV, explicit database session IDs
-or no history. Empty database selections mean no history. New class selections
-clear the prior choice. A bundle offers only its own archived relationships.
-Database sessions require fresh selection after generating or reopening the app.
-Legacy requests without a source use only a selected file or empty history.
+**History and recovery.** New runs use all saved SQLite terms by default.
+Staff can narrow the selection, use a CSV exclusively for one run or choose
+no history. A new class selection clears a previous CSV choice. Demo rosters
+use matching synthetic inputs only. Single-slot bundle imports can store
+archived enrollment links. These provide no lesson count. See the
+[history contract](teaching-history.md) for snapshots and confirmed updates.
 
 Restoring the latest completed run's results after reopening the app is approved
 work, now implemented through an atomic pointer to the latest successful job.
@@ -226,11 +227,9 @@ remains required after the outstanding workflow implementation work.
 
 Each Jackrabbit export is a fresh run, including a newer export for the same
 slot. Do not merge registered swimmers/fixed groups into a previous run or
-automatically reuse previous run assignments or completion data. Saving and
-reusing information from past runs is deferred. This supersedes the proposed
-cross-run swimmer-data retention requirement. It does not authorize deleting
-existing stored data or removing the instructor panel. Instructor-profile
-persistence is current behavior, not a general run-history feature.
+automatically reuse previous run assignments or completion data. Confirmed assessments,
+instructor profiles and teaching history have separate persistence rules.
+None of them establishes membership in a new roster.
 
 Teaching history remains separate from saved matching results. Generation and
 recovery never create teaching records. The run manifest records source,
@@ -238,8 +237,7 @@ selected session IDs, origins, file hashes and effective configuration.
 Only instructors in the selected pool are available for fixed rosters.
 
 Preserve the shared ranking scorer, current primary/secondary trait weighting,
-DIA handling, pair harmonic mean, and note boosts unless a specific policy
-change is approved. Staff can add and rename colors and teaching styles, then
+DIA handling and pair harmonic mean. General notes never change scores. Staff can add and rename colors and teaching styles, then
 reorder preferences for each swimmer type. Editor saves, matching and
 explainability require exactly one rank for each configured swimmer type and
 item, with ranks 1 through the number of items. Compatibility points and

@@ -70,7 +70,7 @@ def test_partner_warnings_keep_corrections_in_response_only(tmp_path, diagnostic
 
     assert result.status_code == 200
     warnings = result.payload["warnings"]
-    assert any(NAME in warning and "Age" in warning for warning in warnings)
+    assert any(NAME in warning and "age unknown" in warning for warning in warnings)
     records = diagnostics()
     warning, = [record for record in records if record["level"] == "WARNING"]
     assert warning["event"] == "partner_import_warnings"

@@ -21,8 +21,6 @@ def _legal(members, coach):
             return False
         if s.age >= 18 and not coach.can_teach_adults:
             return False
-        if s.notes.casefold() == f"avoid {coach.name}".casefold():
-            return False
     return True
 
 
@@ -139,6 +137,18 @@ def optimal_assignments(case):
     known = {cid: [s.swimmer_id for s in members if s.swimmer_type_id == "1"]
              for cid, members in groups.items()}
 
+    traits = {c.instructor_id: None not in (c.primary_color_id, c.secondary_color_id,
+                                            c.primary_style_id, c.secondary_style_id) for c in case.staff}
+
+    def rounded_mean(values):
+        return (2 * sum(values) + len(values)) // (2 * len(values)) if values else None
+
+    def compared(measure, cid, iid):
+        """Without traits an instructor stands at the average of the booking's scored staff."""
+        if traits[iid]:
+            return measure(cid, iid)
+        return rounded_mean([measure(cid, i) for i in options[cid] if traits[i]])
+
     def booking(cid, iid):
         values = [case.scores[sid, iid] for sid in known[cid]]
         if len(values) == 2:
@@ -147,11 +157,17 @@ def optimal_assignments(case):
 
     kept = [_points(k["compatibility_score"]) for k in case.kept if k["compatibility_score"] is not None]
 
+    def lowest(cid, iid):
+        return min(_points(case.scores[sid, iid]) for sid in known[cid])
+
+    # A booking counts once any instructor who can teach it has a score.
+    known = {cid: ids if any(traits[i] for i in options[cid]) else [] for cid, ids in known.items()}
+
     def total(o):
-        return sum(kept) + sum(booking(c, i) * len(known[c]) for c, i in o.items() if known[c])
+        return sum(kept) + sum(compared(booking, c, i) * len(known[c]) for c, i in o.items() if known[c])
 
     def weakest(o):
-        return min(kept + [_points(case.scores[s, i]) for c, i in o.items() for s in known[c]])
+        return min(kept + [compared(lowest, c, i) for c, i in o.items() if known[c]])
 
     measures = dict(coverage=most, tied=tied, ranks=ranks)
     if any(known[cid] for cid in outcomes[0]):
@@ -164,10 +180,13 @@ def optimal_assignments(case):
         for cid, members in groups.items():
             if cid not in outcomes[0] or not known[cid]:
                 continue
-            top = max(booking(cid, o[cid]) for o in outcomes)
+            measured = [booking(cid, o[cid]) for o in outcomes if traits[o[cid]]]
+            if not measured:
+                continue
+            top = max(measured)
             for s in members:
                 for iid in case.evidence.get(s.swimmer_id, {}).get("familiar", ()):
-                    if ((cid, iid) not in ranks and iid in options[cid]
+                    if ((cid, iid) not in ranks and iid in options[cid] and traits[iid]
                             and 0 <= top - booking(cid, iid) <= 500):
                         preferred.add((cid, iid))
         most = max(len(preferred & o.items()) for o in outcomes)

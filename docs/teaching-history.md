@@ -1,6 +1,6 @@
 # Teaching history for fixed bookings
 
-The approved [shared history rule](matching-spec.md#decision-33--shared-teaching-history)
+The [shared history rule](matching-spec.md#decision-33--shared-teaching-history)
 uses every saved SQLite term by default. Staff can choose terms, use one reviewed
 CSV or use no history. A CSV replaces SQLite for one successful run, even for swimmers absent
 from the file. Updating SQLite from that CSV is a separate opt-in action.
@@ -57,9 +57,7 @@ gaps or changes of instructor. Older generated files that already replaced
 enrollment with a count of one are indistinguishable from supplied counts.
 Use no history or reimport the original bundle if that origin is uncertain.
 
-## Approved review and saved updates
-
-These requirements describe the target for desktop updates.
+## Review and saved updates
 
 Before a run, staff can count or exclude each swimmer and instructor
 relationship. These choices belong to that run. At finalization, staff can save selected
@@ -75,7 +73,9 @@ lessons can increase an event count.
 
 ## Verification limits
 
-Jackrabbit bundles of every version provide enrollment links only. The synthetic
+The single-slot bundle importer can save archived links to SQLite.
+These are separate from a one-run history CSV. Jackrabbit bundles of every
+supported version provide enrollment links only. The synthetic
 handoff verifies preservation through desktop conversion and storage.
 Actual attendance, reliable dates, substitutions, completeness and private
 purchase type still need independent verification. No percentage of a term

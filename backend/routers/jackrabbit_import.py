@@ -154,7 +154,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             classes_csv, class_warnings = deps.import_classes(bundle.files[CLASSES_FILE])
             swimmers_csv, swimmer_warnings = deps.import_students(
                 bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version >= 2,
-                support=bundle.staging.support if bundle.staging else None,
+                **(bundle.staging.import_options if bundle.staging else {}),
             )
             stage = bundle.staging
             if stage and not next(csv.DictReader(io.StringIO(classes_csv)), None):
@@ -164,10 +164,10 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 staged = None
                 return JSONResponse({"ok": True, "review_only": True, "format_version": 3,
                                      "retry_summary": stage.summary, "warnings": list(bundle.warnings) + swimmer_warnings,
-                                     "held_classes": len(stage.held)}, headers=deps.no_cache_headers)
+                                     "held_classes": len(stage.unready)}, headers=deps.no_cache_headers)
             _require_converted_rows(CLASSES_FILE, classes_csv)
             _require_converted_rows(STUDENTS_FILE, swimmers_csv)
-            roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE], held=stage.held if stage else None)
+            roster = build_fixed_roster(classes_csv, bundle.files[PAIRINGS_FILE], held=stage.unready if stage else None)
             classes_csv = roster.classes_csv
             supplemented_staff_csv, supplementation_warnings, supplemented_count = (
                 _supplement_staff_from_classes(
@@ -187,9 +187,6 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             classes_path.write_text(classes_csv, encoding="utf-8", newline="")
             swimmers_path.write_text(swimmers_csv, encoding="utf-8", newline="")
             instructors_path.write_text(instructors_csv, encoding="utf-8", newline="")
-            history_path = import_dir / 'historical_pairings.csv'
-            from backend.history_reduction import enrollment_rows, history_csv
-            history_path.write_text(history_csv(enrollment_rows(roster.history_csv)), encoding="utf-8")
 
             retired = deps.retired_traits()
             with deps.settings_lock:
@@ -197,7 +194,8 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                 candidate = deepcopy(settings)
                 candidate["last_selected_files"].update(
                     classes=str(classes_path), swimmers=str(swimmers_path),
-                    instructors=str(instructors_path), historical_pairings=str(history_path),
+                    # Archived links stay reviewable. They are not a one-run history file.
+                    instructors=str(instructors_path), historical_pairings="",
                 )
                 candidate["use_db_instructors"] = True
                 deps.validate_settings(candidate)

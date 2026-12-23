@@ -7,7 +7,7 @@
   heading.id = "swimmer-editor-title";
   heading.textContent = "Swimmer information for this run";
   const help = document.createElement("p");
-  help.textContent = "Set “Requires adapted teaching” separately from the details. Only instructor requests are checked for preferences and exclusions. Groups stay fixed. Run matching again to use edits. A new import starts fresh.";
+  help.textContent = "Set “Requires adapted teaching” separately from the details. General notes are not used in matching. Groups stay fixed. Run matching again to use edits. A new import starts fresh.";
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const form = document.createElement("form");
@@ -35,12 +35,12 @@
   const fieldLabels = {
     first_name: "First name",
     last_name: "Last name",
+    dob: "Date of birth (blank if unknown)",
     age: "Age in years (blank if unknown)",
     skill_level: "Current RSS level (blank if unknown)",
     swimmer_type_id: "Swimmer type from survey",
     has_special_needs: "Requires adapted teaching",
     special_needs_details: "Adapted teaching details (optional)",
-    notes: "Instructor requests (optional)",
   };
 
   async function request(options) {
@@ -66,9 +66,10 @@
         const options = key === "swimmer_type_id" ? data.types.map(t => [t.id, t.name]) : [["", "Unknown"], ["1", "Yes"], ["0", "No"]];
         options.forEach(([value, text]) => control.add(new Option(text, value)));
       } else {
-        const freeText = key === "notes" || key === "special_needs_details";
+        const freeText = key === "special_needs_details";
         control = document.createElement(freeText ? "textarea" : "input");
         if (freeText) control.maxLength = 10000;
+        if (key === "dob") control.type = "date";
         if (key === "age" || key === "skill_level") {
           control.type = "number";
           control.min = key === "age" ? "0" : "1";
