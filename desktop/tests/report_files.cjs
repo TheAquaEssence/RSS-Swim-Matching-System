@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const zlib = require("node:zlib");
+const { execFileSync } = require("node:child_process");
 
 /** Quoted fields, doubled quotes and CRLF. */
 function parseCsv(text) {
@@ -26,19 +26,18 @@ function parsePdf(bytes) {
   const raw = bytes.toString("latin1");
   assert.match(raw, /^%PDF-1\.\d/);
   assert.match(raw, /%%EOF\s*$/);
-  const pages = [];
-  for (const [, body] of raw.matchAll(/stream\r?\n([\s\S]*?)~>\s*endstream/g)) {
-    const packed = [];
-    const digits = body.replace(/\s/g, "").replaceAll("z", "!!!!!");
-    for (let i = 0; i < digits.length; i += 5) {
-      const group = digits.slice(i, i + 5);
-      const value = [...group.padEnd(5, "u")].reduce((sum, char) => sum * 85 + char.charCodeAt(0) - 33, 0);
-      packed.push(...[24, 16, 8, 0].map((shift) => Math.floor(value / 2 ** shift) % 256).slice(0, group.length - 1));
-    }
-    const text = zlib.inflateSync(Buffer.from(packed)).toString("latin1");
-    pages.push([...text.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/gs)].map(([, value]) =>
-      value.replace(/\\(\d{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8))).replace(/\\(.)/g, "$1")));
-  }
+  // Read the actual Unicode mappings, including subset fonts in saved reports.
+  const python = process.env.AQUA_PYTHON_EXECUTABLE || (process.platform === "win32" ? "python.exe" : "python3");
+  const pages = JSON.parse(execFileSync(python, ["-c", `
+import io, json, sys
+from pypdf import PdfReader
+reader = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
+def lines(page):
+    result = []
+    page.extract_text(visitor_text=lambda text, *_: result.extend(text.strip().splitlines()))
+    return result
+print(json.dumps([lines(page) for page in reader.pages]))
+`], { input: bytes, encoding: "utf8" }));
   assert.ok(pages.length, "no page was read");
   return pages;
 }

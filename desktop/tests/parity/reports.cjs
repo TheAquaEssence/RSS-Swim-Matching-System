@@ -98,7 +98,7 @@ async function files(ctx, now, recovered = false) {
       }
       for (const [i, sid] of members.entries()) {
         assert.equal(row[`swimmer_${i + 1}_name`], name(sid) + " Example");
-        const key = sid === "00107" ? "Zoë" : name(sid) + " Example";
+        const key = name(sid) + " Example";
         const at = printed.indexOf(key, offset);
         assert.ok(at >= 0, "PDF member missing or out of order");
         offset = at + key.length;
@@ -109,8 +109,8 @@ async function files(ctx, now, recovered = false) {
       assert.ok(rows.every(row => row.review_state === "Finalized"));
       assert.equal(rows.find(row => row.class_id === "00201").swimmer_2_age, "9");
       assert.equal(rows.find(row => row.class_id === "00204").weekday, "Monday, Wednesday");
-      console.log("Unicode probe", { csvIntact: csv.includes("Zoë 李"), pdfTextIntact: printed.includes("Zoë 李"),
-        dingbatsFallback: pdf.includes("/ZapfDingbats") });
+      assert.ok(csv.includes("Zoë 李"));
+      assert.ok(printed.includes("Zoë 李"));
     }
     if (kind === "assignment") {
       assert.equal(rows.filter(row => row.status === "Assigned").length, 7);

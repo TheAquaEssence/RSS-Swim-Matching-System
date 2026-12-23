@@ -78,3 +78,11 @@ def test_committed_report_is_current() -> None:
     )
 
     assert result.returncode == 0, result.stderr
+
+
+def test_report_font_and_preview_have_bundled_notices() -> None:
+    inventory = {entry.name: entry for entry in notices.build_inventory()}
+    assert inventory["NotoSansSC"].license == "OFL-1.1"
+    assert "SIL OPEN FONT LICENSE" in (ROOT / "backend/fonts/OFL.txt").read_text(encoding="utf-8")
+    assert "licenses/renderer.md" in inventory["react"].notice
+    assert "vitest" not in inventory

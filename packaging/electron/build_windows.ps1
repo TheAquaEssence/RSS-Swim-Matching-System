@@ -19,6 +19,19 @@ if (-not (Test-Path -LiteralPath $Backend)) {
     throw "Frozen backend is missing: $Backend"
 }
 
+Push-Location (Join-Path $RepoRoot "renderer")
+try {
+    if (-not $SkipInstall) {
+        npm ci --ignore-scripts
+        if ($LASTEXITCODE -ne 0) { throw "Renderer dependency installation failed" }
+    }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "Renderer build failed" }
+}
+finally {
+    Pop-Location
+}
+
 Push-Location $Desktop
 try {
     if (-not $SkipInstall) {

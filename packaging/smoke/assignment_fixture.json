@@ -12,7 +12,7 @@
     ],
     "swimmers.csv": [
       "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs,notes,pair_id",
-      "0101,Sam,Pair,1,3,8,0,,",
+      "0101,Zoë,李,1,3,8,0,,",
       "0102,Alex,Pair,1,4,9,0,,",
       "0103,Jo,Individual,1,3,10,0,,"
     ],

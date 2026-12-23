@@ -5,6 +5,7 @@ export default defineConfig({
   envPrefix: [],
   build: {
     assetsInlineLimit: 0,
+    license: { fileName: "renderer-licenses.md" },
     // The authenticated host snapshots exactly these files and index.html on launch.
     rolldownOptions: {
       // Radix marks its modules "use client", which has no effect in a browser bundle.

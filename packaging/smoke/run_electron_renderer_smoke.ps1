@@ -39,8 +39,9 @@ try {
     New-Item -ItemType Directory -Path $scratch | Out-Null
     $runner = [Diagnostics.Process]::Start($startInfo)
     $output = @($runner.StandardOutput.ReadToEndAsync(), $runner.StandardError.ReadToEndAsync())
-    if (-not $runner.WaitForExit(300000)) {
-        throw "Packaged renderer smoke exceeded its five-minute deadline."
+    # Allow for two cold starts and keep teardown inside the workflow's seven minutes.
+    if (-not $runner.WaitForExit(360000)) {
+        throw "Packaged renderer smoke exceeded its six-minute deadline."
     }
     if ($runner.ExitCode -ne 0) {
         throw "Packaged renderer smoke exited with code $($runner.ExitCode)."

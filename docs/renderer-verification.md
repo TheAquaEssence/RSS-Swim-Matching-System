@@ -96,14 +96,15 @@ cannot establish accessibility conformance.
   available. The original uses a slot default and starts with the entire
   import. The comparison sets equivalent scopes before inspecting files.
   The dated pilot remains in the original app.
-- **PDF limitation in both renderers.** The UTF-8 CSV preserved a name with
-  an accented Latin character and a Chinese character. The PDF preserved
-  the accented character but lost the Chinese character. ReportLab 4.4.10's
-  built-in Helvetica falls back to ZapfDingbats for that glyph. The test
-  checks the Latin part, reports full-name preservation separately and
-  reconciles the other members and IDs. Do not rely on this PDF for names
-  outside the supported character set. A suitable licensed embedded font,
-  extraction and visual checks on Windows remain outstanding.
+- **Mixed-script names.** Both renderers use the shared PDF writer. It embeds
+  a subset of Noto Sans SC for mixed-script lines. The saved CSV and extracted
+  PDF must preserve the full synthetic name `Zoë 李`. This verifies the tested
+  characters only. Inspect printed glyphs in the target Windows viewer.
+  The regular font was generated with FontTools 4.69.1 using
+  `fonttools varLib.instancer NotoSansSC[wght].ttf wght=400 --update-name-table --output NotoSansSC-Regular.ttf`
+  from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notosanssc)
+  (input SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`).
+  Its OFL accompanies the static font.
 
 ## Source measurements
 
@@ -179,6 +180,6 @@ visibility, forced colors and native open and save dialogs. Check the PDF
 in a Windows viewer against the UTF-8 CSV. On Linux the native file bridge
 rejects POSIX source paths, so only the refusal was verified there.
 
-Agree on performance tolerances before sign-off. A packaged backend,
-installer, managed Windows workstation run, installed footprint and packaged
-rollback remain unverified. The preview still requires an explicit switch.
+Agree on performance tolerances before sign-off. The Windows package workflow checks the
+frozen backend and same-profile rollback in the unpacked build. Verify the
+installer, installed footprint and rollback again on a managed workstation. The preview still requires an explicit switch.

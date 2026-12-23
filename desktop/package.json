@@ -45,6 +45,15 @@
         ]
       },
       {
+        "from": "../renderer/dist",
+        "to": "backend/_internal/renderer/dist",
+        "filter": ["index.html", "assets/renderer.js", "assets/renderer.css"]
+      },
+      {
+        "from": "../renderer/dist/renderer-licenses.md",
+        "to": "licenses/renderer.md"
+      },
+      {
         "from": "../LICENSE",
         "to": "LICENSE.aqua-essence.txt"
       },

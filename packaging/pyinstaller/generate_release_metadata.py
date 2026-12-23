@@ -102,6 +102,8 @@ def _copy_python_license(output: Path) -> str:
 
 
 def _purl(entry: notices.InventoryEntry) -> str:
+    if entry.ecosystem == "Report font":
+        return f"pkg:generic/{entry.name}@{entry.version}"
     if entry.ecosystem.startswith("Python"):
         return f"pkg:pypi/{quote(entry.name)}@{quote(entry.version)}"
     return f"pkg:npm/{quote(entry.name, safe='/')}@{quote(entry.version)}"
@@ -132,6 +134,10 @@ def build_sbom(
     components = []
     for entry in entries:
         paths = python_license_files.get(entry.name, [])
+        if entry.ecosystem == "Renderer runtime":
+            paths = ["licenses/renderer.md"]
+        elif entry.ecosystem == "Report font":
+            paths = ["backend/_internal/backend/fonts/OFL.txt"]
         components.append(_component(entry, paths))
     python_version = ".".join(str(part) for part in sys.version_info[:3])
     components.append(

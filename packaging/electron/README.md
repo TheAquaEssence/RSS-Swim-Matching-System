@@ -14,7 +14,8 @@ python -m pip install -r requirements-packaging.txt
 ./packaging/electron/build_windows.ps1
 ```
 
-The script builds the backend first, restores Node dependencies with `npm ci`,
+The script freezes the backend, restores renderer and desktop dependencies,
+builds the opt-in React preview and its bundled dependency licenses,
 runs desktop tests and syntax checks, creates an unpacked Windows application
 and an NSIS installer, and audits the unpacked resource tree. For a deliberate
 local rebuild, `-SkipBackend` or `-SkipInstall` can reuse an already verified
@@ -26,6 +27,13 @@ Expected outputs:
 - `.dist/electron/Aqua-Essence-Setup-<version>-<arch>.exe`
 
 ## Packaged renderer smoke
+
+The smoke first starts with `--react-renderer`, checks the online Import page,
+stylesheet and authentication, then quits and restarts without the switch on
+the same disposable profile. The original UI remains the default.
+
+The smoke driver uses Python with `requirements-dev.txt` to extract saved PDF
+text. The packaged application itself does not require an installed Python.
 
 After building, run the critical operator workflow against the real packaged
 renderer from `desktop/`:

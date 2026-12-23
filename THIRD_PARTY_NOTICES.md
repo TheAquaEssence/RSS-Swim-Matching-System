@@ -3,7 +3,7 @@
 This report identifies the software distributed with Aqua Essence, including the
 fully resolved Python runtime graph. It is generated from `requirements.txt`,
 `requirements-runtime-lock.txt`, `desktop/package.json`,
-`desktop/package-lock.json`, and the pinned vendored web assets under
+`desktop/package-lock.json`, `renderer/package-lock.json`, the PDF font, and the pinned vendored web assets under
 `frontend/vendor/` and `frontend/xai_dashboard/static/vendor/`; do not edit the
 table manually. Aqua Essence itself is
 MIT-licensed under the repository's `LICENSE` file.
@@ -44,6 +44,52 @@ MIT-licensed under the repository's `LICENSE` file.
 | Vendored web asset | `@fontsource-variable/inter` | `5.3.2` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/inter/LICENSE` |
 | Vendored web asset | `@fontsource/jetbrains-mono` | `5.3.0` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/jetbrains-mono/LICENSE` |
 | Desktop runtime | `electron` | `43.8.1` | MIT | [source](https://github.com/electron/electron) | Electron `LICENSE` and `LICENSES.chromium.html` |
+| Report font | `NotoSansSC` | `2.004` | OFL-1.1 | [source](https://github.com/google/fonts/tree/main/ofl/notosanssc) | `backend/fonts/OFL.txt` (static regular instance) |
+| Renderer runtime | `@floating-ui/core` | `1.8.1` | MIT | [source](https://www.npmjs.com/package/@floating-ui%2Fcore/v/1.8.1) | `licenses/renderer.md` |
+| Renderer runtime | `@floating-ui/dom` | `1.8.1` | MIT | [source](https://www.npmjs.com/package/@floating-ui%2Fdom/v/1.8.1) | `licenses/renderer.md` |
+| Renderer runtime | `@floating-ui/react-dom` | `2.1.10` | MIT | [source](https://www.npmjs.com/package/@floating-ui%2Freact-dom/v/2.1.10) | `licenses/renderer.md` |
+| Renderer runtime | `@floating-ui/utils` | `0.2.13` | MIT | [source](https://www.npmjs.com/package/@floating-ui%2Futils/v/0.2.13) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-arrow` | `1.1.21` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-arrow/v/1.1.21) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-collection` | `1.2.4` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-collection/v/1.2.4) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-compose-refs` | `1.1.7` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-compose-refs/v/1.1.7) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-context` | `1.3.2` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-context/v/1.3.2) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-direction` | `1.2.2` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-direction/v/1.2.2) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-dismissable-layer` | `1.2.5` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-dismissable-layer/v/1.2.5) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-dropdown-menu` | `2.3.1` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-dropdown-menu/v/2.3.1) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-focus-guards` | `1.2.2` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-focus-guards/v/1.2.2) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-focus-scope` | `1.3.5` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-focus-scope/v/1.3.5) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-id` | `1.1.7` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-id/v/1.1.7) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-menu` | `2.3.1` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-menu/v/2.3.1) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-popper` | `1.5.1` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-popper/v/1.5.1) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-portal` | `1.3.1` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-portal/v/1.3.1) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-presence` | `1.1.15` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-presence/v/1.1.15) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-primitive` | `2.2.4` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-primitive/v/2.2.4) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-roving-focus` | `1.2.6` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-roving-focus/v/1.2.6) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-slot` | `1.5.4` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-slot/v/1.5.4) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-tooltip` | `1.5.1` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-tooltip/v/1.5.1) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-use-callback-ref` | `1.1.7` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-use-callback-ref/v/1.1.7) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-use-controllable-state` | `1.3.4` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-use-controllable-state/v/1.3.4) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-use-effect-event` | `0.0.7` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-use-effect-event/v/0.0.7) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-use-is-hydrated` | `0.1.5` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-use-is-hydrated/v/0.1.5) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-use-layout-effect` | `1.1.6` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-use-layout-effect/v/1.1.6) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-use-size` | `1.1.8` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-use-size/v/1.1.8) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/react-visually-hidden` | `1.2.17` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Freact-visually-hidden/v/1.2.17) | `licenses/renderer.md` |
+| Renderer runtime | `@radix-ui/utils` | `0.0.6` | MIT | [source](https://www.npmjs.com/package/@radix-ui%2Futils/v/0.0.6) | `licenses/renderer.md` |
+| Renderer runtime | `@tanstack/query-core` | `5.108.9` | MIT | [source](https://www.npmjs.com/package/@tanstack%2Fquery-core/v/5.108.9) | `licenses/renderer.md` |
+| Renderer runtime | `@tanstack/react-query` | `5.108.9` | MIT | [source](https://www.npmjs.com/package/@tanstack%2Freact-query/v/5.108.9) | `licenses/renderer.md` |
+| Renderer runtime | `detect-node-es` | `1.1.0` | MIT | [source](https://www.npmjs.com/package/detect-node-es/v/1.1.0) | `licenses/renderer.md` |
+| Renderer runtime | `get-nonce` | `1.0.1` | MIT | [source](https://www.npmjs.com/package/get-nonce/v/1.0.1) | `licenses/renderer.md` |
+| Renderer runtime | `react` | `19.3.1` | MIT | [source](https://www.npmjs.com/package/react/v/19.3.1) | `licenses/renderer.md` |
+| Renderer runtime | `react-dom` | `19.3.1` | MIT | [source](https://www.npmjs.com/package/react-dom/v/19.3.1) | `licenses/renderer.md` |
+| Renderer runtime | `react-remove-scroll` | `2.7.2` | MIT | [source](https://www.npmjs.com/package/react-remove-scroll/v/2.7.2) | `licenses/renderer.md` |
+| Renderer runtime | `react-remove-scroll-bar` | `2.3.9` | MIT | [source](https://www.npmjs.com/package/react-remove-scroll-bar/v/2.3.9) | `licenses/renderer.md` |
+| Renderer runtime | `react-style-singleton` | `2.2.3` | MIT | [source](https://www.npmjs.com/package/react-style-singleton/v/2.2.3) | `licenses/renderer.md` |
+| Renderer runtime | `scheduler` | `0.28.0` | MIT | [source](https://www.npmjs.com/package/scheduler/v/0.28.0) | `licenses/renderer.md` |
+| Renderer runtime | `tslib` | `2.9.1` | 0BSD | [source](https://www.npmjs.com/package/tslib/v/2.9.1) | `licenses/renderer.md` |
+| Renderer runtime | `use-callback-ref` | `1.3.3` | MIT | [source](https://www.npmjs.com/package/use-callback-ref/v/1.3.3) | `licenses/renderer.md` |
+| Renderer runtime | `use-sidecar` | `1.1.3` | MIT | [source](https://www.npmjs.com/package/use-sidecar/v/1.1.3) | `licenses/renderer.md` |
+| Renderer runtime | `zod` | `4.6.7` | MIT | [source](https://www.npmjs.com/package/zod/v/4.6.7) | `licenses/renderer.md` |
+| Renderer runtime | `zustand` | `5.1.1` | MIT | [source](https://www.npmjs.com/package/zustand/v/5.1.1) | `licenses/renderer.md` |
 
 ## Distribution obligations
 
@@ -56,6 +102,11 @@ MIT-licensed under the repository's `LICENSE` file.
   `LICENSES.chromium.html` beside the desktop executable; the latter is the
   authoritative component-by-component notice bundle and must not be replaced by
   this short report.
+- Ship the generated `licenses/renderer.md` with the bundled preview. Its
+  build-time inventory identifies the dependencies included by the bundler.
+  The lockfile table conservatively lists runtime candidates before tree shaking.
+- Keep the Noto Sans SC copyright and SIL Open Font License with the static
+  weight-400 report font under `backend/_internal/backend/fonts/` in resources.
 - Preserve ReportLab's license and the individual license files for any ReportLab
   fonts actually collected into the backend bundle (including Bitstream Vera or
   DarkGarden when present).

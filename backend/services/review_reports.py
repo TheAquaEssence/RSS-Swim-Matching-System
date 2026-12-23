@@ -3,9 +3,12 @@
 import csv
 import io
 import re
+from functools import lru_cache
 from xml.sax.saxutils import escape
 
 from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
 
 from backend.services.booking_review import expected_bookings
@@ -20,6 +23,7 @@ from backend.services.review_actions import corrected_students
 from backend.services.slot_review import rows
 from backend.services.weekly_matching import slot_folder
 from core import age
+from core.resource_paths import resolve_resource_root
 from core.roster_scope import parse_days
 
 SCHEDULE = (
@@ -251,6 +255,22 @@ def csv_bytes(fields, records):
     return output.getvalue().encode("utf-8")
 
 
+@lru_cache(maxsize=1)
+def _unicode_font():
+    path = resolve_resource_root() / "backend/fonts/NotoSansSC-Regular.ttf"
+    font = TTFont("NotoSansSC", str(path))
+    pdfmetrics.registerFont(font)
+    return font.fontName
+
+
+def _paragraph(text, style):
+    # Keep the existing layout for Western text. Use a single embedded font
+    # for mixed-script lines so a copied name stays together.
+    if any(ord(char) > 255 for char in text):
+        style = style.clone(style.name + "Unicode", fontName=_unicode_font())
+    return Paragraph(escape(text), style)
+
+
 def pdf_bytes(kind, records, grouped, person=""):
     output = io.BytesIO()
     styles = getSampleStyleSheet()
@@ -265,7 +285,7 @@ def pdf_bytes(kind, records, grouped, person=""):
         bottomMargin=40,
     )
     story = [
-        Paragraph(escape(title), styles["Title"]),
+        _paragraph(title, styles["Title"]),
         Paragraph(
             "1 booking" if len(records) == 1 else f"{len(records)} bookings",
             styles["Normal"],
@@ -290,7 +310,7 @@ def pdf_bytes(kind, records, grouped, person=""):
             row["review_state"],
             row.get("lock_origin"),
         ]
-        block = [Paragraph(escape(" · ".join(filter(None, label))), styles["Heading4"])]
+        block = [_paragraph(" · ".join(filter(None, label)), styles["Heading4"])]
         for n in (1, 2):
             key = f"swimmer_{n}_"
             swimmer = row[key + "name"]
@@ -298,19 +318,19 @@ def pdf_bytes(kind, records, grouped, person=""):
                 swimmer += " (" + row[key + "id"] + ")"
             if swimmer:
                 line = f"{swimmer} · Age {row[key + 'age'] or 'unknown'}"
-                block.append(Paragraph(escape(line), styles["Normal"]))
+                block.append(_paragraph(line, styles["Normal"]))
         if row.get("additional_swimmer_ids"):
             block.append(
-                Paragraph(
-                    escape("Additional members · " + row["additional_swimmer_ids"]),
+                _paragraph(
+                    "Additional members · " + row["additional_swimmer_ids"],
                     styles["Normal"],
                 )
             )
         for key, value in row.items():
             if key not in SCHEDULE + MANAGEMENT and value:
                 block.append(
-                    Paragraph(
-                        escape(key.replace("_", " ").capitalize() + " · " + value),
+                    _paragraph(
+                        key.replace("_", " ").capitalize() + " · " + value,
                         styles["Normal"],
                     )
                 )
@@ -320,7 +340,7 @@ def pdf_bytes(kind, records, grouped, person=""):
     for section, blocks in sections:
         # The heading row repeats on every page. A booking moves whole unless it is longer than a page.
         story.append(Table(
-            [[Paragraph(escape(section), styles["Heading2"])], *blocks],
+            [[_paragraph(section, styles["Heading2"])], *blocks],
             colWidths=[width], repeatRows=1, splitInRow=1,
             style=[("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                    ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),

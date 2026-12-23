@@ -11,6 +11,9 @@ const required = [
   "LICENSE.electron.txt",
   "LICENSES.chromium.html",
   path.join("resources", "app.asar"),
+  path.join("resources", "licenses", "renderer.md"),
+  path.join("resources", "backend", "_internal", "backend", "fonts", "NotoSansSC-Regular.ttf"),
+  path.join("resources", "backend", "_internal", "backend", "fonts", "OFL.txt"),
   path.join("resources", "backend", "aqua-backend.exe"),
   path.join("resources", "LICENSE.aqua-essence.txt"),
   path.join("resources", "THIRD_PARTY_NOTICES.md"),
@@ -49,6 +52,20 @@ const missing = required.filter((item) => !fs.existsSync(path.join(unpacked, ite
 if (missing.length) throw new Error(`Packaged application is missing: ${missing.join(", ")}`);
 
 const backend = path.join(resources, "backend");
+
+const renderer = path.join(backend, "_internal", "renderer", "dist");
+const assets = ["index.html", "assets/renderer.js", "assets/renderer.css"];
+for (const name of assets) {
+  const built = fs.readFileSync(path.resolve(__dirname, "../renderer/dist", name));
+  if (!built.length || !fs.readFileSync(path.join(renderer, name)).equals(built)) {
+    throw new Error(`Missing or stale packaged renderer file: ${name}`);
+  }
+}
+const allowed = new Set(["assets", ...assets.map((name) => path.normalize(name))]);
+if (walk(renderer).some((item) => !allowed.has(item))) throw new Error("Unexpected preview files");
+if (!fs.readFileSync(path.join(resources, "licenses", "renderer.md"), "utf8").includes("## react - ")) {
+  throw new Error("Missing React license");
+}
 
 // A console build can flash a terminal each time the backend starts a solver.
 function verifyWindowlessExecutable(file) {

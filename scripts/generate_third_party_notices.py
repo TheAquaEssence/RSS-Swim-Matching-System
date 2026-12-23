@@ -259,7 +259,25 @@ def vendored_web_inventory() -> list[InventoryEntry]:
 
 
 def build_inventory() -> list[InventoryEntry]:
-    return python_inventory() + vendored_web_inventory() + electron_inventory()
+    font = InventoryEntry(
+        "Report font", "NotoSansSC", "2.004", "OFL-1.1",
+        "https://github.com/google/fonts/tree/main/ofl/notosanssc",
+        "`backend/fonts/OFL.txt` (static regular instance)",
+    )
+    lock = json.loads((ROOT / "renderer/package-lock.json").read_text(encoding="utf-8"))
+    renderer = []
+    for path, package in lock["packages"].items():
+        if not path or package.get("dev"):
+            continue
+        name = path.split("node_modules/")[-1]
+        if name.startswith("@types/") or name == "csstype":
+            continue
+        renderer.append(InventoryEntry(
+            "Renderer runtime", name, package["version"], package["license"],
+            f"https://www.npmjs.com/package/{quote(name, safe='@')}/v/{package['version']}",
+            "`licenses/renderer.md`",
+        ))
+    return python_inventory() + vendored_web_inventory() + electron_inventory() + [font] + renderer
 
 
 def render(entries: list[InventoryEntry]) -> str:
@@ -274,7 +292,7 @@ def render(entries: list[InventoryEntry]) -> str:
 This report identifies the software distributed with Aqua Essence, including the
 fully resolved Python runtime graph. It is generated from `requirements.txt`,
 `requirements-runtime-lock.txt`, `desktop/package.json`,
-`desktop/package-lock.json`, and the pinned vendored web assets under
+`desktop/package-lock.json`, `renderer/package-lock.json`, the PDF font, and the pinned vendored web assets under
 `frontend/vendor/` and `frontend/xai_dashboard/static/vendor/`; do not edit the
 table manually. Aqua Essence itself is
 MIT-licensed under the repository's `LICENSE` file.
@@ -294,6 +312,11 @@ MIT-licensed under the repository's `LICENSE` file.
   `LICENSES.chromium.html` beside the desktop executable; the latter is the
   authoritative component-by-component notice bundle and must not be replaced by
   this short report.
+- Ship the generated `licenses/renderer.md` with the bundled preview. Its
+  build-time inventory identifies the dependencies included by the bundler.
+  The lockfile table conservatively lists runtime candidates before tree shaking.
+- Keep the Noto Sans SC copyright and SIL Open Font License with the static
+  weight-400 report font under `backend/_internal/backend/fonts/` in resources.
 - Preserve ReportLab's license and the individual license files for any ReportLab
   fonts actually collected into the backend bundle (including Bitstream Vera or
   DarkGarden when present).

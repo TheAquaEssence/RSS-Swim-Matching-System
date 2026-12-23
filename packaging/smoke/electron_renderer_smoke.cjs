@@ -315,6 +315,7 @@ async function exerciseAssignmentWorkflow(application, page, { inputs, appDataPa
       await page.locator("#results-section").waitFor({ state: "visible" });
       const csvPath = path.join(artifactsPath, label ? `classes_filled_${choice}.csv` : "classes_filled.csv");
       const csvBytes = await saveRendererExport(application, page, csvPath);
+      assert(csvBytes.toString("utf8").includes("Zoë 李"), "CSV lost the mixed-script name");
       const bookings = label ? existingBookings : readClassCsv(inputs[roster].bytes, "source");
       if (!label) assert([...bookings.values()].every((row) => !row.instructor_id && !row.instructor_name),
         "the blank-assignment fixture has existing assignments");
@@ -437,25 +438,41 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
   try {
     fs.mkdirSync(appDataPath);
     const inputs = writeSmokeInputs(path.join(scratch, "inputs"));
-    electronApplication = await electron.launch({
-      executablePath,
-      cwd: path.dirname(executablePath),
-      env: { ...process.env, AQUA_USER_DATA: appDataPath },
-      timeout: DEFAULT_TIMEOUT_MS,
-    });
-    const mainWindow = await electronApplication.firstWindow({ timeout: DEFAULT_TIMEOUT_MS });
-    const activeUserData = await electronApplication.evaluate(({ app }) => app.getPath("userData"));
-    assert(path.relative(activeUserData, appDataPath) === "", "Electron did not use the disposable profile");
-    page = mainWindow;
-    page.setDefaultTimeout(DEFAULT_TIMEOUT_MS);
-    page.on("pageerror", (error) => pageErrors.push(String(error?.stack || error)));
+    const launch = async (args) => {
+      electronApplication = await electron.launch({
+        executablePath, args,
+        cwd: path.dirname(executablePath),
+        env: { ...process.env, AQUA_USER_DATA: appDataPath },
+        timeout: DEFAULT_TIMEOUT_MS,
+      });
+      const window = await electronApplication.firstWindow({ timeout: DEFAULT_TIMEOUT_MS });
+      const active = await electronApplication.evaluate(({ app }) => app.getPath("userData"));
+      assert(path.relative(fs.realpathSync.native(active), fs.realpathSync.native(appDataPath)) === "",
+        "Electron did not use the disposable profile");
+      window.setDefaultTimeout(DEFAULT_TIMEOUT_MS);
+      window.on("pageerror", (error) => pageErrors.push(String(error?.stack || error)));
+      return window;
+    };
+    page = await launch(["--react-renderer"]);
+    await page.locator('footer[data-connection="ready"]').waitFor();
+    await page.getByRole("heading", { name: "Import files", exact: true }).waitFor();
+    assert(await page.evaluate(() => [...document.styleSheets].some(
+      (sheet) => sheet.href === location.origin + "/assets/renderer.css" && sheet.cssRules.length > 0,
+    )), "packaged React stylesheet did not load");
+    assert.equal((await fetch(page.url())).status, 401);
+    record("launched packaged React with authenticated local assets and an online backend");
+    await electronApplication.close();
+    electronApplication = null;
+    page = null;
 
+    // No switch on restart. Exercise the entire original workflow on the same profile.
+    page = await launch([]);
     await page.locator("#hostStatusText").waitFor({ state: "visible" });
     await page.waitForFunction(
       () => document.getElementById("hostStatusText")?.textContent?.includes("online"),
     );
     report.themes.matching = await page.locator("html").getAttribute("data-theme") || "dark";
-    record("packaged renderer reached Host: online");
+    record("rolled back to packaged legacy on the same profile and reached Host: online");
 
     await installPickerResponses(electronApplication, inputs);
     const cancelledPicker = await page.evaluate(() => window.AquaDesktop.dialogs.openInputFile("classes"));
@@ -509,7 +526,9 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
     if (!pdfBytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
       throw new Error("renderer PDF export does not have a PDF signature");
     }
-    record("saved the authenticated PDF export through the packaged download bridge");
+    const { parsePdf } = requireFromDesktop("./tests/report_files.cjs");
+    assert(parsePdf(pdfBytes).flat().join(" ").includes("Zoë 李"), "PDF lost the mixed-script name");
+    record("verified the mixed-script name in saved CSV and packaged PDF text");
 
     if (pageErrors.length) {
       throw new Error(`renderer page error(s): ${pageErrors.join("\n")}`);

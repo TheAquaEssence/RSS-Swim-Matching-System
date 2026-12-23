@@ -13,6 +13,7 @@ ortools_binaries = collect_dynamic_libs("ortools")
 # Operational data, settings, jobs, logs, generated files, and tests are
 # deliberately absent.
 resource_trees = [
+    Tree(str(repo_root / "backend" / "fonts"), prefix="backend/fonts"),
     Tree(str(repo_root / "frontend"), prefix="frontend", excludes=["tests", "__pycache__", "*.pyc"]),
     Tree(
         str(repo_root / "data" / "source"),

@@ -7,6 +7,7 @@ import re
 import zlib
 
 import pytest
+from pypdf import PdfReader
 
 from backend import review_contracts as reviewed
 from backend.services import review_reports
@@ -15,6 +16,16 @@ from backend.tests.test_review_actions import apply, client, propose  # noqa: F4
 from backend.tests.test_review_reports import mixed
 from backend.tests.test_slot_selection import generate, preview, roster, selection
 from backend.tests.test_weekly_workspace import PROFILES
+
+
+def test_mixed_script_name_survives_csv_and_pdf():
+    row = dict.fromkeys(review_reports.SCHEDULE, "")
+    row.update(swimmer_1_name="Zoë 李", instructor_name="李 & Zoë", review_state="Draft")
+    csv_data = review_reports.csv_bytes(review_reports.SCHEDULE, [row])
+    assert next(csv.DictReader(io.StringIO(csv_data.decode("utf-8")))) == row
+    pdf = review_reports.pdf_bytes("assignment", [row], grouped=True)
+    text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
+    assert "Zoë 李" in text and "李 & Zoë" in text
 
 
 def pages(content):
