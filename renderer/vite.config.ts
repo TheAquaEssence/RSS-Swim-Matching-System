@@ -7,6 +7,10 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // The authenticated host snapshots exactly these files and index.html on launch.
     rolldownOptions: {
+      // Radix marks its modules "use client", which has no effect in a browser bundle.
+      onLog: (level, log, report) => {
+        if (log.code !== "MODULE_LEVEL_DIRECTIVE") report(level, log);
+      },
       output: {
         entryFileNames: "assets/renderer.js",
         assetFileNames: "assets/renderer[extname]",

@@ -18,7 +18,7 @@ async function launch(profile, preview) {
   try {
     const page = await application.firstWindow({ timeout: 45000 });
     if (preview) {
-      await page.getByText("Connected to the local service.", { exact: true }).waitFor();
+      await page.locator('footer[data-connection="ready"]').waitFor();
     } else {
       await page.locator("#matchingNavLink").waitFor();
       await page.locator("#hostStatusText").filter({ hasText: "Host: online" }).waitFor({ state: "attached" });
@@ -39,10 +39,21 @@ async function launch(profile, preview) {
       assert.equal(await page.locator("#matchingNavLink").count(), 0);
       assert.equal(await page.evaluate(() => [...performance.getEntriesByType("resource")]
         .every(({ name }) => new URL(name).origin === location.origin)), true);
+      const focused = () => page.evaluate(() => document.activeElement.textContent.trim());
+      assert.equal(await page.locator('[aria-current="step"]').textContent(), "1Import");
+      assert.equal(await page.locator("h1:visible").textContent(), "Import");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.keyboard.press("Tab");
-      assert.equal(await page.locator("summary").evaluate(el => el === document.activeElement), true);
+      assert.equal(await focused(), "Skip to main content");
       await page.keyboard.press("Enter");
-      await page.locator("details[open]").waitFor();
+      await page.keyboard.press("Tab");
+      assert.equal(await focused(), "Show how to return");
+      await page.keyboard.press("Enter");
+      await page.getByRole("dialog", { name: "Return to the original app" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      assert.equal(await focused(), "Show how to return");
+      assert.equal(await page.locator("style").count(), 0);
     }
     console.log(preview ? "Preview" : "Legacy", elapsed, "ms");
   } finally {
