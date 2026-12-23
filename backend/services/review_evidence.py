@@ -14,8 +14,8 @@ from backend.history_reduction import (
 from backend.history_update import describe
 from backend.services.review_actions import corrected_students, history_for
 from backend.services.slot_review import rows
+from backend.services.swimmer_review import TRUE, member_needs
 from backend.services.weekly_matching import slot_folder
-from core import age
 from core.reference_values import reference_label
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
@@ -24,7 +24,6 @@ QUALIFICATIONS = {
     "can_teach_adults": "Adults",
     "can_teach_adapted": "Adapted needs",
 }
-TRUE = {"1", "1.0", "true", "yes", "y"}
 
 
 def _yes(value):
@@ -102,20 +101,11 @@ def teaching_history(sid, records, run, review, edits, overridden, source):
 
 
 def _swimmer(sid, row, booking, types, corrected, history):
-    facts = age.assess(row, booking)
-    adapted = "required" if _yes(row.get("has_special_needs")) else (
-        "none" if (row.get("has_special_needs") or "").strip() else "unknown")
     type_id = coerce_swimmer_type_id(row.get("swimmer_type_id"), types)
     return dict(
         swimmer_id=sid,
         name=" ".join(filter(None, ((row.get(k) or "").strip() for k in ("first_name", "last_name")))),
-        dob=facts.born.isoformat() if facts.born else None,
-        # Completed months. Allow for the two decimals kept for display.
-        age_months=None if facts.shown is None else int(facts.shown * 12 + 0.07),
-        age_source=facts.source,
-        needs=[name for name, needed in (("baby", facts.needs_baby), ("adult", facts.needs_adult),
-                                         ("adapted", adapted != "none")) if needed],
-        adapted=adapted,
+        **member_needs(row, booking),
         personality=None if type_id is None or is_non_response_swimmer_type(type_id, types) else types.get(type_id),
         corrected=sorted(corrected), history=history,
     )

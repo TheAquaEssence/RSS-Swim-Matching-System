@@ -469,9 +469,41 @@ class Exclusion(TypedDict):
     reason: str
 
 
+Need = Literal["baby", "adult", "adapted"]
+
+
+class MemberNeeds(TypedDict):
+    dob: str | None
+    age_months: Count | None
+    age_source: Literal["dob", "age", "unknown"]
+    needs: list[Need]
+    adapted: Literal["required", "none", "unknown"]
+
+
+class MemberChange(TypedDict):
+    swimmer_id: Key
+    before: MemberNeeds
+    after: MemberNeeds
+
+
+class WarningChange(TypedDict):
+    code: str
+    # Null when the warning does not apply on that side.
+    before: str | None
+    after: str | None
+
+
+class RequirementChange(TypedDict):
+    booking: Key
+    members: list[MemberChange]
+    warnings: list[WarningChange]
+
+
 class ProposedSlot(TypedDict):
     index: Count
     affected: list[Key]
+    # Both members of each booking whose swimmer details differ, on that booking's own dates.
+    requirements: list[RequirementChange]
     proposed: PendingSlot | ReviewedSlot
     alternative: ReviewedSlot | None
 

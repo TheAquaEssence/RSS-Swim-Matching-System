@@ -1215,6 +1215,24 @@ export const Adjustment = z.strictObject({
 });
 export type Adjustment = z.infer<typeof Adjustment>;
 
+export const InstructorOption = z.object({
+  "instructor_id": z.string().min(1),
+  "eligible": z.boolean(),
+  "missing": z.array(z.literal(["baby", "adult", "adapted"])),
+  "unknown": z.array(z.literal(["baby", "adult", "adapted"])),
+  "booking": z.union([z.string().min(1), z.null()]),
+  "locked": z.boolean(),
+});
+export type InstructorOption = z.infer<typeof InstructorOption>;
+
+export const InstructorOptions = z.object({
+  "version": z.string().regex(new RegExp("^[0-9a-f]{32}$")),
+  "slot": z.int().min(0),
+  "booking": z.string().min(1),
+  "instructors": z.array(InstructorOption),
+});
+export type InstructorOptions = z.infer<typeof InstructorOptions>;
+
 export const Evidence = z.strictObject({
   "status": z.literal(["current", "completed", "non-RSS", "failed"]),
   "level": z.int(),
@@ -1335,9 +1353,40 @@ export const Exclusion = z.object({
 });
 export type Exclusion = z.infer<typeof Exclusion>;
 
+export const MemberNeeds = z.object({
+  "dob": z.union([z.string(), z.null()]),
+  "age_months": z.union([z.int().min(0), z.null()]),
+  "age_source": z.literal(["dob", "age", "unknown"]),
+  "needs": z.array(z.literal(["baby", "adult", "adapted"])),
+  "adapted": z.literal(["required", "none", "unknown"]),
+});
+export type MemberNeeds = z.infer<typeof MemberNeeds>;
+
+export const MemberChange = z.object({
+  "swimmer_id": z.string().min(1),
+  "before": MemberNeeds,
+  "after": MemberNeeds,
+});
+export type MemberChange = z.infer<typeof MemberChange>;
+
+export const WarningChange = z.object({
+  "code": z.string(),
+  "before": z.union([z.string(), z.null()]),
+  "after": z.union([z.string(), z.null()]),
+});
+export type WarningChange = z.infer<typeof WarningChange>;
+
+export const RequirementChange = z.object({
+  "booking": z.string().min(1),
+  "members": z.array(MemberChange),
+  "warnings": z.array(WarningChange),
+});
+export type RequirementChange = z.infer<typeof RequirementChange>;
+
 export const ProposedSlot = z.object({
   "index": z.int().min(0),
   "affected": z.array(z.string().min(1)),
+  "requirements": z.array(RequirementChange),
   "proposed": z.union([PendingSlot, ReviewedSlot]),
   "alternative": z.union([ReviewedSlot, z.null()]),
 });
@@ -1377,13 +1426,13 @@ export const TeachingHistory = z.object({
 export type TeachingHistory = z.infer<typeof TeachingHistory>;
 
 export const SwimmerEvidence = z.object({
-  "swimmer_id": z.string().min(1),
-  "name": z.string(),
   "dob": z.union([z.string(), z.null()]),
   "age_months": z.union([z.int().min(0), z.null()]),
   "age_source": z.literal(["dob", "age", "unknown"]),
   "needs": z.array(z.literal(["baby", "adult", "adapted"])),
   "adapted": z.literal(["required", "none", "unknown"]),
+  "swimmer_id": z.string().min(1),
+  "name": z.string(),
   "personality": z.union([z.string(), z.null()]),
   "corrected": z.array(z.string()),
   "history": TeachingHistory,
@@ -1853,6 +1902,19 @@ export const adjustImport = endpoint(
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
 );
 
+export const reviewAlternatives = endpoint(
+  {"method": "GET", "path": "/api/weekly/{batch_id}/alternatives"},
+  z.strictObject({path: z.strictObject({
+  "batch_id": z.string(),
+}), query: z.strictObject({
+  "version": z.string(),
+  "slot": z.int(),
+  "booking": z.string(),
+})}),
+  InstructorOptions,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
+);
+
 export const reviewChoices = endpoint(
   {"method": "POST", "path": "/api/weekly/{batch_id}/choices", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
@@ -1863,7 +1925,7 @@ export const reviewChoices = endpoint(
 );
 
 export const confirmReview = endpoint(
-  {"method": "POST", "path": "/api/weekly/{batch_id}/confirm", "media": "application/json"},
+  {"method": "POST", "path": "/api/weekly/{batch_id}/confirm", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 }), body: Confirm}),
@@ -1936,7 +1998,7 @@ export const downloadReport = endpoint(
 );
 
 export const proposeReview = endpoint(
-  {"method": "POST", "path": "/api/weekly/{batch_id}/review", "media": "application/json"},
+  {"method": "POST", "path": "/api/weekly/{batch_id}/review", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 }), body: Action}),

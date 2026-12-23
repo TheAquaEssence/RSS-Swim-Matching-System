@@ -145,6 +145,14 @@ def test_operator_errors_never_repeat_file_contents(client):  # noqa: F811
         "profile": dict(profiles={MARKER: {MARKER: "stored"}}),
     }.items():
         attempts["adjust " + name] = client.post(base + "/adjust", json=dict(version=version, **change))
+    for name, change in {
+        "dob": dict(field="dob", value=MARKER), "age": dict(field="age", value=MARKER),
+        "type": dict(field="swimmer_type_id", value=MARKER), "support": dict(field="has_special_needs", value=MARKER),
+        "history count": dict(field="history", value=f"00301,{MARKER},{MARKER}"),
+        "history parts": dict(field="history", value=MARKER),
+    }.items():
+        attempts["correct " + name] = client.post(base + "/review", json=dict(
+            version=version, action="correct", scope={"0": ["000201"]}, swimmer=A, **change))
     leaks = {name for name, reply in attempts.items() if MARKER in reply.text}
     accepted = {name for name, reply in attempts.items() if reply.status_code == 200}
     assert not leaks, {name: attempts[name].text for name in leaks}

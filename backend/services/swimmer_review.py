@@ -8,6 +8,7 @@ from core import age
 
 # Keep the staged columns compatible with earlier exports.
 REVIEW_HEADERS = [*SWIMMERS_INTERNAL_HEADERS, "level_review", "level_source", "level_options"]
+TRUE = {"1", "1.0", "true", "yes", "y"}
 SUPPORT_FIELDS = {"special_needs": "Special Needs", "disabilities": "Disabilities"}
 
 
@@ -39,6 +40,22 @@ def review_students(students, classes, corrections=None, levels=None, *, confirm
     return list(by_id.values())
 
 
+def member_needs(row, booking):
+    """Age and required qualifications over this booking's own lesson dates."""
+    facts = age.assess(row, booking)
+    recorded = (row.get("has_special_needs") or "").strip()
+    adapted = "required" if recorded.casefold() in TRUE else "none" if recorded else "unknown"
+    return dict(
+        dob=facts.born.isoformat() if facts.born else None,
+        # Completed months. Allow for the two decimals kept for display.
+        age_months=None if facts.shown is None else int(facts.shown * 12 + 0.07),
+        age_source=facts.source,
+        needs=[name for name, needed in (("baby", facts.needs_baby), ("adult", facts.needs_adult),
+                                         ("adapted", adapted != "none")) if needed],
+        adapted=adapted,
+    )
+
+
 def _support(row):
     """Name the source field without repeating what it says."""
     evidence = row.get("support_evidence", "")
@@ -53,7 +70,7 @@ def _support(row):
         f" Data capture failed for {' and '.join(failed)}." if failed else "",
         f" {' and '.join(missing)} not in this export." if missing else "",
     ))
-    if needs in ("1", "1.0", "true", "yes", "y"):
+    if needs in TRUE:
         source = f" Source: {' and '.join(populated)}." if populated else ""
         return "required", "Adapted-qualified instructor required." + source + problem
     if not needs:

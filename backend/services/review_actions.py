@@ -12,12 +12,12 @@ from tempfile import TemporaryDirectory
 from typing import Literal, NotRequired, TypedDict
 
 from backend.history_reduction import history_csv, history_records
-from backend.services.assignment_choice import keep_validator
+from backend.services.assignment_choice import QualificationGap, keep_validator
 from backend.services.booking_review import outstanding, reconcile, retain_draw
 from backend.services.generation_service import GenerationService
 from backend.services.slot_review import rows
 from backend.services.source_readiness import instructor_reference_paths, selected_path
-from backend.services.swimmer_review import REVIEW_HEADERS, review_students
+from backend.services.swimmer_review import REVIEW_HEADERS, member_issues, member_needs, review_students
 from backend.services.weekly_matching import generate_slot, slot_folder
 from backend.weekly_pilot import csv_text
 from core.age import parse_day
@@ -201,6 +201,58 @@ def validate(root, slot, refs, *, correcting=False):
         return invalid
 
 
+def requirement_changes(root, before, after):
+    """Check both swimmers in every booking whose details differ, on that booking's own dates."""
+    was, now = ({sid: {k: v for k, v in fields.items() if k != "history"}
+                 for sid, fields in slot.get("corrections", {}).items()} for slot in (before, after))
+    changed = {sid for sid in was.keys() | now.keys() if was.get(sid, {}) != now.get(sid, {})}
+    if not changed:
+        return []
+    folder = slot_folder(root, before)
+    old, new = ({s["swimmer_id"]: s for s in corrected_students(folder, slot)} for slot in (before, after))
+    found = []
+    for row in rows(folder / "classes.csv"):
+        ids = before["membership"].get(row["class_id"], [])
+        if not changed.intersection(ids):
+            continue
+        prior, fresh = ({code: (text, facts) for code, text, facts in member_issues(row, list(students.values()))}
+                        for students in (old, new))
+        found.append(dict(
+            booking=row["class_id"],
+            members=[dict(swimmer_id=sid, before=member_needs(old[sid], row), after=member_needs(new[sid], row))
+                     for sid in ids if sid in old and sid in new],
+            warnings=[dict(code=code, before=prior.get(code, (None,))[0], after=fresh.get(code, (None,))[0])
+                      for code in [*prior, *(c for c in fresh if c not in prior)] if prior.get(code) != fresh.get(code)],
+        ))
+    return found
+
+
+def alternatives(root, slot, cid, pool, refs):
+    """Name who could teach one booking now. A preview still checks the whole slot again."""
+    folder = slot_folder(root, slot)
+    row = next(r for r in rows(folder / "classes.csv") if r["class_id"] == cid)
+    holders = {b["instructor"]: other for other, b in slot["results"].items() if b["instructor"]}
+    found = []
+    with TemporaryDirectory(dir=root) as scratch:
+        path = Path(scratch) / "students.csv"
+        write_students(path, corrected_students(folder, slot))
+        check = keep_validator(path, folder / "instructors.csv", refs)
+        for iid in pool:
+            if iid == slot["results"][cid]["instructor"]:
+                continue
+            gaps, unknown, eligible = [], [], True
+            try:
+                check(row, iid)
+            except QualificationGap as exc:
+                gaps, unknown, eligible = exc.gaps, exc.unknown, False
+            except ValueError:
+                eligible = False
+            holder = holders.get(iid)
+            found.append(dict(instructor_id=iid, eligible=eligible, missing=gaps, unknown=unknown, booking=holder,
+                              locked=bool(holder and slot["results"][holder]["lock"])))
+    return found
+
+
 def solve(root, settings, deps, slot):
     """Freeze just the locks in a disposable copy and run the normal isolated worker."""
     source = slot_folder(root, slot)
@@ -251,6 +303,34 @@ def solve(root, settings, deps, slot):
         return result, (folder / "classes_filled.csv").read_bytes()
 
 
+def recorded_value(root, slot, student, field):
+    """What this slot uses now, after its earlier corrections."""
+    if field != "history":
+        return student[field]
+    return " | ".join(
+        f"{iid}, {term}, "
+        + (f"{count} reported lessons" if kind == "reported" else f"{kind} {start} {role}".strip())
+        for (member, iid, term), events in history_records(history_for(root, slot)).items()
+        if member == student["swimmer_id"]
+        for kind, start, role, _, count in events
+    )
+
+
+def undone_fields(root, before, after):
+    """List each correction that undo would remove or bring back."""
+    was, now = before.get("corrections", {}), after.get("corrections", {})
+    folder = slot_folder(root, before)
+    old, new = ({s["swimmer_id"]: s for s in corrected_students(folder, slot)} for slot in (before, after))
+    return [
+        dict(slot=before["index"], booking=next(c for c, ids in before["membership"].items() if sid in ids),
+             swimmer=sid, field=field, before=recorded_value(root, before, old[sid], field),
+             after=recorded_value(root, after, new[sid], field), conflict=False)
+        for sid in sorted(was.keys() | now.keys())
+        for field in sorted(was.get(sid, {}).keys() | now.get(sid, {}).keys())
+        if was.get(sid, {}).get(field) != now.get(sid, {}).get(field)
+    ]
+
+
 def correct(root, settings, slot, ids, body, preview):
     sid = body.get("swimmer")
     field = body.get("field")
@@ -261,8 +341,13 @@ def correct(root, settings, slot, ids, body, preview):
         raise ValueError("Choose an existing personality type.")
     if field == "has_special_needs" and value not in ("0", "1"):
         raise ValueError("Select yes or no for adapted teaching.")
-    if field == "age" and (not value or not 0 <= float(value) <= 100):
-        raise ValueError("Enter age in years from 0 to 100.")
+    if field == "age":
+        try:
+            years = float(value)
+        except ValueError:
+            years = -1
+        if not 0 <= years <= 100:
+            raise ValueError("Enter age in years from 0 to 100.")
     if field == "dob" and not ((born := parse_day(value)) and 1900 <= born.year and born <= date.today()):
         raise ValueError("Enter the date of birth as YYYY-MM-DD.")
     if len(ids) != 1 or sid not in slot["membership"][ids[0]]:
@@ -272,16 +357,7 @@ def correct(root, settings, slot, ids, body, preview):
     )
     if not student:
         raise ValueError("Missing swimmer profile. Correct the source and import again.")
-    if field == "history":
-        old = " | ".join(
-            f"{iid}, {term}, "
-            + (f"{count} reported lessons" if kind == "reported" else f"{kind} {start} {role}".strip())
-            for (member, iid, term), events in history_records(history_for(root, slot)).items()
-            if member == sid
-            for kind, start, role, _, count in events
-        )
-    else:
-        old = student[field]
+    old = recorded_value(root, slot, student, field)
     missing = not old or (field == "swimmer_type_id" and old == NON_RESPONSE_SWIMMER_TYPE_ID)
     change = dict(
         slot=slot["index"],
@@ -388,7 +464,8 @@ def propose(current, body, deps):
             if not results:
                 updates[index] = slot
                 preview["eligible"] += 1
-                preview["slots"].append(dict(index=index, affected=affected, proposed=slot, alternative=None))
+                preview["slots"].append(dict(index=index, affected=affected, proposed=slot, alternative=None,
+                                             requirements=requirement_changes(root, original, slot)))
                 continue
             slot["held"] = len(slot["invalid"])
             slot["assigned_groups"] = sum(
@@ -414,6 +491,7 @@ def propose(current, body, deps):
             slot.update(finalized=True, review_state="Finalized")
         elif action == "undo":
             slot = deepcopy(current["undo"][-1][index])
+            preview["fields"].extend(undone_fields(root, original, slot))
         elif action in ("manual", "regenerate"):
             if action == "manual":
                 cid = ids[0]
@@ -440,7 +518,8 @@ def propose(current, body, deps):
                 alternative, _ = solve(root, settings, deps, slot)
         updates[index] = slot
         preview["eligible"] += len(affected)
-        preview["slots"].append(dict(index=index, affected=affected, proposed=slot, alternative=alternative))
+        preview["slots"].append(dict(index=index, affected=affected, proposed=slot, alternative=alternative,
+                                     requirements=requirement_changes(root, original, slot)))
     return preview, updates, files
 
 

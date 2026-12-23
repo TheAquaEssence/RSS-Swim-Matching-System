@@ -5,7 +5,7 @@ As there, name only the fields the renderer reads.
 
 from typing import Literal, TypedDict
 
-from backend.api_contracts import Count, Key, Source, Version
+from backend.api_contracts import Count, Key, MemberNeeds, Need, Source, Version
 
 
 class PastTeaching(TypedDict):
@@ -30,14 +30,9 @@ class TeachingHistory(TypedDict):
     ordered: bool
 
 
-class SwimmerEvidence(TypedDict):
+class SwimmerEvidence(MemberNeeds):
     swimmer_id: Key
     name: str
-    dob: str | None
-    age_months: Count | None
-    age_source: Literal["dob", "age", "unknown"]
-    needs: list[Literal["baby", "adult", "adapted"]]
-    adapted: Literal["required", "none", "unknown"]
     personality: str | None
     corrected: list[str]
     history: TeachingHistory
@@ -66,3 +61,21 @@ class ReviewEvidence(TypedDict):
     terms: list[str]
     slots: list[SlotEvidence]
     instructors: dict[str, InstructorProfile]
+
+
+class InstructorOption(TypedDict):
+    instructor_id: Key
+    eligible: bool
+    missing: list[Need]
+    # Missing permissions that nobody recorded either way.
+    unknown: list[Need]
+    # What this instructor teaches in the slot now.
+    booking: Key | None
+    locked: bool
+
+
+class InstructorOptions(TypedDict):
+    version: Version
+    slot: Count
+    booking: Key
+    instructors: list[InstructorOption]

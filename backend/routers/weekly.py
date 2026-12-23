@@ -485,6 +485,26 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Could not read the evidence for these bookings.", 409)
             return JSONResponse(found, headers=headers)
 
+    @router.get("/{batch_id}/alternatives", **api.operation("reviewAlternatives", reviewed.InstructorOptions))
+    def booking_alternatives(batch_id: str, version: str, slot: int, booking: str):
+        """List who could teach one booking instead. Changes nothing."""
+        with lock:
+            batch = workspace(batch_id)
+            report = batch.get("report", {})
+            if (report.get("id") != batch_id or not report.get("shared") or report.get("readonly")
+                    or report.get("version") != version):
+                return error("Results changed. Refresh the review.", 409)
+            if not 0 <= slot < len(report["slots"]) or booking not in report["slots"][slot].get("results", {}):
+                return error("Choose a current booking.")
+            try:
+                if not inputs_match(batch):
+                    return error("Inputs changed. Preview the import again.", 409)
+                refs = instructor_reference_paths(batch["settings"], create_service().deps.resolve_from_root)
+                found = review_actions.alternatives(batch["root"], report["slots"][slot], booking, report["pool"], refs)
+            except (ValueError, KeyError, OSError, csv.Error, sqlite3.Error):
+                return error("Could not check the instructors for this booking.", 409)
+            return JSONResponse(dict(version=version, slot=slot, booking=booking, instructors=found), headers=headers)
+
     def correction_text(batch):
         report = batch["report"]
         text = run_history.corrections(report.get("history_edits", []), report["slots"])
@@ -592,12 +612,12 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
     def workspace(batch_id):
         return standalone if standalone.get("report", {}).get("id") == batch_id else current
 
-    @router.post("/{batch_id}/review", **api.operation("proposeReview", api.Proposal, review_actions.Action))
+    @router.post("/{batch_id}/review", **api.operation("proposeReview", api.Proposal, review_actions.Action, diagnostics=True))
     async def propose(batch_id: str, request: Request):
         body = await read_body(request, review_actions.Action)
         return await run_in_threadpool(change, batch_id, body, False)
 
-    @router.post("/{batch_id}/confirm", **api.operation("confirmReview", api.Workspace, review_actions.Confirm))
+    @router.post("/{batch_id}/confirm", **api.operation("confirmReview", api.Workspace, review_actions.Confirm, diagnostics=True))
     async def confirm(batch_id: str, request: Request):
         body = await read_body(request, review_actions.Confirm)
         return await run_in_threadpool(change, batch_id, body, True)

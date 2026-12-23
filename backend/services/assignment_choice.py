@@ -13,6 +13,14 @@ from solvers.python_cpsat.engine.partial_roster import (
 from solvers.python_cpsat.engine.qualifications import PERMISSIONS, qualification_gaps
 
 
+class QualificationGap(InputValidationError):
+    """An instructor who lacks, or never confirmed, a permission that one member needs."""
+
+    def __init__(self, message, gaps, unknown):
+        super().__init__(message)
+        self.gaps, self.unknown = list(gaps), list(unknown)
+
+
 def keep_validator(swimmers_path, instructors_path, reference_paths):
     reader = DataLoader('')
 
@@ -54,10 +62,10 @@ def keep_validator(swimmers_path, instructors_path, reference_paths):
                 **permissions,
             ):
                 unknown = [gap for gap in gaps if permissions[PERMISSIONS[gap]] is None]
-                raise InputValidationError(
+                raise QualificationGap(
                     f'Cannot keep instructor {iid} for swimmer {sid}: '
                     + (f'permission unknown for {", ".join(unknown)}. Confirm it or choose Reassign'
-                       if unknown == list(gaps) else 'required teaching qualification is missing'))
+                       if unknown == list(gaps) else 'required teaching qualification is missing'), gaps, unknown)
 
     return check
 
