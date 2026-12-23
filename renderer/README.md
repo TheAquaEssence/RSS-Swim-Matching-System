@@ -5,10 +5,11 @@ adds an opt-in preview for the [parallel migration](https://github.com/TheAquaEs
 [Step 9B](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/166)
 adds its four-step shell and shared components. See the
 [design system](../docs/renderer-design-system.md) to add views.
-The original renderer remains the default and owns all booking workflows.
-The preview sends only the existing local heartbeat. It has no matching,
-import, download or review actions. It stores only the theme choice, never
-operator or booking data.
+[Step 9I](maintenance.md) connects maintenance, explanations and prior results under
+**Tools**. The original renderer remains the default and owns all booking workflows.
+The preview has no matching, booking import or review actions yet. Its maintenance
+views save through the same local service as the original. In the browser it stores only
+the theme and the optional operator name, under the keys the original already uses.
 
 ## Try it and return to the original app
 
@@ -24,6 +25,7 @@ npm --prefix renderer run build
 npm --prefix renderer run build:fixture
 node desktop/tests/renderer-launch.smoke.cjs
 node desktop/tests/renderer-design.smoke.cjs
+node desktop/tests/renderer-maintenance.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
@@ -34,7 +36,8 @@ instructions. The Windows CI renderer job runs this sequence without Vite
 serving requests. CI does not yet run the
 [design smoke](../desktop/tests/renderer-design.smoke.cjs). Give it a folder
 argument to save screenshots. Its [synthetic fixture](fixture/main.tsx) builds
-into `.dist/` and is never part of the preview build.
+into `.dist/` and is never part of the preview build. The
+[maintenance smoke](maintenance.md#checks) also runs locally only.
 
 For a manual check in a fresh PowerShell session, keep the same scratch
 folder for both commands. Close the window and wait for the first command

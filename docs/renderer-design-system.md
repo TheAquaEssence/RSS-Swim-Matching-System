@@ -14,6 +14,7 @@ the default renderer. No matching rule, API or stored record changes here.
 | Addresses and review filters | [navigation.ts](../renderer/src/navigation.ts) |
 | Page, card, notice, empty state, button, field, help, menu, dialog, announcements | [ui/](../renderer/src/ui/) |
 | Slot rail and selector, table, toolbar, details | [review/](../renderer/src/review/) |
+| [Maintenance views](../renderer/maintenance.md) and their list, details, draft and table parts | [maintenance/](../renderer/src/maintenance/) |
 | Synthetic examples for browser tests | [fixture/](../renderer/fixture/main.tsx) |
 
 Styles are CSS Modules over the tokens. Colors use `light-dark()`, so each token
@@ -135,7 +136,9 @@ synthetic records. Later steps must recheck their own content.
 Run the [preview checks](../renderer/README.md#try-it-and-return-to-the-original-app).
 The [design smoke](../desktop/tests/renderer-design.smoke.cjs) opens source Electron
 with a temporary profile. FastAPI serves the real document, policy and fonts.
-The smoke substitutes the fixture script and stylesheet. It checks
+The smoke substitutes the fixture script and stylesheet. The
+[maintenance smoke](../desktop/tests/renderer-maintenance.smoke.cjs) shares its
+[layout checks](../desktop/tests/layout_inspection.cjs). The design smoke checks
 
 - both themes at 1440, 1366 and 980 pixels with details closed and open: no page
   overflow, no covered or unreachable controls, no cut-off ages, qualification
@@ -150,7 +153,8 @@ The smoke substitutes the fixture script and stylesheet. It checks
 | Behavior | Current renderer | React preview |
 | --- | --- | --- |
 | Launch | Matching, with source files and matching controls | Import, marked unavailable until connected |
-| Bookings, runs, reports, settings | Available | Not connected. Use the original app. |
+| Import, matching, review, weekly reports | Available | Not connected. Use the original app. |
+| Maintenance, explanations, prior results, settings | Available | Available under Tools. See the [comparison](../renderer/maintenance.md#behavior-compared-with-the-original). |
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |
 | Theme | Saved choice, then Windows | Same key and order |
 | Address | Workspace name | Step or tool name and fixed filter values |

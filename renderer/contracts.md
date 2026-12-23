@@ -3,11 +3,10 @@
 [Step 9C](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/167)
 provides data access for the opt-in renderer. The [route inventory](routes.md)
 lists the FastAPI methods in the application, including the dashboard. The
-static dashboard mount at `/xai/static` is outside OpenAPI. The 21 generated
+static dashboard mount at `/xai/static` is outside OpenAPI. The generated
 operations cover settings and file selection, bundle import, single-slot
 relationships and generation, and the weekly workspace through reviewed
-reports. Maintenance, archived results and dashboard contracts remain for
-their respective screens. This slice adds no controls or automatic data loads.
+reports. [Step 9I](maintenance.md) adds maintenance, explanations and prior results.
 
 ## Generate and check
 
@@ -32,12 +31,15 @@ contract change should fail that check until regeneration. Commit the regenerate
 
 Register new operations on their route with `api.operation`. Reuse the actual
 request type passed to `read_body`. Describe the fields the renderer needs in
-[the Pydantic projections](../backend/api_contracts.py), including absence,
+[the Pydantic projections](../backend/api_contracts.py) or the
+[maintenance projections](../backend/maintenance_contracts.py), including absence,
 nulls, enumerations, optional legacy shapes and non-JSON media. The OpenAPI
 extension describes manual request readers and raw responses. FastAPI continues
 to send the original JSON, headers and file bytes. Returning a JSONResponse
 bypasses response filtering, so exercise each new projection against its actual
 route using strict TypeAdapter validation. Add a malformed case in Vitest.
+Two different types cannot share a wire name. Generation stops and names the clash.
+Path IDs are encoded by the transport and cannot contain a slash or backslash.
 Keep the empty workspace strict. An arbitrary broken object must never parse as
 an empty review.
 
