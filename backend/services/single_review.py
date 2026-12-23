@@ -78,6 +78,7 @@ def from_job(job, root, settings):
     slot["shortage"] = summary.get("capacity_shortage", 0)
     slot["other_unassigned"] = slot["bookings"] - slot["assigned_groups"] - slot["held"] - slot["shortage"]
     slot["review_state"] = draft_state(slot)
+    choice = manifest.get("assignment_choice")
     report = dict(
         types=personality_types(settings),
         staff=staff_names(staff),
@@ -86,7 +87,8 @@ def from_job(job, root, settings):
         pool=pool,
         shared=True,
         monday="selection",
-        choice=manifest.get("assignment_choice"),
+        # A choice for each booking has no single value here. The locks on the bookings show it.
+        choice=choice if isinstance(choice, str) else None,
         slots=[slot],
         saved=False,
         warnings=[],

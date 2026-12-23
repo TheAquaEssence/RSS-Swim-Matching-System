@@ -212,6 +212,10 @@ def test_separate_files_accept_one_choice_per_booking(tmp_path, monkeypatch):
     kinds = {m["class_id"]: m["match_type"] for m in done["matches"]}
     assert kinds["00201"] == "pre-assigned" and kinds["00202"] != "pre-assigned"
     assert {m["class_id"]: m["instructor_id"] for m in done["matches"]}["00201"] == "00301"
+    job = next(iter(done["result_files"].values())).split("/")[2]
+    review = check(wire.Workspace, client.post("/api/weekly/from-run/" + job))
+    assert review["choice"] is None
+    assert {cid: b["lock"] for cid, b in review["slots"][0]["results"].items()} == {"00201": "Keep", "00202": ""}
     assert client.post("/api/generate", json=dict(assignment_choice={"00201": MARKER})).status_code == 400
     complete_profile(client, "00301", adapted=0)
     ask = check(wire.ChoiceRequired, client.post("/api/generate", json={}), 409)
