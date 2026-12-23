@@ -11,14 +11,6 @@ $Backend = Join-Path $RepoRoot ".dist/pyinstaller/aqua-backend/aqua-backend.exe"
 
 $started = Get-Date
 
-if (-not $SkipBackend) {
-    & (Join-Path $RepoRoot "packaging/pyinstaller/build_backend.ps1") -Python $Python
-    if ($LASTEXITCODE -ne 0) { throw "Backend packaging failed with exit code $LASTEXITCODE" }
-}
-if (-not (Test-Path -LiteralPath $Backend)) {
-    throw "Frozen backend is missing: $Backend"
-}
-
 Push-Location (Join-Path $RepoRoot "renderer")
 try {
     if (-not $SkipInstall) {
@@ -30,6 +22,14 @@ try {
 }
 finally {
     Pop-Location
+}
+
+if (-not $SkipBackend) {
+    & (Join-Path $RepoRoot "packaging/pyinstaller/build_backend.ps1") -Python $Python
+    if ($LASTEXITCODE -ne 0) { throw "Backend packaging failed with exit code $LASTEXITCODE" }
+}
+if (-not (Test-Path -LiteralPath $Backend)) {
+    throw "Frozen backend is missing: $Backend"
 }
 
 Push-Location $Desktop

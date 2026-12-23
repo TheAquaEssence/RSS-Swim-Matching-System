@@ -25,13 +25,14 @@ $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
 $startInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
 foreach ($argument in @(
     (Join-Path $PSScriptRoot "electron_renderer_smoke.cjs"),
-    $app,
-    (Join-Path $scratch "user-data"),
-    (Join-Path $scratch "artifacts")
+    $app
 )) {
     $startInfo.ArgumentList.Add($argument)
 }
 
+# The shared Electron scenarios create isolated subdirectories under this root.
+$startInfo.Environment["TEMP"] = $scratch
+$startInfo.Environment["TMP"] = $scratch
 $runner = $null
 $output = @()
 $smokeError = $null
@@ -39,9 +40,9 @@ try {
     New-Item -ItemType Directory -Path $scratch | Out-Null
     $runner = [Diagnostics.Process]::Start($startInfo)
     $output = @($runner.StandardOutput.ReadToEndAsync(), $runner.StandardError.ReadToEndAsync())
-    # Allow for two cold starts and keep teardown inside the workflow's seven minutes.
-    if (-not $runner.WaitForExit(360000)) {
-        throw "Packaged renderer smoke exceeded its six-minute deadline."
+    # Allow for multiple cold starts and keep teardown inside the workflow's twelve minutes.
+    if (-not $runner.WaitForExit(660000)) {
+        throw "Packaged renderer smoke exceeded its eleven-minute deadline."
     }
     if ($runner.ExitCode -ne 0) {
         throw "Packaged renderer smoke exited with code $($runner.ExitCode)."

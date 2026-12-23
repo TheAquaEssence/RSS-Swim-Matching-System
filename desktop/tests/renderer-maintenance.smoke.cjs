@@ -12,7 +12,7 @@ const { _electron: electron } = require("playwright-core");
 const { inspectLayout } = require("./layout_inspection.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
-const shots = process.argv[2] && path.resolve(process.argv[2]);
+const shots = require.main === module && process.argv[2] && path.resolve(process.argv[2]);
 const TOOLS = ["Prior results", "Explanations", "Instructor profiles", "Instructor file", "Swimmer details", "Assessments",
   "Teaching history", "Rankings", "Reference tables", "Settings"];
 const PROFILES = [
@@ -22,14 +22,16 @@ const PROFILES = [
   "901,Bo,Synthetic,2,3,4,5,0,0,1,1", "",
 ].join("\n");
 
-async function launch(profile, run) {
+async function launchApp(executablePath, profile, run) {
   const application = await electron.launch({
-    executablePath: require("electron"), args: [path.resolve(__dirname, "..")],
+    executablePath: executablePath || require("electron"), args: executablePath ? [] : [path.resolve(__dirname, "..")],
     chromiumSandbox: true, env: { ...process.env, AQUA_USER_DATA: profile },
   });
   try {
     const page = await application.firstWindow({ timeout: 45000 });
-    page.setDefaultTimeout(8000);
+    const active = await application.evaluate(({ app }) => app.getPath("userData"));
+    assert.equal(path.relative(await fs.realpath(active), await fs.realpath(profile)), "");
+    page.setDefaultTimeout(executablePath ? 30000 : 8000);
     const errors = [];
     // The browser logs each failed request. This test causes those on purpose. Policy and script errors still count.
     page.on("console", (message) => {
@@ -226,7 +228,8 @@ async function checkSaved(page) {
     page.getByRole("region", { name: "Other instructors" })).first().waitFor();
 }
 
-async function main() {
+async function main(executablePath) {
+  const launch = (profile, run) => launchApp(executablePath, profile, run);
   const tracked = () => execFileSync("git", ["status", "--porcelain", "--", "data", "examples"], { cwd: ROOT, encoding: "utf8" });
   const before = tracked();
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "aqua-renderer-maintenance-"));
@@ -263,7 +266,8 @@ async function main() {
   }
 }
 
-main().catch((error) => {
+module.exports = { checkMaintenance: main };
+if (require.main === module) main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

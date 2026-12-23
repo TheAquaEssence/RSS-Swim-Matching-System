@@ -8,19 +8,15 @@ const { parseCsv, parsePdf } = require("../report_files.cjs");
 const { lessons, marker, name } = require("./fixtures.cjs");
 const { slotOf } = require("./matching.cjs");
 
-async function save({ app, profile, react, page, main, button }, kind, format) {
+async function save({ app, profile, page, main, button }, kind, format) {
   const file = path.join(profile, `${kind}.${format}`);
   // Substitute the destination only. Keep the real preload, download checks and disk write.
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, file);
-  if (react) {
-    await main.getByLabel("Format", { exact: true }).selectOption(format);
-    await main.locator('[aria-label="Report preview"][aria-busy="false"] table').waitFor();
-    await button(new RegExp(`^Download ${format.toUpperCase()} for `)).press("Enter");
-  } else {
-    await page.locator(`#reviewReports [data-format="${format}"]`).press("Enter");
-  }
+  await main.getByLabel("Format", { exact: true }).selectOption(format);
+  await main.locator('[aria-label="Report preview"][aria-busy="false"] table').waitFor();
+  await button(new RegExp(`^Download ${format.toUpperCase()} for `)).press("Enter");
   for (let i = 0; i < 200; i++) {
     const data = await fs.readFile(file).catch(() => null);
     if (data && (format === "csv" ? data.toString().endsWith("\r\n") : /%%EOF\s*$/.test(data.toString("latin1")))) return data;
@@ -30,20 +26,16 @@ async function save({ app, profile, react, page, main, button }, kind, format) {
 }
 
 async function files(ctx, now, recovered = false) {
-  const { page, main, react, report } = ctx;
-  const finalOnly = react ? main.getByLabel("Finalized slots only") : page.locator("#reportFinal");
+  const { page, main, report } = ctx;
+  const finalOnly = main.getByLabel("Finalized slots only");
   await finalOnly.check();
   const results = {};
   for (const kind of recovered ? ["final"] : ["final", "assignment", "analysis", "unassigned", "individual"]) {
     if (kind === "assignment") await finalOnly.uncheck();
-    if (kind === "individual" && react) await main.getByLabel("For", { exact: true }).selectOption("0");
+    if (kind === "individual") await main.getByLabel("For", { exact: true }).selectOption("0");
     else if (kind !== "final") {
-      const picker = react ? main.getByLabel("Report", { exact: true }) : page.locator("#reportKind");
-      await picker.selectOption(kind === "individual" ? "assignment" : kind);
-      if (kind === "individual") {
-        await page.selectOption("#reportAudience", "individual");
-        await page.selectOption("#reportInstructor", "0");
-      }
+      const picker = main.getByLabel("Report", { exact: true });
+      await picker.selectOption(kind);
     }
     // Never let a previous launch's saved file satisfy the restart check.
     const target = recovered ? "recovered-final" : kind;
@@ -65,7 +57,7 @@ async function files(ctx, now, recovered = false) {
       return kind !== "final" || slot.finalized;
     });
     assert.equal(rows.length, expected.length);
-    const count = react ? main.locator('[aria-label="Report preview"] header') : page.locator("#reportCount");
+    const count = main.locator('[aria-label="Report preview"] header');
     assert.match(await count.innerText(), new RegExp(`\\b${rows.length} bookings\\b`));
     assert.match(printed, new RegExp(`\\b${rows.length} bookings\\b`));
     assert.equal((printed.match(/ · Age /g) ?? []).length, expected.reduce((n, lesson) => n + lesson[5].length, 0));

@@ -89,21 +89,19 @@ def test_missing_electron_does_not_fall_back_to_browser(monkeypatch, capsys):
     serve.assert_not_called()
 
 
-@pytest.mark.parametrize("mode", ["--dev-browser", "--no-browser", "--nb", "--port"])
-def test_only_explicit_development_mode_opens_a_browser(monkeypatch, mode):
+@pytest.mark.parametrize("mode", ["--no-browser", "--nb", "--port"])
+def test_headless_source_launch_starts_only_the_service(monkeypatch, mode):
     monkeypatch.delenv("AQUA_LAUNCH_TOKEN", raising=False)
-    with (
-        patch("backend.server.find_listen_port", return_value=9012),
-        patch("uvicorn.run") as serve,
-        patch("start.threading.Timer") as timer,
-    ):
+    with patch("backend.server.find_listen_port", return_value=9012), patch("uvicorn.run") as serve, \
+            patch("start.launch_desktop") as desktop:
         start.main([mode, "9012"] if mode == "--port" else [mode])
     serve.assert_called_once()
-    if mode == "--dev-browser":
-        timer.return_value.start.assert_called_once_with()
-        assert timer.call_args.kwargs["args"] == ["http://127.0.0.1:9012/"]
-    else:
-        timer.assert_not_called()
+    desktop.assert_not_called()
+
+
+def test_retired_browser_launch_is_rejected():
+    with pytest.raises(SystemExit):
+        start.parse_args(["--dev-browser"])
 
 
 def test_desktop_backend_cannot_be_started_as_a_browser_app(monkeypatch):
@@ -112,9 +110,7 @@ def test_desktop_backend_cannot_be_started_as_a_browser_app(monkeypatch):
     with patch("uvicorn.run") as serve, patch("start.launch_desktop") as desktop:
         assert start.main([]) == 2
         assert start.main(["--no-browser"]) == 2
-        assert start.main(["--dev-browser"]) == 2
         monkeypatch.setenv("AQUA_LAUNCH_TOKEN", "synthetic-launch")
-        assert start.main(["--dev-browser"]) == 2
         serve.assert_not_called()
         start.main(["--no-browser", "--port", "9012"])
         serve.assert_called_once()

@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const test = require("node:test");
+const path = require("node:path");
 const {
   BackendProcessController,
   TOKEN_ENV,
@@ -49,8 +50,8 @@ test("source command resolution retains the configured Python and start.py contr
     platform: "win32",
   });
   assert.equal(command.command, "C:/Python/python-test.exe");
-  assert.deepEqual(command.prefixArgs, ["-u", "C:\\source\\aqua\\start.py"]);
-  assert.equal(command.cwd, "C:\\source\\aqua");
+  assert.deepEqual(command.prefixArgs, ["-u", path.resolve("C:/source/aqua/start.py")]);
+  assert.equal(command.cwd, path.resolve("C:/source/aqua"));
 });
 
 test("packaged Windows command resolves the bundled executable without Python", () => {
@@ -65,10 +66,10 @@ test("packaged Windows command resolves the bundled executable without Python", 
       return true;
     },
   });
-  assert.equal(checkedPath, "C:\\Program Files\\Aqua\\resources\\backend\\aqua-backend.exe");
+  assert.equal(checkedPath, path.resolve("C:/Program Files/Aqua/resources/backend/aqua-backend.exe"));
   assert.equal(command.command, checkedPath);
   assert.deepEqual(command.prefixArgs, []);
-  assert.equal(command.cwd, "C:\\Program Files\\Aqua\\resources\\backend");
+  assert.equal(command.cwd, path.resolve("C:/Program Files/Aqua/resources/backend"));
 });
 
 test("missing packaged executable fails before port selection or spawn without exposing its path", async () => {
@@ -128,14 +129,14 @@ test("packaged backend receives userData and shuts down through the authenticate
   await controller.start();
   await controller.stop();
 
-  assert.equal(spawnCall.command, "C:\\Program Files\\Aqua\\resources\\backend\\aqua-backend.exe");
+  assert.equal(spawnCall.command, path.resolve("C:/Program Files/Aqua/resources/backend/aqua-backend.exe"));
   assert.deepEqual(spawnCall.args, [
     "--port", "45678", "--no-browser", "--data-dir",
-    "C:\\Users\\Person\\AppData\\Local\\AquaEssence",
+    path.resolve("C:/Users/Person/AppData/Local/AquaEssence"),
   ]);
-  assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, "C:\\Users\\Person\\AppData\\Local\\AquaEssence");
+  assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, path.resolve("C:/Users/Person/AppData/Local/AquaEssence"));
   for (const name of ["TEMP", "TMP", "TMPDIR"]) {
-    assert.equal(spawnCall.options.env[name], "C:\\Users\\Person\\AppData\\Local\\AquaEssence\\temp");
+    assert.equal(spawnCall.options.env[name], path.resolve("C:/Users/Person/AppData/Local/AquaEssence/temp"));
   }
   assert.equal(Object.hasOwn(spawnCall.options.env, "Temp"), false);
   assert.equal(spawnCall.options.env[TOKEN_ENV], controller.launchToken);
@@ -170,11 +171,11 @@ test("backend starts on loopback with token only in child environment", async ()
   assert.equal(controller.baseUrl, "http://127.0.0.1:45678");
   assert.equal(spawnCall.command, "python-test");
   assert.deepEqual(spawnCall.args.slice(-5), [
-    "--port", "45678", "--no-browser", "--data-dir", "C:\\private\\user-data",
+    "--port", "45678", "--no-browser", "--data-dir", path.resolve("C:/private/user-data"),
   ]);
-  assert.equal(spawnCall.options.cwd, "C:\\source\\aqua");
+  assert.equal(spawnCall.options.cwd, path.resolve("C:/source/aqua"));
   assert.equal(spawnCall.options.detached, false);
-  assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, "C:\\private\\user-data");
+  assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, path.resolve("C:/private/user-data"));
   assert.equal(spawnCall.options.env[TOKEN_ENV], controller.launchToken);
   assert.equal(spawnCall.args.join(" ").includes(controller.launchToken), false);
   assert.equal(requests[0].url, "http://127.0.0.1:45678/api/ready");
@@ -280,28 +281,23 @@ test("a backend blocked by Windows policy gives a bounded launch error", async (
   await controller.stop();
 });
 
-test("renderer selection is explicit for each backend launch with one data path", async () => {
-  const profile = require("node:path").resolve("test-profile");
-  for (const reactRenderer of [undefined, true, false]) {
-    const child = new FakeChild();
-    let launched;
-    const controller = new BackendProcessController({
-      repositoryRoot: "/source",
-      userDataPath: profile,
-      environment: { AQUA_RENDERER: "react" },
-      reactRenderer,
-      portProvider: async () => 34567,
-      spawn(command, args, options) {
-        launched = options.env;
-        return child;
-      },
-      fetch: async () => ({ ok: true, json: async () => ({ ok: true, status: "ready" }) }),
-    });
-    await controller.start();
-    assert.equal(launched.AQUA_RENDERER, reactRenderer ? "react" : "legacy");
-    assert.equal(launched.AQUA_APP_DATA_DIR, profile);
-    assert.equal(launched[TOKEN_ENV], controller.launchToken);
-    child.exit();
-    await controller.stop();
-  }
+test("the backend receives the selected profile and a fresh capability", async () => {
+  const profile = path.resolve("test-profile");
+  const child = new FakeChild();
+  let launched;
+  const controller = new BackendProcessController({
+    repositoryRoot: "/source",
+    userDataPath: profile,
+    portProvider: async () => 34567,
+    spawn(command, args, options) {
+      launched = options.env;
+      return child;
+    },
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, status: "ready" }) }),
+  });
+  await controller.start();
+  assert.equal(launched.AQUA_APP_DATA_DIR, profile);
+  assert.equal(launched[TOKEN_ENV], controller.launchToken);
+  child.exit();
+  await controller.stop();
 });

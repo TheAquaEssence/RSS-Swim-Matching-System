@@ -428,9 +428,7 @@ def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
 
         run_assignment_workflow(harness, work_dir, report)
 
-        xai_page = harness.request("/xai/", timeout=15.0)
-        _require(xai_page.status == 200, f"/xai/ dashboard page status {xai_page.status}")
-        _require(b"<html" in xai_page.body.lower(), "/xai/ did not return an HTML page")
+        _require(harness.request("/xai/").status == 404, "retired dashboard is still exposed")
         overview = harness.request("/xai/api/overview", timeout=15.0)
         _require(overview.status == 200, f"/xai/api/overview status {overview.status}")
         overview_payload = overview.json()
@@ -439,7 +437,7 @@ def run_packaged_smoke(backend_executable: Path, work_dir: Path) -> SmokeReport:
             isinstance(overview_payload.get("summary"), dict),
             "/xai/api/overview payload is missing its summary",
         )
-        report.record("/xai/ page + /xai/api/overview")
+        report.record("/xai/api/overview")
 
         export = harness.request("/api/instructors/export", timeout=15.0)
         _require(export.status == 200, f"/api/instructors/export status {export.status}")

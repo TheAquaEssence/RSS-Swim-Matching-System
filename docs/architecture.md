@@ -8,7 +8,7 @@ groups or shifts. See the [product contract](product-contract.md) for confirmed
 requirements and the distinction between target behavior and current gaps.
 
 Aqua Essence is a local-first Windows desktop application. Electron packages
-the existing web interface and manages a bundled FastAPI and matching backend; it
+the built React and TypeScript workspace and manages a bundled FastAPI and matching backend; it
 does not reimplement matching logic in Node.js.
 
 ```text
@@ -17,12 +17,13 @@ Electron main process
 └── bundled FastAPI process on 127.0.0.1
     ├── API routers and application services
     ├── SQLite/settings/job storage in the local data folder
-    ├── XAI routes and static assets
+    ├── Explanation APIs and allowlisted React assets
     └── isolated solver worker
 ```
 
 Electron is the staff interface and the default source launcher.
-`python start.py --dev-browser` opens the same UI for source development.
+Run the [renderer build](../renderer/README.md) before starting Electron.
+The standalone source service supports API automation without a UI.
 The packaged application supplies a random loopback port, per-launch
 capability token and application-data root.
 

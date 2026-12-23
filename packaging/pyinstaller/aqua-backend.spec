@@ -14,7 +14,7 @@ ortools_binaries = collect_dynamic_libs("ortools")
 # deliberately absent.
 resource_trees = [
     Tree(str(repo_root / "backend" / "fonts"), prefix="backend/fonts"),
-    Tree(str(repo_root / "frontend"), prefix="frontend", excludes=["tests", "__pycache__", "*.pyc"]),
+    Tree(str(repo_root / "renderer" / "public" / "vendor" / "fonts"), prefix="renderer/public/vendor/fonts"),
     Tree(
         str(repo_root / "data" / "source"),
         prefix="data/source",
@@ -74,7 +74,12 @@ a = Analysis(
     [str(Path(SPECPATH) / "backend_entry.py")],
     pathex=[str(repo_root)],
     binaries=ortools_binaries,
-    datas=[(str(repo_root / "core" / "flag_vocabulary.json"), "core")],
+    datas=[
+        (str(repo_root / "core" / "flag_vocabulary.json"), "core"),
+        (str(repo_root / "renderer/dist/index.html"), "renderer/dist"),
+        (str(repo_root / "renderer/dist/assets/renderer.js"), "renderer/dist/assets"),
+        (str(repo_root / "renderer/dist/assets/renderer.css"), "renderer/dist/assets"),
+    ],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

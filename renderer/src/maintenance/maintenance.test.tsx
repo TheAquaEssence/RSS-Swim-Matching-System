@@ -477,3 +477,25 @@ test("prior results keep a recovered week read-only beside the latest single slo
   expect(screen.getByRole("complementary").textContent).toMatch(/1 of 1 booking assigned/);
   expect(sent.every(({ key }) => key.startsWith("GET "))).toBe(true);
 });
+
+test("an unavailable breakdown keeps only the selected booking's recorded explanation", async () => {
+  const next = { ...recorded, swimmer_id: "0102", swimmer_name: "Dee Example", class_id: "0202",
+    reason: "Second recorded reason.", compatibility_score: 71 };
+  replies["GET /xai/api/matches"] = { ok: true, run: job, summary: {}, matches: [recorded, next], unassigned: [] };
+  replies["GET /xai/api/match/0"] = { ok: true, run: job, match: recorded, breakdown: part, legacy_scoring: true };
+  replies["GET /xai/api/match/0/alternatives"] = {
+    ok: true, run: job, current: { ...part, instructor_id: "001", instructor_name: "Ada Example" }, alternatives: [] };
+  replies["GET /xai/api/match/1"] = () => json({ ok: false, error: "private path" }, 500);
+  replies["GET /xai/api/match/1/alternatives"] = () => json({ ok: false, error: "private path" }, 500);
+  open("explanations");
+  fireEvent.click(await screen.findByRole("button", { name: /Cy Sample 0101/ }));
+  await screen.findByText(/used earlier scoring rules/);
+  press("Next");
+  const panel = within(await screen.findByRole("complementary", { name: "Dee Example" }));
+  await panel.findByText(/could not load the score breakdown/i);
+  expect(panel.getByText("71.0%")).toBeDefined();
+  expect(panel.getByText("Second recorded reason.")).toBeDefined();
+  expect(panel.queryByText("Recorded reason.")).toBeNull();
+  expect(panel.queryByText(/used earlier scoring rules/)).toBeNull();
+  expect(document.body.textContent).not.toContain("private path");
+});

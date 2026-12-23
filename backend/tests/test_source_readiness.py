@@ -2,7 +2,6 @@
 
 import json
 import shutil
-import subprocess
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock
@@ -218,49 +217,3 @@ def test_cleared_swimmers_do_not_reappear(slot):
     assert settings["last_selected_files"]["swimmers"] == ""
     assert not settings["source_readiness"]["can_generate"]
     assert client.post("/api/generate", json={}).status_code == 400
-
-
-@pytest.mark.skipif(not shutil.which("node"), reason="Node required for renderer workflow")
-def test_renderer_checks_sources_and_redacts_unexpected_errors():
-    script = r"""
-    const elements = {};
-    const element = id => elements[id] ??= {
-      classList: {add(){}, remove(){}, toggle(){}}, addEventListener(){}
-    };
-    global.document = {getElementById: element};
-    global.getElementByIdOrThrow = element;
-    global.window = {};
-    global.esc = value => String(value).replaceAll("<", "&lt;");
-    global.fetch = async () => ({ok:true, json:async () => ({ok:true,mode:"csv",status:"complete",selected_ids:["1"],complete_ids:["1"],incomplete_ids:[]})});
-    require("./settings_files.js");
-    require("vm").runInThisContext(require("fs").readFileSync("generate_flow.js","utf8"));
-    (async () => {
-      const api = window.AquaSettingsFiles;
-      api.wireSettingsFiles({setGenerateEnabled});
-      const settings = {last_selected_files:{classes:"c.csv",swimmers:"s.csv",instructors:"i.csv"}};
-      await api.refreshUiFromHost(settings);
-      const unchecked = element("generateButton").disabled;
-      settings.source_readiness = {status:"blocked",can_generate:false,error_kind:"invalid_input",
-        error:"Missing swimmer_1_id",sources:{swimmers:{selected:true,synthetic:true}}};
-      await api.refreshUiFromHost(settings);
-      const blocked = element("generateButton").disabled;
-      const message = element("runReadinessStatus").textContent;
-      const meta = element("swimmersFileMeta").textContent;
-      settings.source_readiness = {status:"partial",can_generate:true,group_count:2,pool:{usable:1,excluded:1},
-        incomplete_groups:[{class_id:"001",ids:["011","012"],reason:"012 missing age"}]};
-      await api.refreshUiFromHost(settings);
-      const partial = !element("generateButton").disabled;
-      const text = Object.values(elements).map(e => e.textContent || e.innerHTML || "").join(" ");
-      const invalid = renderGenerateErrorHtml({error_kind:"invalid_input",error:"Check <swimmer_1_id>"});
-      const unexpected = renderGenerateErrorHtml({error_kind:"unknown",error:"PrivateMarker"});
-      console.log(JSON.stringify({unchecked,blocked,message,meta,partial,text,invalid,unexpected}));
-    })();
-    """
-    result = subprocess.run(["node", "-e", script], cwd=server.APP_ROOT / "frontend",
-                            capture_output=True, text=True, encoding="utf-8", check=True)
-    view = json.loads(result.stdout)
-    assert view["unchecked"] and view["blocked"]
-    assert "swimmer_1_id" in view["message"] and "demo" in view["meta"].lower()
-    assert view["partial"] and "001" in view["text"] and "012" in view["text"] and "age" in view["text"]
-    assert "&lt;swimmer_1_id" in view["invalid"]
-    assert "PrivateMarker" not in view["unexpected"]

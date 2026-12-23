@@ -89,28 +89,18 @@ ELECTRON_METADATA = PackageMetadata(
 
 DEV_ONLY = frozenset({"pytest", "httpx", "faker", "ruff"})
 
-# Browser assets vendored into frontend/ so the packaged app works offline.
+# Browser assets vendored into renderer/ so the packaged app works offline.
 # Versions are pinned here and verified against the checked-in files.
 VENDORED_WEB_ASSETS = [
-    (
-        "chart.js",
-        "4.5.1",
-        PackageMetadata(
-            "MIT",
-            "https://github.com/chartjs/Chart.js",
-            "`frontend/xai_dashboard/static/vendor/chartjs/LICENSE.md`",
-        ),
-        "frontend/xai_dashboard/static/vendor/chartjs/LICENSE.md",
-    ),
     (
         "@fontsource-variable/inter",
         "5.3.2",
         PackageMetadata(
             "OFL-1.1",
             "https://github.com/fontsource/font-files",
-            "`frontend/vendor/fonts/inter/LICENSE`",
+            "`renderer/public/vendor/fonts/inter/LICENSE`",
         ),
-        "frontend/vendor/fonts/inter/LICENSE",
+        "renderer/public/vendor/fonts/inter/LICENSE",
     ),
     (
         "@fontsource/jetbrains-mono",
@@ -118,9 +108,9 @@ VENDORED_WEB_ASSETS = [
         PackageMetadata(
             "OFL-1.1",
             "https://github.com/fontsource/font-files",
-            "`frontend/vendor/fonts/jetbrains-mono/LICENSE`",
+            "`renderer/public/vendor/fonts/jetbrains-mono/LICENSE`",
         ),
-        "frontend/vendor/fonts/jetbrains-mono/LICENSE",
+        "renderer/public/vendor/fonts/jetbrains-mono/LICENSE",
     ),
 ]
 
@@ -247,14 +237,6 @@ def vendored_web_inventory() -> list[InventoryEntry]:
             InventoryEntry("Vendored web asset", name, version, metadata.license,
                            metadata.source, metadata.notice)
         )
-    chart_js = ROOT / "frontend" / "xai_dashboard" / "static" / "vendor" / "chartjs" / "chart.umd.min.js"
-    chart_version = next(
-        (entry[1] for entry in VENDORED_WEB_ASSETS if entry[0] == "chart.js"), None
-    )
-    if f'version="{chart_version}"' not in chart_js.read_text(encoding="utf-8"):
-        raise ValueError(
-            f"vendored chart.umd.min.js does not match pinned Chart.js version {chart_version}"
-        )
     return entries
 
 
@@ -293,7 +275,7 @@ This report identifies the software distributed with Aqua Essence, including the
 fully resolved Python runtime graph. It is generated from `requirements.txt`,
 `requirements-runtime-lock.txt`, `desktop/package.json`,
 `desktop/package-lock.json`, `renderer/package-lock.json`, the PDF font, and the pinned vendored web assets under
-`frontend/vendor/` and `frontend/xai_dashboard/static/vendor/`; do not edit the
+`renderer/public/vendor/`; do not edit the
 table manually. Aqua Essence itself is
 MIT-licensed under the repository's `LICENSE` file.
 

@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type Theme = "light" | "dark";
 
-// Shared with the original app and the explanation dashboard on this origin.
+// Keep the existing theme key across desktop upgrades.
 const THEME_KEY = "aqua_theme";
 const darkScheme = () => window.matchMedia?.("(prefers-color-scheme: dark)");
 

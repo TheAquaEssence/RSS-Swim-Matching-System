@@ -22,20 +22,21 @@ python -m pip install -r requirements-dev.txt
 python -m pytest --version
 python -m ruff --version
 npm --prefix desktop ci
+npm --prefix renderer ci --ignore-scripts
+npm --prefix renderer run build
 git status --porcelain
 ```
 
-Confirm `sys.executable` ends in `.venv\Scripts\python.exe`. Both npm
-installs use the [desktop lockfile](../desktop/package-lock.json). The local
+Confirm `sys.executable` ends in `.venv\Scripts\python.exe`. Each npm install uses its own checked-in lockfile. The desktop
 install runs `postinstall` to download Electron. CI runs `npm ci --ignore-scripts`
 in `desktop/` for desktop source checks.
 
 ## Run the application
 
 With `.venv` active, run `python start.py` for Electron.
-Use `python start.py --dev-browser` for [browser-only development](RUN_APP.md#browser-only-development).
-See the [Matching preview guide](../renderer/README.md) for the optional React
-build, isolated Electron launch, rollback and parity checks.
+Rebuild after renderer changes. Follow the [React guide](../renderer/README.md)
+for isolated Electron launches and workflow checks. Use the
+[API-only launcher](RUN_APP.md#api-only-development) for service automation.
 
 ## Environment variables
 
@@ -44,16 +45,13 @@ build, isolated Electron launch, rollback and parity checks.
 | `AQUA_APP_DATA_DIR` | Repository root from source; the Electron data folder under Electron | Writable root for the database, settings, jobs, logs and resources. `--data-dir` overrides it. Electron replaces it for its backend; `python start.py` passes it on as `AQUA_USER_DATA` if that is unset. | [app_paths.py](../core/app_paths.py), [start.py](../start.py) |
 | `AQUA_USER_DATA` | The [deployed setting](work-pc-setup.md#use-a-different-data-folder), then `%LOCALAPPDATA%\AquaEssence` on Windows; Electron's `userData` elsewhere | Data folder for one launch, including Electron's profile. Wins over `--user-data-dir` and the deployed setting. Startup stops unless it is an absolute path below a filesystem root and outside the installation. `python start.py --data-dir` sets it. | [storage-location.cjs](../desktop/storage-location.cjs), [start.py](../start.py) |
 | `AQUA_PYTHON_EXECUTABLE` | The interpreter running `start.py`; otherwise `python.exe` on Windows, `python3` elsewhere | Python that Electron uses for the source backend. Packaged builds ignore it. | [backend-process.cjs](../desktop/backend-process.cjs) |
-| `AQUA_RENDERER` | `react` | Electron requires a launch token and local build. For a clean rollback restart with `--legacy-renderer`. | [main.cjs](../desktop/main.cjs), [server.py](../backend/server.py) |
-| `AQUA_LAUNCH_TOKEN` | Unset: no token check | Requires `X-Aqua-Launch-Token` on every route except `/api/health` and `/api/ready`, refuses `--dev-browser` and makes a bare `python start.py` run the backend instead of Electron. The packaged backend will not start without it. Electron and the test harness set a new one per launch. | [launch_auth.py](../backend/launch_auth.py) |
+| `AQUA_LAUNCH_TOKEN` | Unset: no token check | Requires `X-Aqua-Launch-Token` on every route except `/api/health` and `/api/ready` and makes a bare `python start.py` run the backend instead of Electron. The packaged backend will not start without it. Electron and the test harness set a new one per launch. | [launch_auth.py](../backend/launch_auth.py) |
 | `AQUA_LOG_DIR` | `logs/` under the app-data root | Log directory. Leave it unset on a work PC so logs stay with the other data. | [aqua_logging.py](../core/aqua_logging.py) |
 | `AQUA_LOG_LEVEL` | `INFO` | Log level, such as `DEBUG` or `WARNING`. Unknown names mean `INFO`. | [aqua_logging.py](../core/aqua_logging.py) |
 | `AQUA_JOB_RETENTION_DAYS` | `30` | Days before job folders expire. `0` expires them at the next cleanup; blank, negative or non-integer values use the default. | [retention.py](../core/retention.py) |
 | `AQUA_LOG_RETENTION_DAYS` | `14` | The same for log files. | [retention.py](../core/retention.py) |
 | `AQUA_SMOKE_GUI` (test only) | Unset: test skipped | `1` runs the packaged GUI smoke test, which opens a window. Needs Windows and a build. | [test_packaged_smoke.py](../backend/tests/test_packaged_smoke.py) |
-| `AQUA_SMOKE_URL` (test only) | None; required | URL of an isolated synthetic backend for the standalone `*.smoke.cjs` scripts. | [desktop/tests](../desktop/tests/) |
 
-`AQUA_RENDERER_REPORT=` in the renderer smoke is an output prefix, not a variable.
 
 ## Python entry points
 
@@ -62,7 +60,7 @@ means `python path/to/file.py` instead of `python -m`.
 
 | Command | Purpose | By path |
 |---|---|---|
-| `python start.py` | Electron app; `--dev-browser` or `--no-browser` for source work | Script only |
+| `python start.py` | Electron app; `--no-browser` for API-only work | Script only |
 | `python -m backend.server` | Same launcher and options | Works |
 | `python -m backend.solver_worker REQUEST RESULT` | Isolated solver worker | **Fails** |
 | `python -m solvers.python_cpsat.solver_wrapper REQUEST RESULT` | Solver run for one `request.json` | Works |
@@ -114,6 +112,10 @@ For Electron changes, run the desktop tests and syntax checks.
 ```powershell
 npm --prefix desktop test
 npm --prefix desktop run check
+npm --prefix renderer run api:check
+npm --prefix renderer run typecheck
+npm --prefix renderer test -- --maxWorkers=2
+npm --prefix renderer run build
 ```
 
 Record tool versions, skip counts and reasons. Add `-rs` to pytest to show
@@ -129,8 +131,8 @@ not verify app behavior. Before comparing results across a change, read
 ## Architecture and ownership
 
 - `backend/` owns the FastAPI host, services, persistence, and API routes.
-- `frontend/` owns the main browser renderer and XAI assets.
-- `renderer/` owns the opt-in React preview and its independent build.
+- `renderer/` owns the React workspace, Tools, styles, fonts and generated client.
+- `backend/explanations/` reads saved results and computes explanation details.
 - `solvers/python_cpsat/` is the sole production solver.
 - `core/` owns shared scoring, flags, profiles, and logging.
 - `data_generation/` and `examples/demo/` contain synthetic development data.

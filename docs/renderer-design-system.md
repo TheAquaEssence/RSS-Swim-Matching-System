@@ -1,9 +1,7 @@
 # React renderer design system
 
-Shared shell, components and evidence for the opt-in [React preview](../renderer/README.md),
-[Step 9B](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/166).
-The [current interface guide](desktop-interface-design-system.md) still governs
-the default renderer. No matching rule, API or stored record changes here.
+This guide covers the [desktop renderer](../renderer/README.md) and its shared
+components. See [cutover evidence](renderer-cutover.md) for verification.
 
 ## Where things are
 
@@ -20,8 +18,7 @@ the default renderer. No matching rule, API or stored record changes here.
 
 Styles are CSS Modules over the tokens. Colors use `light-dark()`, so each token
 holds both themes. The theme follows Windows until the operator chooses one.
-The choice uses the existing `aqua_theme` key, which the original app and
-explanation dashboard also read. Inter and JetBrains Mono load from the font
+The choice uses the existing `aqua_theme` key. Inter and JetBrains Mono load from the font
 files FastAPI already serves.
 
 Native elements come first: `dialog`, `select`, `table`, checkboxes and buttons.
@@ -95,7 +92,7 @@ synthetic records. Later steps must recheck their own content.
 | Item | Result |
 | --- | --- |
 | Delete text the user can act without | Met. A healthy connection shows no message. |
-| Customer words, one term per concept | Met. Step names match the approved flow. `--react-renderer` appears only in restart instructions. |
+| Customer words, one term per concept | Met. Step names match the approved flow. |
 | Secondary explanations in tooltips | Met. `Help` opens on focus, hover and click. |
 | Each fact once per page | Met. |
 | One label per input | Met. `Field` adds text only for an error. |
@@ -152,7 +149,7 @@ The smoke substitutes the fixture script and stylesheet. The
 - no policy errors and no injected style elements
 - 683 by 384 pixels, equal to 1366 by 768 at 200% scaling, without sideways scrolling
 
-| Behavior | Current renderer | React preview |
+| Behavior | Retired renderer | React workspace |
 | --- | --- | --- |
 | Launch | Matching, with source files and matching controls | Import |
 | Files, profiles, history, assessments | Several pages | [Guided import](../renderer/README.md#guided-import) |
@@ -163,12 +160,6 @@ The smoke substitutes the fixture script and stylesheet. The
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |
 | Theme | Saved choice, then Windows | Same key and order |
 | Address | Workspace name | Step or tool name and fixed filter values |
-| Missing build | Unaffected | Startup stops with return instructions |
-| Return | Not needed | Tools shows the steps. Quit and restart without the switch. |
+| Missing build | Unaffected | Startup stops with repair instructions |
 
-Reverting this change restores the 9A connection page. It has no migration, saved
-record or API to undo. The launch smoke repeats original, preview and original
-with one profile.
-
-Not established: Windows scaling and fonts on real displays, screen readers,
-forced colors, actual workload density, and packaged builds.
+For manual testing on Windows, see the [work PC checklist](work-pc-setup.md#check-the-react-workspace).

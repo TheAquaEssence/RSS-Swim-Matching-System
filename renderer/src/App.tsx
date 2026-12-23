@@ -5,7 +5,7 @@ import { NavigationContext, STEPS, useRoute, type StepId } from "./navigation";
 import { useTheme } from "./theme";
 import "./tokens.css";
 import { Button, IconButton } from "./ui/Button";
-import { closeDialog, Dialog } from "./ui/Dialog";
+import { closeDialog } from "./ui/Dialog";
 import { Icon } from "./ui/Icon";
 import { announce, LiveRegion } from "./ui/LiveRegion";
 import { Menu } from "./ui/Menu";
@@ -37,40 +37,11 @@ export interface AppProps {
   unsavedChanges?: boolean;
 }
 
-function NotConnected({ title, onReturn }: { title: string; onReturn: () => void }) {
-  return (
-    <Page title={title}>
-      <EmptyState
-        title="Not available in this preview"
-        action={<Button variant="primary" onClick={onReturn}>Show how to return</Button>}
-      >
-        <p>Use the original app to work with bookings.</p>
-      </EmptyState>
-    </Page>
-  );
-}
-
 function Blocked({ title, reason, back, onBack }: { title: string; reason: string; back: string; onBack: () => void }) {
   return (
     <Page title={title}>
       <EmptyState title={reason} action={<Button variant="primary" onClick={onBack}>Go to {back}</Button>} />
     </Page>
-  );
-}
-
-function ReturnDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog
-      title="Return to the original app"
-      onClose={onClose}
-      footer={<Button variant="primary" onClick={onClose}>Close instructions</Button>}
-    >
-      <ol className={styles.instructions}>
-        <li>Close this window and wait for Aqua Essence to exit.</li>
-        <li>Start Aqua Essence again with <code>--legacy-renderer</code>.</li>
-      </ol>
-      <p>Your files and saved data stay in place.</p>
-    </Dialog>
   );
 }
 
@@ -80,7 +51,6 @@ export function App({ steps = {}, tools = [], status, unsavedChanges = false }: 
   const navigation = useRoute([...STEPS, ...tools].map(({ id }) => id));
   const { view, goTo } = navigation;
   const [visited, setVisited] = useState<readonly string[]>([view]);
-  const [returning, setReturning] = useState(false);
   const [reloaded, setReloaded] = useState(() => history.state?.unsaved === true);
   const main = useRef<HTMLElement>(null);
   const focusedView = useRef(view);
@@ -110,11 +80,10 @@ export function App({ steps = {}, tools = [], status, unsavedChanges = false }: 
     if (connection !== "starting") wasFailing.current = connection === "failed";
   }, [connection]);
 
-  const showReturn = () => setReturning(true);
 
   function renderStep(id: StepId, title: string) {
     const step = steps[id];
-    if (!step) return <NotConnected title={title} onReturn={showReturn} />;
+    if (!step) return <Page title={title}><EmptyState title="This step is unavailable." /></Page>;
     if (step.blocked) {
       // Return to the nearest earlier step that can open.
       const before = STEPS.slice(0, STEPS.findIndex(item => item.id === id)).reverse();
@@ -177,10 +146,7 @@ export function App({ steps = {}, tools = [], status, unsavedChanges = false }: 
             <Menu
               label="Tools"
               className={styles.headerButton}
-              items={[
-                ...tools.map((tool) => ({ id: tool.id, label: tool.label, onSelect: () => goTo(tool.id) })),
-                { id: "return", label: "Return to the original app…", onSelect: showReturn },
-              ]}
+              items={tools.map((tool) => ({ id: tool.id, label: tool.label, onSelect: () => goTo(tool.id) }))}
             />
             <IconButton
               className={styles.headerButton}
@@ -212,7 +178,6 @@ export function App({ steps = {}, tools = [], status, unsavedChanges = false }: 
           {status}
         </footer>
         <LiveRegion />
-        {returning && <ReturnDialog onClose={() => setReturning(false)} />}
       </div>
     </NavigationContext>
   );

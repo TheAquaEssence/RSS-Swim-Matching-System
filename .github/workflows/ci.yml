@@ -87,7 +87,7 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt
           npm --prefix renderer run api:check
-      - name: Build and test the local preview
+      - name: Build and test the renderer
         working-directory: renderer
         run: |
           npm ci --ignore-scripts
@@ -95,7 +95,7 @@ jobs:
           npm test -- --maxWorkers=2
           npm run build
           npm run build:fixture
-      - name: Exercise clean source launches and rollback
+      - name: Exercise clean source launches and restart
         run: |
           npm --prefix desktop ci
           node desktop/tests/renderer-launch.smoke.cjs
@@ -104,10 +104,5 @@ jobs:
           for check in design maintenance import matching review finalize; do
             node "desktop/tests/renderer-${check}.smoke.cjs"
           done
-      - name: Compare renderers on matching, files and rollback
+      - name: Verify matching, files and read-only recovery
         run: node desktop/tests/parity.smoke.cjs
-      - name: Check original browser workflows with synthetic services
-        run: |
-          for check in weekly review accessibility jackrabbit-evidence run-lifecycle swimmer-editor; do
-            python scripts/legacy_browser.py "$check"
-          done

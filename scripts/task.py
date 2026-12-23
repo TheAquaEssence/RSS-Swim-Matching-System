@@ -26,7 +26,7 @@ TASKS = {
     ),
     "keep": Task(
         (
-            "frontend/assignment_choice.js",
+            "renderer/src/slots/Existing.tsx",
             "backend/services/generation_service.py:validate_kept(",
             "backend/services/assignment_choice.py:def validate_kept(",
             f"{FIXED}:def preassigned_pass_fixed_rosters(",
@@ -49,7 +49,7 @@ TASKS = {
     ),
     "rankings": Task(
         (
-            "frontend/reference_editors.js",
+            "renderer/src/maintenance/Rankings.tsx",
             "backend/routers/rankings.py:class RankingsSave(",
             "backend/services/rankings_editor.py:def build_ranking_rows(",
         ),
@@ -91,17 +91,18 @@ TASKS = {
             f"{ENGINE}/booking_scores.py",
             "core/reference_snapshot.py",
             "backend/xai_router.py",
-            "frontend/xai_dashboard/what_if.py",
+            "backend/explanations/what_if.py",
         ),
         (
             "core/scoring/tests/",
             "backend/tests/test_slot_quality.py",
             "backend/tests/test_matching_trust.py",
-            "frontend/xai_dashboard/tests/",
+            "backend/tests/test_explanation_data_manager.py",
+            "backend/tests/test_explanation_what_if.py",
         ),
     ),
     "profiles": Task(
-        ("frontend/swimmer_editor.js", "backend/routers/swimmers.py", "core/profiles/"),
+        ("renderer/src/maintenance/Swimmers.tsx", "backend/routers/swimmers.py", "core/profiles/"),
         ("backend/tests/test_swimmer_editor.py",),
     ),
     "api": Task(
@@ -124,10 +125,10 @@ TASKS = {
     ),
     "review": Task(
         (
-            "frontend/index.html",
-            "frontend/app.js",
-            "frontend/generate_flow.js",
-            "frontend/styles/",
+            "renderer/index.html",
+            "renderer/src/MatchingApp.tsx",
+            "renderer/src/review/",
+            "renderer/src/tokens.css",
         ),
         (
             "backend/tests/test_synthetic_acceptance.py",
@@ -135,7 +136,7 @@ TASKS = {
         ),
     ),
     "handoff": Task(
-        ("backend/server.py", "frontend/index.html"),
+        ("backend/server.py", "renderer/index.html"),
         (
             "backend/tests/test_application_factory.py",
             "backend/tests/test_jackrabbit_roster.py",

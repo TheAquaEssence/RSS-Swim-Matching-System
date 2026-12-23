@@ -14,7 +14,7 @@ from backend.tests.roster_support import (
 )
 from core.reference_snapshot import snapshot_references
 from core.scoring import RankingLoader
-from frontend.xai_dashboard.what_if import WhatIfEngine
+from backend.explanations.what_if import WhatIfEngine
 
 
 def test_history_conflicts_are_skipped_and_supplied_counts_preserved():

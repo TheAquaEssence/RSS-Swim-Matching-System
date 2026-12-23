@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { Dialog } from "./ui/Dialog";
 import { Page } from "./ui/Page";
 
 const connected = () => vi.fn(async () => Response.json({ ok: true }));
@@ -68,15 +69,23 @@ test("unmount cancels the active request", () => {
   expect(options?.signal?.aborted).toBe(true);
 });
 
-test("explains how to return and gives focus back", () => {
-  render(<StrictMode><App /></StrictMode>);
-  const opener = screen.getByRole("button", { name: "Show how to return" });
+function ReviewDialog() {
+  const [open, setOpen] = useState(false);
+  return <Page title="Review">
+    <button onClick={() => setOpen(true)}>Open details</button>
+    {open && <Dialog title="Booking details" onClose={() => setOpen(false)}
+      footer={<button onClick={() => setOpen(false)}>Done</button>}>Synthetic details</Dialog>}
+  </Page>;
+}
+
+test("closing a dialog returns focus to its opener", () => {
+  render(<StrictMode><App steps={{ import: { view: <ReviewDialog /> } }} /></StrictMode>);
+  const opener = screen.getByRole("button", { name: "Open details" });
   opener.focus();
   fireEvent.click(opener);
-  const dialog = screen.getByRole("dialog", { name: "Return to the original app" });
-  expect(dialog.textContent).toContain("--legacy-renderer");
-  expect(document.activeElement?.textContent).toBe("Return to the original app");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Close instructions" }));
+  const dialog = screen.getByRole("dialog", { name: "Booking details" });
+  expect(document.activeElement?.textContent).toBe("Booking details");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(opener);
 });
@@ -125,9 +134,9 @@ test("opens a maintenance view from Tools and drops an unknown address", async (
 });
 
 test("Back closes an open dialog and focuses the page behind it", async () => {
-  render(<App />);
+  render(<App steps={{ review: { view: <ReviewDialog /> } }} />);
   fireEvent.click(step("Review"));
-  fireEvent.click(screen.getByRole("button", { name: "Show how to return" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open details" }));
   expect(screen.getByRole("dialog")).toBeDefined();
   act(() => history.back());
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

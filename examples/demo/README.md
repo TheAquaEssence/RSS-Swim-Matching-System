@@ -23,15 +23,15 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-demo-" + [guid]::NewGuid(
 python start.py --data-dir $scratch
 ```
 
-1. In **Matching**, select `classes.csv` first, then `swimmers.csv` and
+1. Under **Import from**, choose **Separate files for one slot** and select `classes.csv` first, then `swimmers.csv` and
    `instructors.csv` from `examples/demo/matching/`. Leave **Use saved
    instructor profiles** unchecked. The instructor file contains the complete
    available pool and teaching profiles for this slot.
-2. Under **Data & settings → History for this run**, select
+2. For **Teaching history** on Import, select
    `historical_pairings.csv` from the same directory. Selecting a class file
    clears the previous history selection. The file applies to one successful
    run, so select it again before generating again.
-3. Return to **Matching** and click **Generate matching**. Check the four
+3. Choose **Select slots**, confirm availability and choose **Match slot**. Open **Review results**. Check the four
    bookings in the results and the exported CSV.
 
 | Class | Swimmers | Instructor | What to check |

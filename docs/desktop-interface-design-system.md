@@ -1,10 +1,7 @@
 # Desktop Interface And Design System
 
-This document records the production interface introduced by the staged desktop
-redesign. Aqua Essence is a Windows desktop application; the interface targets
-desktop widths of 980 pixels and above and does not define a mobile product
-experience. The opt-in React preview has its own
-[design system](renderer-design-system.md).
+This is the historical design baseline. Use the [React design system](renderer-design-system.md)
+for the current workspace and the [manual](../USER_MANUAL.md) for operator instructions.
 
 ## Information Architecture
 
@@ -37,12 +34,6 @@ share the same spacing, typography, shape, elevation, and interaction rules:
   ghost buttons are reserved for low-emphasis or reversible actions.
 - Success, warning, review, danger, disabled, loading, empty, and error states
   use the same semantic treatment in both themes.
-
-The shared shell and tokens live in `frontend/styles/workspace.css`. Matching
-and results composition lives in `frontend/styles/matching-workspace.css`;
-drawers, editors, and historical-session interactions are unified in
-`frontend/styles/interaction-workspace.css`. Feature styles load after the
-legacy base layers so the redesign can remain incremental and reviewable.
 
 ## Interaction Rules
 

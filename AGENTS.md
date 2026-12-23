@@ -38,8 +38,8 @@ npm --prefix desktop test
 python scripts/check_commit_attribution.py
 ```
 
-Desktop tests expect Windows paths: 5 fail on Linux
-(`backend-process.test.cjs`, `download_bridge.test.cjs`).
+For UI changes, run the [renderer checks](renderer/README.md#build-and-verify)
+with isolated synthetic profiles.
 For matching changes, [run the demo headless](examples/demo/README.md#run-headless)
 through the app API. `python -m solvers.python_cpsat.engine` is the legacy CLI.
 

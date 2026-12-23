@@ -15,9 +15,9 @@ for that slot. The app does not create pairs, change bookings, or schedule shift
 Legal assignments below 50/100 compatibility are included and flagged for review;
 qualification constraints still apply.
 
-In the development build, [Slot matching](docs/jackrabbit-exporter.md#detected-slots)
+In the desktop workspace, [Select slots](docs/jackrabbit-exporter.md#detected-slots)
 accepts any non-overlapping selection from one bundle. Confirm one pool
-across the selection. The dated weekly pilot is still available. This
+across the selection. The dated weekly pilot remains a separate command-line tool. This
 workspace keeps results separate from the latest single-slot run.
 
 The booked swimmers on each class row define the group; a swimmer file's legacy
@@ -43,7 +43,7 @@ confirmed decisions, archive/release discrepancies and remaining work. The
 intended two-file operator workflow still needs its swimmer-profile format
 resolved; the current candidate retains a separate swimmers input.
 
-Aqua Essence 0.2.0 targets Windows and packages the existing web interface,
+Aqua Essence 0.2.0 targets Windows and packages the React interface,
 FastAPI backend, and Python solver inside an Electron application. Operational
 data stays on the user's machine.
 
@@ -96,6 +96,7 @@ for Python 3.14, Node.js 24 and the locked desktop dependencies. From the
 repository root with the virtual environment active, start Electron.
 
 ```powershell
+npm --prefix renderer run build
 python start.py
 ```
 
@@ -114,7 +115,7 @@ Python discovery, Ruff, desktop checks and links to Windows package verification
 | Path | Responsibility |
 |---|---|
 | `backend/` | FastAPI composition, API routers, services, persistence, security, and process management |
-| `frontend/` | Main renderer, feature modules, styles, and XAI interface |
+| [`renderer/`](renderer/README.md) | React workspace, typed API client, explanations, styles and tests |
 | `solvers/python_cpsat/` | Sole production matching engine and worker entry point |
 | `core/` | Shared scoring, flags, profiles, and logging |
 | `desktop/` | Electron main process, preload boundary, and desktop tests |

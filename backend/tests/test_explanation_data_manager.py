@@ -1,6 +1,6 @@
 import pytest
 import json
-from frontend.xai_dashboard.data_manager import DataManager
+from backend.explanations.data_manager import DataManager
 
 @pytest.fixture
 def sample_result():

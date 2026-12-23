@@ -122,7 +122,6 @@ class BackendProcessController {
     this.tempPath = options.tempPath ? path.resolve(options.tempPath) : null;
     this.pythonExecutable = options.pythonExecutable || defaultPythonExecutable(options.environment);
     this.isPackaged = Boolean(options.isPackaged);
-    this.reactRenderer = options.reactRenderer === true;
     this.resourcesPath = options.resourcesPath;
     this.platform = options.platform || process.platform;
     this.pathExists = options.pathExists || fs.existsSync;
@@ -185,7 +184,6 @@ class BackendProcessController {
     const environment = {
       ...this.environment,
       AQUA_APP_DATA_DIR: this.userDataPath,
-      AQUA_RENDERER: this.reactRenderer ? "react" : "legacy",
       [TOKEN_ENV]: this.launchToken,
       PYTHONDONTWRITEBYTECODE: "1",
     };

@@ -140,13 +140,13 @@ test("another launch for the active profile exits before starting a backend", ()
   const exits = [];
   const runtime = createDesktopRuntime({
     app: { requestSingleInstanceLock: () => false, exit: (code) => exits.push(code) },
-  }, { reactRenderer: true });
+  });
   runtime.registerLifecycle();
   assert.deepEqual(exits, [0]);
 });
 
 for (const failure of ["backend", "navigation"]) {
-  test(`preview ${failure} failure stops the only backend and offers a clean restart`, async () => {
+  test(`desktop ${failure} failure stops the only backend and offers a clean restart`, async () => {
     const events = [];
     const backend = {
       baseUrl: "http://127.0.0.1:45678",
@@ -170,12 +170,12 @@ for (const failure of ["backend", "navigation"]) {
       session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} } } },
       dialog: {
         showErrorBox(title, message) {
-          assert.match(message, /with --legacy-renderer/);
+          assert.match(message, /could not (start|load)/);
           assert.doesNotMatch(message, /private/);
           events.push("error");
         },
       },
-    }, { backend, reactRenderer: true, registerDialogHandlers() {}, registerDownloadHandler() {} });
+    }, { backend, registerDialogHandlers() {}, registerDownloadHandler() {} });
     await Promise.all([runtime.start(), runtime.start()]);
     assert.deepEqual(events, ["start", ...(failure === "navigation" ? ["load"] : []), "error", "stop", 1]);
   });

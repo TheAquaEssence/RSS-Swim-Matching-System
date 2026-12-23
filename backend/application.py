@@ -21,7 +21,6 @@ class BackendPaths:
     """Read-only resources and writable runtime paths used by one app."""
 
     app_root: Path
-    ui_dir: Path
     solvers_dir: Path
     app_data_root: Path
     jobs_dir: Path

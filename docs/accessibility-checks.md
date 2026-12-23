@@ -1,28 +1,24 @@
 # Matching accessibility checks for #20
 
-On 17 December 2026 the [source smoke test](../desktop/tests/accessibility.smoke.cjs)
-checked 33 actions per theme in Edge 159.0.4402.55 with Playwright Core 1.61.1
-and Node 24.24.0 on Windows. It used a fresh data directory, an invalid synthetic
-bundle name, a simulated history session and a flagged match.
+## Repeat the checks
 
-## Repeat the check
-
-Follow the [Windows setup](development.md#windows-contributor-setup). In PowerShell
-at the repository root, start the backend with disposable storage.
+Follow the [renderer setup](../renderer/README.md#build-and-verify), including
+the fixture build. Run the following with synthetic data in Electron.
 
 ```powershell
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
-python start.py --no-browser --port 19207 --data-dir $scratch
+node desktop/tests/renderer-design.smoke.cjs
+node desktop/tests/renderer-maintenance.smoke.cjs
+node desktop/tests/parity.smoke.cjs
 ```
 
-In a second PowerShell window at the same root, use the printed URL. This
-standalone test runs separately from the desktop unit tests and reads
-[`AQUA_SMOKE_URL`](development.md#environment-variables).
+Check contrast, labels, keyboard focus, Escape, dialogs and status announcements
+in both themes. The workflow inspects Chromium’s accessibility tree and measures
+layouts down to 683 × 384. Complete the [manual checks](work-pc-setup.md#check-the-react-workspace)
+on each intended display with Windows assistive technology.
 
-```powershell
-$env:AQUA_SMOKE_URL = "http://127.0.0.1:19207/"
-node desktop/tests/accessibility.smoke.cjs
-```
+The following historical results describe the original interface in Edge on
+17 December 2026. Use the [current design system](renderer-design-system.md)
+for the React controls and measurements.
 
 ## Results
 

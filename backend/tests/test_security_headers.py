@@ -93,41 +93,8 @@ def test_csp_script_src_is_self_only(client):
 # Cache headers — stale JavaScript and stylesheets must revalidate on every load
 # ---------------------------------------------------------------------------
 
-def test_static_js_and_css_are_no_cache(client):
-    paths = (
-        "/app.js",
-        "/profile_drawer.js",
-        "/settings_files.js",
-        "/reference_editors.js",
-        "/instructor_file_editor.js",
-        "/styles/base.css",
-        "/styles/results.css",
-        "/styles/overlays.css",
-        "/styles/sessions.css",
-        "/styles/instructor-editor.css",
-        "/styles/ux-refresh.css",
-        "/styles/workspace.css",
-        "/styles/matching-workspace.css",
-        "/styles/interaction-workspace.css",
-        "/xai/static/dashboard.js",
-        "/xai/static/dashboard.css",
-        "/xai/static/ux-refresh.css",
-        "/xai/static/review-workspace.css",
-    )
-    for path in paths:
-        resp = client.get(path)
-        assert resp.status_code == 200
-        assert resp.headers.get("Cache-Control") == "no-cache", (
-            f"{path} must use no-cache so browsers revalidate after app updates; "
-            f"got: {resp.headers.get('Cache-Control')!r}"
-        )
-        if path.endswith(".js"):
-            assert "javascript" in resp.headers.get("Content-Type", "").lower(), (
-                f"{path} must use a JavaScript-compatible content type; "
-                f"got: {resp.headers.get('Content-Type')!r}"
-            )
-
-
-def test_html_is_no_store(client):
-    resp = client.get("/")
-    assert resp.headers.get("Cache-Control") == "no-store"
+def test_unavailable_pages_are_not_cached(client):
+    for path in ("/", "/app.js", "/xai/static/dashboard.js"):
+        response = client.get(path)
+        assert response.status_code == 404
+        assert response.headers["Cache-Control"].startswith("no-store")

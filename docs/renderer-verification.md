@@ -1,16 +1,14 @@
 # Step 9J source verification
 
-[Issue 174](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/174)
-remains open for Windows verification. The original renderer is still the default.
-This record covers source Electron on Linux using synthetic inputs. It does
-not authorize cutover, packaging, a live pilot or release.
-For earlier evidence, see the [baseline workflow checks](../renderer/README.md#baseline-and-parity-checks)
-and [API contract decisions](../renderer/contracts.md#generator-decision).
+This is the historical two-renderer baseline for [#174](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/174).
+The [cutover record](renderer-cutover.md) adds Windows results and owner approval.
+The paired checks ran on `df57501` and again on `2703c79` with the default reversed.
+The current branch runs the React scenarios and compares saved results across a restart.
 
 ## Reproduce
 
 Use the [development setup](development.md#windows-contributor-setup) with the
-Python environment active. Run the [renderer commands](../renderer/README.md#try-it-and-return-to-the-original-app)
+Python environment active. Run the [renderer commands](../renderer/README.md#build-and-verify)
 including the fixture build. To repeat just the comparison after building, run
 `node desktop/tests/parity.smoke.cjs` at the repository root. It uses the
 locked desktop Electron and Playwright Core. No browser server, installed
@@ -44,8 +42,7 @@ by page. Job identifiers, version values and PDF creation metadata vary by run.
    Correct the second member's birth date and preview the change. Check that
    only the affected slot becomes outdated. Match it again and verify Keep.
 5. Finalize the eligible slots. Compare finalized and full management reports,
-   then change the audience to one instructor. Close the app. Start without
-   `--react-renderer` on that same disposable profile. Verify read-only results
+   then change the audience to one instructor. Close the app. Restart the original interface on that same disposable profile. Verify read-only results
    and re-download the finalized schedule. No database conversion or reset is
    needed. Restart loses unsaved edits and undo. Finalized slots stay protected.
 
@@ -133,22 +130,12 @@ Review with 105 results. It ends two animation frames after the view shows
 98 filtered records. The test restores the full list before each repetition.
 These timings include Playwright overhead.
 
-## Repeating the original browser checks
+## Coverage after retirement
 
-Use the development requirements, the desktop install and Edge on Windows.
-On Linux use the Chromium headless shell for the locked Playwright version.
-The [runner](../scripts/legacy_browser.py) starts an isolated service on a
-loopback socket. It supplies the existing synthetic roster for the two checks
-that require it. Run from the root, one command at a time.
-
-```sh
-python scripts/legacy_browser.py weekly
-python scripts/legacy_browser.py review
-python scripts/legacy_browser.py accessibility
-python scripts/legacy_browser.py jackrabbit-evidence
-python scripts/legacy_browser.py run-lifecycle
-python scripts/legacy_browser.py swimmer-editor
-```
+The original browser runner retired with the HTML pages. The React suite
+covers import evidence, matching lifecycle, review, swimmer edits, keyboard
+and accessibility checks. The packaged smoke reuses the same synthetic
+workflow, compares finalized exports after restart and exercises Tools.
 
 ## Environment and checks
 
@@ -182,4 +169,4 @@ rejects POSIX source paths, so only the refusal was verified there.
 
 Agree on performance tolerances before sign-off. The Windows package workflow checks the
 frozen backend and same-profile rollback in the unpacked build. Verify the
-installer, installed footprint and rollback again on a managed workstation. The preview still requires an explicit switch.
+installer, installed footprint and rollback again on a managed workstation. React now starts automatically.

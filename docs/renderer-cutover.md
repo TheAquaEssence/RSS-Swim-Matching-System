@@ -42,3 +42,29 @@ finalization. Recovered decisions, corrections, locks, finalization flags,
 CSV rows and PDF text matched. Separate source smokes exercised recovery
 after moving the profile, native bridge hooks and final downloads after restart.
 No live profile or workstation installation was used.
+
+## After retirement
+
+The rollback rehearsal belongs to commit `2703c79`. Later builds start React
+only. The old startup choices, browser launcher, HTML, dashboard, chart
+library and static routes are removed. Source developers can run the local
+API alone with `--no-browser`. The desktop serves the workspace on its
+authenticated loopback origin. Existing saved result and explanation APIs
+stay in place. **Tools → Prior results** includes the latest single slot and
+week. **Tools → Explanations** provides score details and other instructors.
+The dated availability pilot remains available by [command line](jackrabbit-exporter.md#command-line-pilot).
+
+For a startup problem, close all copies. Check the data location and repair
+the installed files without moving or clearing operator data. If results
+cannot be recovered or differ from finalized reports, stop work and contact
+support. Record the build, action and error category without client records.
+An engineering rollback requires a separately authorized compatible build
+and [database compatibility checks](versioning.md#older-versions-and-newer-databases).
+Do not use a historical launch switch to attempt a downgrade.
+
+The [workflow smoke](../desktop/tests/parity.smoke.cjs) now compares React
+against the synthetic expected decisions and its own saved state after a
+clean restart. The Windows package reuses it with the unpacked executable,
+plus maintenance, explanation and file-dialog scenarios. The operating
+system dialog responses are simulated. See the [work PC checklist](work-pc-setup.md#check-the-react-workspace)
+for the remaining manual checks.

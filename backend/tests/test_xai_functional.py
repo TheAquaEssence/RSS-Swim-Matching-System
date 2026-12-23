@@ -1,7 +1,5 @@
 """Functional XAI router tests with the real DataManager and WhatIfEngine.
 
-Ported from the retired Flask suite (frontend/xai_dashboard/tests/test_app.py)
-so route behavior — not just status codes — stays covered under FastAPI.
 """
 import csv
 import json
@@ -99,18 +97,8 @@ def client(sample_job_dir):
     return TestClient(app)
 
 
-def test_index_returns_html(client):
-    resp = client.get("/xai/")
-    assert resp.status_code == 200
-    assert "html" in resp.text.lower()
-    assert 'class="product-nav-link" href="/"' in resp.text
-    assert '<span>Matching</span>' in resp.text
-    assert 'class="product-nav-link active" href="/xai/" aria-current="page"' in resp.text
-    assert '<span>Explainability</span>' in resp.text
-    assert 'src="/shared/ui_utils.js"' in resp.text
-    assert 'src="/xai/static/dashboard.js' in resp.text
-    assert 'href="/xai/static/dashboard.css' in resp.text
-    assert 'href="/styles/workspace.css' in resp.text
+def test_retired_dashboard_is_unavailable(client):
+    assert client.get("/xai/").status_code == 404
 
 
 def test_api_matches_returns_real_data(client):
@@ -241,7 +229,6 @@ def test_api_tune_returns_rescored_results(client):
 def test_overview_distinguishes_missing_result_from_completed_empty_job(client, sample_job_dir):
     result = sample_job_dir / "result.json"
     result.unlink()
-    assert client.get("/xai/").status_code == 200
     assert client.get("/xai/api/overview").json()["has_result"] is False
     result.write_text('{"ok": true, "matches": []}', encoding="utf-8")
     assert client.get("/xai/api/overview").json()["has_result"] is True
@@ -268,15 +255,6 @@ def test_api_match_alternatives(client):
 
 def test_api_match_alternatives_not_found(client):
     assert client.get("/xai/api/match/99/alternatives").status_code == 404
-
-
-def test_shared_ui_utils_is_served():
-    import backend.server as server
-
-    with TestClient(server.app) as full_client:
-        resp = full_client.get("/shared/ui_utils.js")
-    assert resp.status_code == 200
-    assert "window.AquaUi" in resp.text
 
 
 @pytest.fixture

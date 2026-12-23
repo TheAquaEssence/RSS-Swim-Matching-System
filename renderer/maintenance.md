@@ -1,9 +1,7 @@
 # Maintenance, explanations and prior results
 
-[Step 9I](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/173)
-moves these screens into the opt-in preview under **Tools**. The original
-renderer stays the default and keeps every screen. Both call the same local
-endpoints and records. Matching rules, storage and the desktop bridge are unchanged.
+Open **Tools** for reference data, profiles, assessments, history, settings,
+explanations and prior results. These views use the existing local records.
 
 [maintenance/index.tsx](src/maintenance/index.tsx) exports `maintenanceTools` and
 `useMaintenance()`. The entry point passes the result to `App`. Each view works
@@ -45,7 +43,6 @@ These stay outside the maintenance views on purpose.
 
 | Entry | Reason |
 | --- | --- |
-| `/xai/` dashboard and `/xai/static/` | Serves the original renderer until cutover. The preview has its own Explanations view. |
 | `/xai/` what-if endpoints | No control uses them in the original dashboard or here |
 | `/api/instructors/import`, `/api/generate_historical_pairings` | Service functions without a control in either renderer |
 | `/api/profile/{type}/{id}` | The original's profile drawer beside a booking. Belongs with Review. |
@@ -65,12 +62,6 @@ These stay outside the maintenance views on purpose.
 - **The app closed during an edit.** Unsaved edits are lost. Saved records, rankings
   and results load after a restart or after the data folder moves.
 
-## Return to the original
-
-Quit the preview and start without `--react-renderer`. Records saved here are in the
-same format, so nothing is converted. To remove this slice, revert its commits. It adds no
-migration, stored format or saved setting.
-
 ## Checks
 
 ```sh
@@ -86,7 +77,6 @@ reply, an outdated edit, a reference and ranking edit by keyboard, all ten views
 both themes at 1366, 980 and 683 pixels, native open and save dialogs, a missing source
 file, a restart and a moved data folder. The renderer CI job runs it from source.
 
-Not established here: a successful native file choice outside Windows (the bridge accepts only
-Windows paths, so Linux checks the refusal), screen readers, forced colors, real display
-scaling and packaged builds. A component test covers the
-recovered week with a synthetic reply. The smoke recovers only a single slot.
+Verify physical dialogs, screen readers, forced colors and scaling on a work PC.
+The Windows package workflow exercises the same maintenance scenarios with
+scripted Windows dialog responses.

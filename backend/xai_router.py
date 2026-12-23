@@ -1,34 +1,20 @@
-"""XAI Dashboard routes — FastAPI APIRouter.
-
-Replaces frontend/xai_dashboard/app.py (Flask) as the server for the
-explainability dashboard.  All routes live under the /xai prefix.
-
-DataManager and WhatIfEngine are imported unchanged from the existing
-frontend package — no logic is duplicated here.
-
-Design note: create_xai_router accepts a *get_job_dir* callable rather
-than a static path so the router always serves data from the most-recent
-completed solver job without needing an explicit reload call.
-"""
+"""Explanation APIs for the most recent completed job."""
 from pathlib import Path
 from typing import Annotated, Callable, Literal, NotRequired, Optional, TypedDict
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from fastapi.templating import Jinja2Templates
 from pydantic import Field
 
 from backend import maintenance_contracts as wire
 from backend.api_contracts import operation
 from backend.edit_versions import StaleEdit, require_current
 from backend.request_validation import InvalidRequest, NonBlank, read_body
-from frontend.xai_dashboard.data_manager import DataManager, match_swimmer_ids
+from backend.explanations.data_manager import DataManager, match_swimmer_ids
 from core.roster_scope import InputValidationError
-from frontend.xai_dashboard.what_if import WhatIfEngine
+from backend.explanations.what_if import WhatIfEngine
 
-_XAI_DIR = Path(__file__).resolve().parent.parent / "frontend" / "xai_dashboard"
-_TEMPLATES_DIR = _XAI_DIR / "templates"
 _NO_CACHE_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
     "Pragma": "no-cache",
@@ -87,7 +73,7 @@ def create_xai_router(
     get_job_dir: Callable[[], str],
     source_dir: str = "data/source",
 ) -> APIRouter:
-    """Return a configured APIRouter for the XAI dashboard.
+    """Return a configured APIRouter for run explanations.
 
     Args:
         get_job_dir: Zero-argument callable that returns the path to the
@@ -96,7 +82,6 @@ def create_xai_router(
         source_dir:  Path to the source data directory (passed to WhatIfEngine).
     """
     router = APIRouter(prefix="/xai", route_class=_ExplanationRoute)
-    templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
     # ------------------------------------------------------------------
     # Helpers — instantiate DataManager / WhatIfEngine per-request so
@@ -115,24 +100,6 @@ def create_xai_router(
 
     def _engine(dm: DataManager) -> WhatIfEngine:
         return WhatIfEngine(dm, source_dir=source_dir)
-
-    # ------------------------------------------------------------------
-    # Dashboard HTML
-    # ------------------------------------------------------------------
-
-    @router.get("/", response_class=HTMLResponse)
-    async def dashboard_page(request: Request):
-        dm = _dm()
-        response = templates.TemplateResponse(
-            request,
-            "index.html",
-            {
-                "summary": dm.summary,
-                "match_count": len(dm.matches),
-            },
-        )
-        response.headers.update(_NO_CACHE_HEADERS)
-        return response
 
     # ------------------------------------------------------------------
     # GET API routes

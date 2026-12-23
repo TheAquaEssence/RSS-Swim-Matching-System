@@ -1,12 +1,8 @@
 """Selected instructor IDs and saved profile readiness, independent of generation."""
 
-import json
-import shutil
 import sqlite3
-import subprocess
 from copy import deepcopy
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -154,79 +150,6 @@ def test_csv_mode(pool, monkeypatch):
     assert client.get(URL).json()["status"] == "complete"
     source.write_text("instructor_id\n007\n", encoding="utf-8")
     assert client.get(URL).json()["status"] == "csv_needs_profiles"
-
-
-@pytest.mark.skipif(not shutil.which("node"), reason="Node required for renderer workflow")
-def test_pool_controls():
-    frontend = Path(__file__).resolve().parents[2] / "frontend"
-    script = r"""
-    const elements = {};
-    const element = id => elements[id] ??= {
-      disabled: false, classList: {add(){}, remove(){}, toggle(name, on) { this[name] = on; }},
-      replaceChildren(...items) { this.items = items.map(item => item.textContent); },
-      addEventListener(type, fn) { this[type] = fn; }
-    };
-    global.document = {getElementById: element, createElement: () => ({})};
-    global.window = {
-      AquaDesktop: {dialogs: {openInputFile: async () => ({path: "/synthetic/slot.csv"})}}
-    };
-    const settings = {use_db_instructors: true, last_selected_files: {instructors: ""}};
-    const files = settings.last_selected_files;
-    const requests = [];
-    global.fetch = async (url, opts) => {
-      const body = JSON.parse(opts?.body || "{}");
-      if (url === "/api/pick_file" || url === "/api/clear_file") {
-        requests.push([url, body.purpose]);
-        files[body.purpose] = body.selected_path || "";
-      }
-      if (url === "/api/settings/use_db_instructors") settings.use_db_instructors = body.enabled;
-      const status = files.instructors ? "needs_completion" : "no_pool";
-      const data = {ok: true, status, mode: settings.use_db_instructors ? "database" : "csv",
-        selected_ids: ["007", "008", "<x>"], complete_ids: ["007"], incomplete_ids: ["008"], missing_ids: ["<x>"],
-        missing_fields: {"008": ["secondary_color_id", "can_teach_adapted", "profile_completion"]}};
-      return {ok: true, json: async () => url === "/api/settings" ? settings : data};
-    };
-    require("./settings_files.js");
-    (async () => {
-      const api = window.AquaSettingsFiles;
-      api.wireSettingsFiles({setGenerateEnabled(){}});
-      await api.refreshUiFromHost();
-      const browse = element("instructorsBrowseButton"), clear = element("instructorsResetButton");
-      const toggle = element("useDbInstructorsToggle"), meta = element("instructorsFileMeta");
-      const result = {canPick: !browse.disabled, initial: meta.textContent, requests};
-      await browse.click();
-      result.canClear = !clear.disabled;
-      result.selected = meta.textContent;
-      result.unsafe = Boolean(meta.innerHTML);
-      result.warning = element("instructorsIncompleteList").items;
-      result.warned = !element("instructorsIncomplete").classList.hidden;
-      toggle.checked = false;
-      await toggle.change();
-      result.csv = meta.textContent;
-      toggle.checked = true;
-      await toggle.change();
-      await clear.click();
-      result.cleared = meta.textContent;
-      result.warningCleared = element("instructorsIncomplete").classList.hidden;
-      result.words = [["profile_completion"], ["first_name", "can_teach_babies", "can_teach_adults", "can_teach_adapted"]]
-        .map(api.describeMissingFields);
-      console.log(JSON.stringify(result));
-    })();
-    """
-    result = subprocess.run(["node", "-e", script], cwd=frontend, capture_output=True,
-                            text=True, encoding="utf-8", check=True)
-    view = json.loads(result.stdout)
-    assert view["canPick"] and view["canClear"]
-    assert view["requests"] == [["/api/pick_file", "instructors"], ["/api/clear_file", "instructors"]]
-    assert "select" in view["initial"].lower() and view["initial"] == view["cleared"]
-    assert not view["unsafe"]
-    for detail in ("slot.csv", "007", "008", "<x>", "missing", "incomplete", "Manage Instructors"):
-        assert detail in view["selected"]
-    assert view["warned"] and view["warningCleared"]
-    assert view["warning"] == ["Instructor 008: secondary color, adapted qualification"]
-    assert view["words"] == ["confirmed values", "first name, all teaching qualifications"]
-    assert "CSV" in view["csv"] and "Edit instructor profiles" in view["csv"]
-    assert "Manage Instructors" not in view["csv"]
 
 
 @pytest.mark.parametrize("text", [

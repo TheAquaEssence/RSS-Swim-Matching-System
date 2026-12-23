@@ -14,12 +14,12 @@ python -m pip install -r requirements-packaging.txt
 ./packaging/electron/build_windows.ps1
 ```
 
-The script freezes the backend, restores renderer and desktop dependencies,
-builds the opt-in React preview and its bundled dependency licenses,
-runs desktop tests and syntax checks, creates an unpacked Windows application
-and an NSIS installer, and audits the unpacked resource tree. For a deliberate
-local rebuild, `-SkipBackend` or `-SkipInstall` can reuse an already verified
-backend or `node_modules` directory.
+The script restores and builds the renderer first. PyInstaller collects the
+three runtime assets, fonts and local API. The script then installs desktop
+dependencies, runs checks, builds the unpacked application and NSIS installer,
+and verifies the packaged bytes and notices. Use `-SkipInstall` only with both
+locked installs present. A reused backend (`-SkipBackend`) must contain exactly
+the same renderer build.
 
 Expected outputs:
 
@@ -28,39 +28,22 @@ Expected outputs:
 
 ## Packaged renderer smoke
 
-The smoke first starts with the default React renderer, checks the online Import page,
-stylesheet and authentication, then quits and restarts with `--legacy-renderer` on
-the same disposable profile. The rollback option applies to one launch.
-
-The smoke driver uses Python with `requirements-dev.txt` to extract saved PDF
-text. The packaged application itself does not require an installed Python.
-
-After building, run the critical operator workflow against the real packaged
-renderer from `desktop/`:
+Install `requirements-dev.txt` in the test driver environment for PDF
+extraction. The application itself includes its own Python runtime.
+From the repository root run
 
 ```powershell
-cd desktop
-npm run smoke:renderer
+./packaging/smoke/run_electron_renderer_smoke.ps1
 ```
 
-The Playwright Core harness uses Electron's bundled Chromium. It creates a
-synthetic roster and drives input selection and picker cancellation through the
-preload and main-process dialog bridge. It checks backend readiness, the Cancel,
-Keep and Reassign choices, generation from blank assignments, rendered results,
-profile review, XAI overview and Match Explorer. It previews and cancels an
-instructor CSV import, then applies it and verifies the rendered rows and the
-records in the disposable SQLite database. It saves authenticated CSV and PDF
-exports through the main-process download bridge and compares class IDs, booked
-members and instructor IDs with the source roster.
-
-Only the Windows dialog responses are supplied by the harness through its
-Playwright connection to the launched Electron main process. The packaged
-application has no dialog test hook. The local npm command retains screenshots and
-exports under `.dist/renderer-smoke-artifacts/` and deletes its disposable profile
-under `.dist/renderer-smoke-user-data/`. Run
-`./packaging/smoke/run_electron_renderer_smoke.ps1` from the repository root for
-the CI behavior, including the five-minute deadline, process checks and deletion
-of both profile and output.
+The script enforces an eleven-minute deadline, checks process cleanup and
+deletes the temporary folder. For just the Playwright scenarios, use
+`npm --prefix desktop run smoke:renderer`. Both run the unpacked executable.
+The workflow covers authenticated startup, real styles and fonts, Keep and
+Reassign, pause and retry, correction, finalization, mixed-script exports,
+read-only restart, keyboard matching, instructor import, explanations,
+file selection and profile relocation. Only native dialog responses are
+scripted. Verify the installer and real dialogs separately on a work PC.
 
 The installer accepts `/DATADIR` from [installer.nsh](installer.nsh). See
 [work PC setup](../../docs/work-pc-setup.md) for its rules. To test an installer
@@ -103,7 +86,7 @@ What the CI job proves:
   `test_third_party_notices.py`, `test_release_metadata.py`,
   `test_process_harness.py`, `test_packaged_smoke.py`) pass on Windows.
 - The packaged Electron renderer passes the workflow described above within
-  five minutes. CI verifies that the packaged processes exit, cleans up any
+  eleven minutes. CI verifies that the packaged processes exit, cleans up any
   survivors if the smoke fails or hangs, and deletes the temporary profile
   and synthetic outputs. It uploads only the installer.
 

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  publicDir: false,
+  publicDir: "public",
   envPrefix: [],
   build: {
     assetsInlineLimit: 0,

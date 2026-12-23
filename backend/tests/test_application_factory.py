@@ -25,7 +25,7 @@ def test_factory_attaches_explicit_services_and_state():
     assert TestClient(application).get("/api/health").status_code == 200
 
 
-def test_fixed_roster_routes_and_renderer_are_available():
+def test_fixed_roster_routes_are_available_without_desktop_assets():
     app = server.create_app(_services())
     operations = {
         (method, route.path)
@@ -39,13 +39,8 @@ def test_fixed_roster_routes_and_renderer_are_available():
     } <= operations
 
     client = TestClient(app)
-    index = client.get("/")
-    assert index.status_code == 200
-    for script in ("assignment_choice.js", "swimmer_editor.js"):
-        assert script in index.text
-        response = client.get(f"/{script}")
-        assert response.status_code == 200
-        assert "javascript" in response.headers["content-type"]
+    assert client.get("/").status_code == 404  # API-only without desktop authentication
+    assert client.get("/app.js").status_code == 404
 
 
 def test_fixed_roster_regression_suites_are_present():
@@ -75,8 +70,8 @@ def test_factory_instances_do_not_share_mutable_state(tmp_path):
     assert second_services.state.last_job_dir == ""
     assert second_services.state.generate_in_progress is False
 
-    assert TestClient(first_app).post("/api/launch_dashboard").status_code == 200
-    assert TestClient(second_app).post("/api/launch_dashboard").status_code == 503
+    assert first_app.state.services is first_services
+    assert second_app.state.services is second_services
 
 
 def test_generation_throttle_is_owned_by_each_application_state():

@@ -10,7 +10,7 @@ from ortools.sat.python import cp_model
 
 from backend.services.assignment_choice import validate_kept
 from core.roster_scope import InputValidationError
-from frontend.xai_dashboard.what_if import WhatIfEngine
+from backend.explanations.what_if import WhatIfEngine
 from solvers.python_cpsat.engine.config import AGE_THRESHOLDS
 from solvers.python_cpsat.engine.data_loader import Class, HistoricalPairing, Instructor, Swimmer
 from solvers.python_cpsat.engine.fixed_class_workflow import (

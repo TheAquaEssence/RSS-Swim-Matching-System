@@ -1,12 +1,12 @@
 # Development checks
 
 Use the [Windows setup](../development.md#windows-contributor-setup) and
-activated environment from the root. For browser checks with [synthetic
+activated environment from the root. For desktop checks with [synthetic
 inputs](../../examples/demo/), run in PowerShell
 
 ```powershell
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
-python start.py --no-browser --data-dir $scratch
+python start.py --data-dir $scratch
 ```
 
 ## Setup
@@ -19,7 +19,9 @@ another venv folder if `.venv` is a Windows one:
 python3.14 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-dev.txt
-npm --prefix desktop ci --ignore-scripts
+npm --prefix desktop ci
+npm --prefix renderer ci --ignore-scripts
+npm --prefix renderer run build
 ```
 
 ## Verify the change

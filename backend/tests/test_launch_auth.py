@@ -44,7 +44,7 @@ def test_only_liveness_and_readiness_are_exempt_in_desktop_mode():
     with _client("secret") as client:
         assert client.get("/api/health").status_code == 200
         assert client.get("/api/ready").status_code == 200
-        for path in ("/", "/app.js", "/styles/base.css", "/xai/"):
+        for path in ("/api/settings", "/vendor/fonts/inter/inter-latin-wght-normal.woff2", "/xai/api/matches"):
             assert client.get(path).status_code == 401
             assert client.get(path, headers={LAUNCH_TOKEN_HEADER: "secret"}).status_code == 200
 
@@ -56,7 +56,7 @@ def test_api_and_private_data_routes_require_exact_header():
         ("/api/settings", "get"),
         ("/api/shutdown", "post"),
         ("/jobs/missing.csv", "get"),
-        ("/xai/", "get"),
+        ("/xai/api/matches", "get"),
     ):
         unauthorized = getattr(client, method)(path)
         assert unauthorized.status_code == 401
@@ -77,7 +77,7 @@ def test_missing_configuration_preserves_source_development_behavior(monkeypatch
     monkeypatch.delenv(LAUNCH_TOKEN_ENV, raising=False)
     client = _client(None)
 
-    assert client.get("/").status_code == 200
+    assert client.get("/").status_code == 404
     assert client.get("/api/settings").status_code == 200
 
 

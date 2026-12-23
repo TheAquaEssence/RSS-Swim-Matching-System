@@ -21,8 +21,8 @@ class DataManager:
 
     def __init__(self, job_dir: str):
         self.job_dir = Path(job_dir)
-        self._result = {}
-        self._profiles = {"swimmers": {}, "instructors": {}}
+        self._result: dict = {}
+        self._profiles: dict = {"swimmers": {}, "instructors": {}}
         self._load()
 
     def _load(self):

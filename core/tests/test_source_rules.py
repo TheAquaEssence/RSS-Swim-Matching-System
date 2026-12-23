@@ -14,7 +14,7 @@ FLAG_NAME = re.compile(r"(^|_)flags?(_codes)?$")
 
 def _production_trees():
     paths = [ROOT / "start.py"]
-    for folder in ("backend", "core", "solvers", "frontend", "data_generation", "scripts"):
+    for folder in ("backend", "core", "solvers", "data_generation", "scripts"):
         paths += sorted((ROOT / folder).rglob("*.py"))
     return {
         path.relative_to(ROOT).as_posix(): ast.parse(path.read_text(encoding="utf-8-sig"))

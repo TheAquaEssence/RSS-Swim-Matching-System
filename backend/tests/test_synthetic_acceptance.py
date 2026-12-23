@@ -14,7 +14,7 @@ from backend.services.repository import SqliteRepository
 from core.reference_snapshot import REFERENCE_KEYS
 from data_generation.acceptance_fixtures import UNASSIGNED_CASES, generate
 from data_generation.reconcile_fixed_roster import reconcile
-from frontend.xai_dashboard.data_manager import DataManager
+from backend.explanations.data_manager import DataManager
 from solvers.python_cpsat.engine.data_loader import DataLoader
 
 

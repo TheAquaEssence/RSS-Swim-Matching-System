@@ -27,7 +27,7 @@ The other options in this guide are for later changes or other PCs.
 | Program, with its matching service | `%LOCALAPPDATA%\Programs\Aqua Essence` for one user, `%ProgramFiles%\Aqua Essence` for all users, or the folder chosen in setup | `Aqua Essence.exe` and `resources\backend\aqua-backend.exe` stay together. The app never writes here. Updating and uninstalling delete this folder with everything in it. |
 | Database, settings, imports, edits, jobs, logs, temporary files and browser cache | `%LOCALAPPDATA%\AquaEssence` | Belongs to the signed-in Windows account. Does not roam. Contains personal data. |
 | Exports and reports | Chosen in the save window, which opens in Downloads | Choose an approved folder. While you choose, Windows can hold a partial file in Downloads. |
-| Source files | Wherever the operator keeps them | Read in place. **Edit instructor profiles** changes the selected instructor file and briefly creates a `.aqua-` copy beside a workbook. |
+| Source files | Wherever the operator keeps them | Read in place. **Tools → Instructor file** changes the selected instructor file and briefly creates a `.aqua-` copy beside a workbook. |
 | Setup copy | `%LOCALAPPDATA%\aqua-essence-desktop-updater` | The installer keeps a copy of itself. It holds no operational data and can be deleted. |
 
 ## Use a different data folder
@@ -175,7 +175,23 @@ deletes the earlier folder.
 
 Do not go back to an earlier app version after moving. It would open the old folder.
 
+## Check the React workspace
+
+Use an isolated synthetic profile. Confirm **Import files** opens with no
+special shortcut arguments. Test Windows open and save dialogs, including
+cancel and overwrite, then compare the CSV and printed PDF. Restart and
+confirm finalized bookings remain read-only in **Tools → Prior results**.
+Check keyboard navigation, focus, Narrator or NVDA announcements and forced
+colors at 100%, 125%, 150%, 175% and 200% display scaling. Record startup
+time and installed size under the managed account.
+
 ## If the app does not start
+
+Close every instance before a repair. Reinstall the approved build if its
+assets are missing. Retired renderer switches no longer select another UI.
+Never reset storage or install an older build against a newer database.
+See [cutover recovery](renderer-cutover.md#after-retirement).
+
 
 | Message | What to do |
 | --- | --- |

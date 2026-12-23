@@ -1,11 +1,10 @@
-"""Launch Electron by default. Browser mode is for source development only."""
+"""Launch Electron by default. Headless mode serves the local API for development."""
 
 import argparse
 import os
 import shutil
 import subprocess
 import sys
-import threading
 from pathlib import Path
 
 
@@ -13,9 +12,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Launch the Aqua Essence desktop app")
     parser.add_argument("legacy_port", nargs="?", type=int, help="specific localhost port (legacy syntax)")
     parser.add_argument("--port", dest="explicit_port", type=int, help="localhost port; use 0 for a random available port")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dev-browser", action="store_true", help="open a browser for source development")
-    mode.add_argument("--nb", "--no-browser", action="store_true", help="run only the local backend")
+    parser.add_argument("--nb", "--no-browser", action="store_true", help="run only the local backend")
     parser.add_argument(
         "--data-dir",
         type=Path,
@@ -59,9 +56,7 @@ def main(argv=None):
     token = launch_token_from_environment()
     if getattr(sys, "frozen", False) and not token:
         return 2  # Only the desktop host starts the packaged service.
-    if token and args.dev_browser:
-        return 2
-    if not token and not args.dev_browser and not args.nb and args.port is None:
+    if not token and not args.nb and args.port is None:
         return launch_desktop(args.data_dir)
 
     if args.data_dir is not None:
@@ -78,10 +73,6 @@ def main(argv=None):
     port = find_listen_port(args.port)
     url = f"http://{LOOPBACK_HOST}:{port}/"
     print(f"Starting Aqua Essence on {url}")
-
-    if args.dev_browser:
-        import webbrowser
-        threading.Timer(1.0, webbrowser.open, args=[url]).start()
 
     uvicorn.run(app, host=LOOPBACK_HOST, port=port, log_level="warning")
 

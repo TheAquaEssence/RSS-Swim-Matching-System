@@ -14,21 +14,21 @@ With the virtual environment active, run `python start.py` from the root.
 This starts Electron via `npm --prefix desktop start` using the active Python.
 Use `--data-dir` for a separate desktop profile.
 
-### Browser-only development
+### API-only development
 
-To open the interface in a browser for development, use the source checkout
-and a fresh directory in PowerShell.
+The desktop uses an authenticated local build. For isolated UI testing use
+the [renderer guide](../renderer/README.md). For API checks create a scratch
+directory in PowerShell.
 
 ```powershell
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
-python start.py --dev-browser --data-dir $scratch
 ```
 
 For automation, `python start.py --no-browser --data-dir $scratch` runs just the
 backend and prints the loopback URL. A port argument alone also requests the
 backend. Use `--port 9000` for a specific port or `--port 0` for an ephemeral
 one. Without an explicit port, the backend reads `PORT`, then tries 8787–8794.
-Browser development uses synthetic data and does not require an Electron token.
+The headless source service does not expose the UI without desktop authentication.
 
 ### Desktop launch token
 
@@ -51,16 +51,14 @@ The packaged Electron UI is served by this FastAPI process and loaded from the
 same loopback origin as its API. The backend therefore does not enable CORS or
 emit `Access-Control-Allow-Origin`/credential permissions. Cross-origin API
 access is intentionally unavailable; Electron should navigate to the backend
-URL rather than a `file://` or separately hosted renderer. Source-browser
-development follows the same same-origin model, so there is no broad CORS
-development exception to accidentally carry into a desktop release.
+URL rather than a `file://` or separately hosted renderer.
 
 ### Runtime data directory
 
 On Windows, Electron stores settings, jobs and edited resources in
 `%LOCALAPPDATA%\AquaEssence`. See [work PC setup](work-pc-setup.md) to deploy a
 different folder or move data from an earlier version. For a source launch, redirect these writes to a dedicated directory
-with the launcher option below. Browser-only development otherwise defaults
+with the launcher option below. The standalone source API otherwise defaults
 to the workspace.
 
 ```powershell

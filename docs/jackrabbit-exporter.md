@@ -167,7 +167,7 @@ the database, preserves existing curated instructor profiles, and imports
 archived enrollment links by Jackrabbit session without inferring lessons. Skipped optional pairing rows are
 reported as warnings with their reason and row numbers. New identity-only instructor records remain incomplete
 and cannot be used for matching until an operator explicitly completes their
-colors, styles, and teaching qualifications in Data & settings. Unknown
+colors, styles, and teaching qualifications under Tools → Instructor profiles. Unknown
 qualifications are treated fail-closed, never as an affirmative certification.
 Student, class, staff, swimmer,
 class-assignment, and instructor xIDs remain strings so leading zeroes survive
@@ -221,21 +221,21 @@ support details. Repeat for a busy slot before expanding the pilot.
 
 ### Detected slots
 
-Open **Slot matching** and select **Detected slots · one pool**. The app groups
+Choose **Jackrabbit bundle** in **Import files**, check the files and open **Select slots**. The app groups
 active RSS classes by weekday, time and applicable registration period.
 The date shown is the first matching weekday within that period. Confirm
 exceptions locally. A date range does not prove a lesson took place.
 
 Use an ID list for saved profiles or a complete profile CSV. Verify the
 program and availability for every selected slot. Review the [file handoff](phase-one-handoff.md) for limits.
-Override the default by slot or booking and preview the locks. Release
+Choose Keep or Reassign by slot or booking and check the selection. Release
 conflicting Keeps before confirming availability. Retained results in the
 same workspace block overlapping slots. Changing inputs starts a new review.
 After restart, recovered results are read-only.
 
 ### Weekly pilot with dated availability
 
-Open **Slot matching** and choose **Dated weekly pilot** for a full week, or **Matching** for one slot.
+Use the [command-line pilot](#command-line-pilot) for dated availability. For a single slot use **Separate files for one slot** in the desktop app.
 Both use the same generation service separately for each 30-minute slot.
 Use one location and one Monday-through-Sunday week. Check the date range
 and weekday of each active class. The pilot assumes weekly recurrence within
@@ -259,25 +259,11 @@ allowed. An absent row never grants availability. Choose saved profiles or suppl
 instructor profile CSV in the [matching input format](../USER_MANUAL.md).
 The staff directory and previous assignments do not grant availability.
 
-In **Dated weekly pilot**, select the Monday, the Jackrabbit JSON bundle and
-the availability CSV. Choose saved profiles or a profile CSV, then choose
-Keep or Reassign for the entire week. Choose saved history, a [reviewed history CSV](teaching-history.md)
-or no history. Archived bundle links are
-excluded. A preview snapshots the selected sources and reference tables.
-
-**Preview slots** shows the enrolled swimmer count, fixed bookings and
-available instructor count for each slot. These counts do not guarantee
-eligibility. Check warnings before selecting **Generate week**. Each swimmer
-counts once per booked slot. Use **Pause after slot** to stop between slots
-and **Resume week** to continue during the same app session.
-
-Review **Needs review** and expand **Details**. Download the summary for all
-slots, including blocked slots. The combined CSV contains only generated slots
-and includes their unassigned bookings. Each generated slot also has a CSV
-link. Downloads ignore the display filter. The latest weekly run is separate
-from single-slot Results. After restarting, completed exports remain available
-until job cleanup. Preview the files again for unfinished work. Download any
-needed outputs before replacing the current week.
+Use the desktop **Tools → Prior results** view to inspect saved dated results
+and download available assignments and summaries. The summary includes blocked
+slots. Preserve unassigned bookings when reviewing the combined assignments.
+Save needed outputs before replacing the current week. The desktop shared-pool
+workflow does not schedule shifts.
 
 #### Command-line pilot
 

@@ -131,7 +131,7 @@ export function ProfileReview({ report }: { report: Workspace }) {
       {open === "save" && (
         <ChangeDialog title="Save file values to instructor profiles" confirm={`Save ${plural(saving, "value")}`} onClose={() => setOpen(null)}
           onConfirm={async () => { await apply({ save_profiles: true }, `${plural(saving, "file value")} saved.`); await refresh(); }}>
-          <p>This updates the saved profiles with the filled blanks and the file values you chose. Undo it from Manage Instructors in the original app.</p>
+          <p>This updates the saved profiles with the filled blanks and the file values you chose. Undo it from Tools → Instructor profiles.</p>
         </ChangeDialog>
       )}
     </Card>

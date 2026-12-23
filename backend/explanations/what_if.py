@@ -14,7 +14,7 @@ from core.roster_scope import InputValidationError
 from core.scoring.compatibility_scorer import CompatibilityScorer
 from core.scoring.ranking_loader import RankingLoader
 from core.scoring.config import SCORING_WEIGHTS
-from frontend.xai_dashboard.data_manager import match_swimmer_ids
+from backend.explanations.data_manager import match_swimmer_ids
 from core.swimmer_types import find_non_response_swimmer_type_id
 from solvers.python_cpsat.engine.booking_scores import combine
 from solvers.python_cpsat.engine.qualifications import PERMISSIONS, qualification_gaps

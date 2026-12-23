@@ -243,22 +243,5 @@ def test_generate_rejects_requests_inside_cooldown_window(client, tmp_path):
     }
 
 
-# ── POST /api/launch_dashboard ────────────────────────────────────────────
-
-def test_launch_dashboard_503_when_no_job_run(client):
-    """Returns 503 when no solver job has completed yet."""
-    with patch.object(server.application_services.state, "last_job_dir", ""):
-        resp = client.post("/api/launch_dashboard")
-    assert resp.status_code == 503
-    assert resp.json()["ok"] is False
-
-
-def test_launch_dashboard_returns_xai_url(client, tmp_path):
-    """After a generate job, returns the /xai/ URL."""
-    fake_job_dir = str(tmp_path / "job_abc123")
-    with patch.object(server.application_services.state, "last_job_dir", fake_job_dir):
-        resp = client.post("/api/launch_dashboard")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["ok"] is True
-    assert data["url"].startswith("/xai/")
+def test_retired_dashboard_launch_is_not_available(client):
+    assert client.post("/api/launch_dashboard").status_code in (404, 405)

@@ -24,7 +24,7 @@ import { StandaloneFiles } from "./StandaloneFiles";
 
 export interface Opening {
   state: "loading" | "ready" | "failed";
-  /** A dated plan from the original app is open. It has no slots to review here. */
+  /** Dated plans are read under Tools → Prior results. */
   dated: boolean;
   retry: () => void;
 }
@@ -188,7 +188,7 @@ export function ImportStep({ opening }: { opening: Opening }) {
           {opening.state === "failed" && !imported && (
             <Notice tone="danger" action={<Button onClick={opening.retry}>Load import again</Button>}>Could not load the current import.</Notice>
           )}
-          {opening.dated && <Notice>A dated weekly plan is open. Use the original app to review it.</Notice>}
+          {opening.dated && <Notice>A dated weekly plan is open. Open Tools → Prior results to review it.</Notice>}
           {report?.readonly && <Notice>These are the results from the last session. Choose the files again to change them.</Notice>}
           {bundleMode && error && (
             <Notice tone="danger" action={<Button onClick={clear}>Dismiss import error</Button>}>

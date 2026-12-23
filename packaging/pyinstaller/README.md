@@ -11,12 +11,13 @@ Use the supported Python version in `.python-version` from the repository root:
 
 ```powershell
 python -m pip install -r requirements-packaging.txt
+npm --prefix renderer ci --ignore-scripts
+npm --prefix renderer run build
 ./packaging/pyinstaller/build_backend.ps1
 ```
 
 The ignored output is `.dist/pyinstaller/aqua-backend/`. Do not commit that
-directory. The bundle contains the browser frontend, XAI templates/static
-assets, public `data/source` lookup tables, the synthetic `examples/demo`
+directory. The bundle contains the built React workspace, local fonts, explanation APIs, public `data/source` lookup tables, the synthetic `examples/demo`
 dataset, and the production Python CP-SAT solver sources. It intentionally
 excludes tests, generated/runtime data, logs, settings, jobs, private
 instructor/pairing files, and developer tools.

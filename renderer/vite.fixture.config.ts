@@ -5,5 +5,6 @@ import base from "./vite.config";
 // renderer/dist and is never packaged.
 export default mergeConfig(base, {
   root: "fixture",
+  publicDir: "../public",
   build: { outDir: "../../.dist/renderer-fixture", emptyOutDir: true },
 });

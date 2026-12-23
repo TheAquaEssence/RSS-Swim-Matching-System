@@ -58,7 +58,7 @@ test("prompts with a safe default path and resumes an approved CSV download", as
   const selected = path.resolve("chosen", "instructors.csv");
   const parentWindow = { name: "main" };
   const harness = createHarness({
-    filename: "..\\instructors:2026.csv",
+    filename: path.join("..", "instructors:2026.csv"),
     result: { canceled: false, filePath: selected },
     parentWindow,
   });

@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock
-from frontend.xai_dashboard.what_if import WhatIfEngine
+from backend.explanations.what_if import WhatIfEngine
 
 
 @pytest.fixture

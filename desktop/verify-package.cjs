@@ -12,6 +12,9 @@ const required = [
   "LICENSES.chromium.html",
   path.join("resources", "app.asar"),
   path.join("resources", "licenses", "renderer.md"),
+  ...["inter/LICENSE", "inter/inter-latin-wght-normal.woff2", "jetbrains-mono/LICENSE",
+    "jetbrains-mono/jetbrains-mono-latin-400-normal.woff2"].map((file) =>
+    path.join("resources", "backend", "_internal", "renderer", "public", "vendor", "fonts", file)),
   path.join("resources", "backend", "_internal", "backend", "fonts", "NotoSansSC-Regular.ttf"),
   path.join("resources", "backend", "_internal", "backend", "fonts", "OFL.txt"),
   path.join("resources", "backend", "aqua-backend.exe"),
@@ -31,6 +34,7 @@ const forbiddenSegments = new Set([
   "logs",
   "settings",
   "tests",
+  "frontend",
 ]);
 const forbiddenNames = new Set(["aqua_essence.db"]);
 const forbiddenOperationalFiles = new Set([
@@ -62,7 +66,7 @@ for (const name of assets) {
   }
 }
 const allowed = new Set(["assets", ...assets.map((name) => path.normalize(name))]);
-if (walk(renderer).some((item) => !allowed.has(item))) throw new Error("Unexpected preview files");
+if (walk(renderer).some((item) => !allowed.has(item))) throw new Error("Unexpected renderer files");
 if (!fs.readFileSync(path.join(resources, "licenses", "renderer.md"), "utf8").includes("## react - ")) {
   throw new Error("Missing React license");
 }

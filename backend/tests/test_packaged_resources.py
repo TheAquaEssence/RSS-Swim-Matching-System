@@ -22,7 +22,7 @@ def test_pyinstaller_contract_includes_only_redistributable_data():
         encoding="utf-8"
     )
 
-    for required in ("frontend", "backend/fonts", "data/source", "examples/demo", "solvers/python_cpsat"):
+    for required in ("renderer/public/vendor/fonts", "renderer/dist", "backend/fonts", "data/source", "examples/demo", "solvers/python_cpsat"):
         assert required in spec
     for private_or_runtime in ("instructors.csv", "pairings.csv", '"pytest"', '"faker"'):
         assert private_or_runtime in spec

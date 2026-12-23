@@ -1,9 +1,8 @@
 # Renderer API and workflow state
 
 [Step 9C](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/167)
-provides data access for the opt-in renderer. The [route inventory](routes.md)
-lists the FastAPI methods in the application, including the dashboard. The
-static dashboard mount at `/xai/static` is outside OpenAPI. The generated
+provides typed access to the local service. The [route inventory](routes.md)
+includes explanation APIs under `/xai/api/`. The generated
 operations cover settings and file selection, bundle import, saved terms and
 history updates, assessments, instructor readiness, single-slot relationships
 and generation, and the weekly workspace through reviewed reports. See [maintenance](maintenance.md) for Tools and recovery. [Import projections](../backend/import_contracts.py)
@@ -263,8 +262,5 @@ check overlap, stop, late completion, retry and release.
 cover malformed and out-of-order replies, source changes, failed replacements,
 cancellation, bridge validation and explicit refresh behavior.
 
-For the current UI retain the [legacy behavior checks](README.md#baseline-and-parity-checks).
-Close the preview before restarting without `--react-renderer`. Never point two
-writers at the same profile. No migration, storage reset or data conversion
-is required. Actual screen parity and Windows package verification remain
-separate steps.
+For the [current workflow checks](README.md#build-and-verify), use one writer
+per temporary profile. See [cutover](../docs/renderer-cutover.md) for recovery.

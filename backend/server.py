@@ -28,7 +28,6 @@ if __name__ == "__main__":
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from core.reference_values import is_retired
 from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_primary_review_action
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
@@ -105,7 +104,6 @@ def get_logger():
 
 HOST_DIR = Path(__file__).parent.resolve()
 APP_ROOT = resolve_resource_root()
-UI_DIR = APP_ROOT / "frontend"
 SOLVERS_DIR = APP_ROOT / "solvers"
 APP_DATA_PATHS = build_app_data_paths(APP_ROOT)
 APP_DATA_ROOT = APP_DATA_PATHS.root
@@ -655,7 +653,7 @@ def _watchdog(state: ApplicationState):
 
 
 NO_CACHE = {"Cache-Control": "no-store"}
-# no-cache (not max-age): browsers kept executing stale app.js after app
+# no-cache (not max-age): browsers kept executing stale scripts after app
 # updates. Files are small and served from localhost, so refetching is cheap.
 STATIC_CACHE = {"Cache-Control": "no-cache"}
 GENERATE_RATE_LIMIT_SECONDS = 5.0
@@ -1052,15 +1050,6 @@ async def api_instructor_style_color_editor_save(request: Request):
 # -- Historical pairings / sessions routes live in backend/routers/sessions.py
 # -- Instructor routes live in backend/routers/instructors.py -----------------
 
-# -- XAI dashboard launch ----------------------------------------------------
-
-@api_router.post("/api/launch_dashboard")
-def launch_dashboard(request: Request):
-    if not _services_from_request(request).state.last_job_dir:
-        return JSONResponse({"ok": False, "error": "No job has been run yet"}, status_code=503, headers=NO_CACHE)
-    return JSONResponse({"ok": True, "url": "/xai/"}, headers=NO_CACHE)
-
-
 # -- Extracted routers --------------------------------------------------------
 # Registered before the /jobs/{path} and /{path} catch-alls below. Each router
 # receives an explicit, narrow dependency container; lambdas preserve dynamic
@@ -1259,9 +1248,9 @@ MIME_TYPES = {
 
 
 def _load_renderer_assets(services: ApplicationServices) -> dict[str, bytes]:
-    """Pin the whole preview to one launch, before announcing readiness."""
+    """Pin the whole renderer to one launch, before announcing readiness."""
     if not services.launch_auth.enabled:
-        raise RuntimeError("The Matching preview requires an authenticated desktop launch.")
+        raise RuntimeError("The renderer requires an authenticated desktop launch.")
     root = services.paths.app_root.resolve() / "renderer" / "dist"
     assets = {}
     try:
@@ -1274,45 +1263,29 @@ def _load_renderer_assets(services: ApplicationServices) -> dict[str, bytes]:
                 raise ValueError
             assets[name] = content
     except (OSError, ValueError):
-        raise RuntimeError("The Matching preview build is missing or incomplete.") from None
+        raise RuntimeError("The renderer build is missing or incomplete.") from None
     return assets
 
 
 @api_router.get("/{path:path}")
 def serve_static(request: Request, path: str):
-    if path.startswith("api/") or path.startswith("xai/"):
-        return Response("Not found", status_code=404)
-
-    relative = path.strip("/") or "index.html"
+    name = path or "index.html"
     assets = request.app.state.renderer_assets
-    if assets is not None:
-        if relative in assets:
-            return Response(
-                content=assets[relative],
-                media_type=MIME_TYPES[Path(relative).suffix],
-                headers=NO_CACHE if relative == "index.html" else STATIC_CACHE,
-            )
-        # The separate /xai/ dashboard still imports these shared resources.
-        if relative not in {"shared/ui_utils.js", "styles/workspace.css"} and not (
-            relative.startswith("vendor/fonts/") and relative.endswith((".css", ".woff2"))
-        ):
-            return Response("Not found", status_code=404)
-
-    ui_dir = _services_from_request(request).paths.ui_dir
-    target = (ui_dir / relative).resolve()
-
-    if not target.is_relative_to(ui_dir.resolve()):
-        return Response("Forbidden", status_code=403)
-
-    if target.is_dir():
-        target = target / "index.html"
-
-    if not target.exists():
-        return Response("Not found", status_code=404)
-
-    mime = MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")
-    cache_headers = NO_CACHE if target.suffix.lower() in (".html", ".htm") else STATIC_CACHE
-    return Response(content=target.read_bytes(), media_type=mime, headers=cache_headers)
+    if name in assets:
+        return Response(
+            content=assets[name],
+            media_type=MIME_TYPES[Path(name).suffix],
+            headers=NO_CACHE if name == "index.html" else STATIC_CACHE,
+        )
+    if name in {
+        "vendor/fonts/inter/inter-latin-wght-normal.woff2",
+        "vendor/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2",
+    }:
+        root = _services_from_request(request).paths.app_root / "renderer" / "public"
+        target = root / name
+        if target.is_file() and target.resolve() == target:
+            return Response(target.read_bytes(), media_type="font/woff2", headers=STATIC_CACHE)
+    return Response("Not found", status_code=404, headers=NO_CACHE)
 
 
 # ---------------------------------------------------------------------------
@@ -1321,7 +1294,6 @@ def serve_static(request: Request, path: str):
 
 DEFAULT_BACKEND_PATHS = BackendPaths(
     app_root=APP_ROOT,
-    ui_dir=UI_DIR,
     solvers_dir=SOLVERS_DIR,
     app_data_root=APP_DATA_ROOT,
     jobs_dir=JOBS_DIR,
@@ -1359,7 +1331,7 @@ def create_application_services(
 
 
 def create_app(
-    services: ApplicationServices | None = None, *, react_renderer: bool = False,
+    services: ApplicationServices | None = None,
 ) -> FastAPI:
     """Assemble and return an independently stateful FastAPI application."""
 
@@ -1407,7 +1379,12 @@ def create_app(
 
     application = FastAPI(lifespan=lifespan)
     application.state.services = services
-    application.state.renderer_assets = _load_renderer_assets(services) if react_renderer else None
+    # Standalone service clients can run without a Node build. Electron checks
+    # for the distribution before starting, and frozen builds always require it.
+    built = (services.paths.app_root / "renderer" / "dist").exists()
+    application.state.renderer_assets = (
+        _load_renderer_assets(services) if services.launch_auth.enabled and (built or getattr(sys, "frozen", False)) else {}
+    )
 
     @application.exception_handler(InvalidRequest)
     async def invalid_request(request: Request, exc: InvalidRequest):
@@ -1416,12 +1393,6 @@ def create_app(
             payload["error_kind"] = "invalid_input"
         return JSONResponse(payload, status_code=400, headers=NO_CACHE)
 
-    xai_static_dir = services.paths.ui_dir / "xai_dashboard" / "static"
-    application.mount(
-        "/xai/static",
-        StaticFiles(directory=str(xai_static_dir)),
-        name="xai_static",
-    )
     application.include_router(
         create_xai_router(
             get_job_dir=lambda: services.state.last_job_dir or str(services.paths.jobs_dir),
@@ -1446,8 +1417,6 @@ def create_app(
         response = await call_next(request)
         for header, value in _SECURITY_HEADERS.items():
             response.headers[header] = value
-        if request.url.path.startswith("/xai/static") and "Cache-Control" not in response.headers:
-            response.headers["Cache-Control"] = "no-cache"
         return response
 
     @application.middleware("http")
@@ -1518,7 +1487,7 @@ def create_app(
 # ASGI compatibility: uvicorn and existing integrations may still import
 # backend.server:app, while tests and desktop hosts can call create_app().
 application_services = create_application_services()
-app = create_app(application_services, react_renderer=os.environ.get("AQUA_RENDERER") == "react")
+app = create_app(application_services)
 
 
 # ---------------------------------------------------------------------------

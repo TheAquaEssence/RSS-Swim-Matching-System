@@ -34,7 +34,9 @@ jobs:
         with:
           node-version: "24" # current LTS
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: |
+            desktop/package-lock.json
+            renderer/package-lock.json
 
       - name: Install Python build and test dependencies
         run: |
@@ -98,7 +100,7 @@ jobs:
 
       - name: Smoke test packaged Electron renderer
         shell: pwsh
-        timeout-minutes: 7
+        timeout-minutes: 12
         run: ./packaging/smoke/run_electron_renderer_smoke.ps1
 
       - name: Upload NSIS installer

@@ -33,13 +33,13 @@ Write-Output $inputs
 python start.py --data-dir $env:AQUA_APP_DATA_DIR
 ```
 
-1. In **Matching**, select `classes.csv`, `swimmers.csv` and `instructors.csv`
+1. Under **Import from**, choose **Separate files for one slot** and select `classes.csv`, `swimmers.csv` and `instructors.csv`
    from the printed folder. Leave **Use saved instructor profiles** off.
-2. Under **Data & settings → Historical pairings**, select
+2. For **Teaching history** on Import, select
    `historical_pairings.csv` from the same folder. Repeat this step whenever
    you change the class file and before each later run, because a history CSV
    applies to one successful run. Keep the supplied public reference tables.
-3. Choose **Generate matching**. Expect eight Monday bookings from 09:00 to
+3. Choose **Select slots**, confirm availability and choose **Match slot**. Expect eight Monday bookings from 09:00 to
    09:30, four staffed groups and six swimmers in each of the assigned and
    unassigned lists. Review the following outcomes.
 

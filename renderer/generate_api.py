@@ -13,7 +13,7 @@ JSON = "application/json"
 
 def openapi():
     with TemporaryDirectory() as scratch:
-        os.environ.update(AQUA_APP_DATA_DIR=scratch, AQUA_RENDERER="legacy")
+        os.environ.update(AQUA_APP_DATA_DIR=scratch)
         sys.path.insert(0, str(ROOT.parent))
         from core.aqua_logging import reset_logging_state
         try:
