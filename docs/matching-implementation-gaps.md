@@ -1,5 +1,103 @@
 # Matching implementation gap analysis
 
+## Desktop evidence and limits
+
+The [owner decisions](matching-spec.md) define the target. The [field
+verification](jackrabbit-field-verification.md) records the earlier source
+inspection. Implementation work is tracked in [GitHub](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues).
+
+The assessments below are historical. The fixed-slot [minimum-cost flow
+migration](CP_SAT_specification.md#minimum-cost-flow) and the [v3 evidence
+contract](jackrabbit-exporter.md) supersede their earlier descriptions.
+Neither establishes installed extension behavior or a direct live handoff.
+Live verification remains pending under
+[#153](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/153).
+
+## Earlier Phase 8 assessment · 22 December 2026
+
+<details>
+<summary>Historical findings before the desktop evidence changes</summary>
+
+The [owner decisions](matching-spec.md) define the target. The
+[field verification](jackrabbit-field-verification.md) distinguishes
+Jackrabbit evidence from exporter and desktop behavior. This dated assessment
+preceded the approved desktop changes. It covers the desktop at
+`f63e768`, the separate uncommitted minimum-cost flow build used for the
+pilot and the adjacent exporter's local source. No packaged release or
+installed extension is implied.
+
+**Readiness.** One scoped pilot reached the solver and all three reports
+through a locally assembled input. The original files cannot yet make that
+journey unattended. The main gaps are preserving source evidence, applying
+the approved fallbacks consistently and reconciling saved data. Changing
+the optimization algorithm cannot recover fields lost before matching.
+
+### Exporter and import boundary
+
+| Area | Current evidence | Gap and observable acceptance check |
+|---|---|---|
+| One retry pass per export | Exporter `content.js` reports failures during capture. Its `utils/csv_builder.js` blocks a bundle on failed membership. | No export-wide collection and reconciliation. [Retry once](matching-spec.md#one-retry-pass-per-export) after initial capture. Demonstrate one pass for multiple failed cells, shared reads, no retry for verified blanks, no cross-export leakage and no loss of successful cells. Failed membership must never appear as an empty class. |
+| Evidence transfer | [Bundle validation](../backend/jackrabbit_bundle.py) enforces exact v1/v2 headers. V2 adds independent statuses for Notes and Special Needs. | Neither contract carries complete skill candidates, independent Disabilities status, retry results or per-field provenance for derived schedule and size. Coordinate exporter and desktop changes without silently changing existing formats. Older files cannot attest to successful reads. |
+| RSS level | Exporter selects the first skill on page one. [Slot review](../backend/services/slot_review.py) checks active levels against the class label. | Preserve all parent candidates, class links, attainment and capture completeness. Exercise the [decision table](matching-spec.md#decision-29--identify-the-current-rss-level) for linked, multiple, empty, completed, conflicting and failed reads. Preserve provisional labels. Require confirmation when a conflict can change pair eligibility. |
+| Roster and scope | [Roster assembly](../backend/jackrabbit_roster.py) separates archived links. [Multi-slot detection](../backend/services/slot_selection.py) rejects outside active links. | Filter by selected string IDs, summarize exclusions and separate malformed links. After a failed roster retry, suggest placements for explicit confirmation only. Keep affected groups visible and let independent bookings proceed. |
+| Purchased type | [Conversion](../backend/csv_import.py) carries size without deriving booking_type. The [solver](../solvers/python_cpsat/engine/fixed_class_workflow.py) checks an explicit private type. | Verify Size 1 and 2 through claims and reports, including a solo swimmer in a semi-private class. Unknown size after retry must flag without private priority. Zero with verified empty roster is excluded. Never award priority from a label-derived ratio alone. |
+| Recurrence and program | [Slot validation](../core/roster_scope.py) accepts one weekday and 30 minutes. Category checks use a small fixed set of labels. | Recognize saved RSS aliases, match one recurring booking once and check all applicable dates and overlaps. Show source and adjusted times, allow correction and require acknowledgement before finalizing an automatic adjustment. |
+
+### Matching and review
+
+| Area | Current evidence | Gap and observable acceptance check |
+|---|---|---|
+| Age and pair validity | [Student conversion](../backend/csv_import.py) retains age without DOB. [Pair rules](../solvers/python_cpsat/engine/pairing_rules.py) still reject gaps above two years. | Use DOB across lesson dates, preserve precision and combine all required permissions. Missing age after retry requires both age capabilities. An existing semi-private age gap over two years gets a warning. A gap over one RSS level still holds the pair. |
+| Adapted status | Only one descriptive field reaches the v2 check. [Partial roster](../solvers/python_cpsat/engine/partial_roster.py) holds an unknown requirement. | Verify both fields independently. Either populated field requires adapted capability. With incomplete evidence and neither affirmative, restrict the instructor pool without classifying the swimmer. Test a verified blank alongside a failed read. |
+| Notes and assignment checks | [Keep](../backend/services/assignment_choice.py), [eligibility](../solvers/python_cpsat/engine/hard_constraints.py) and [fixed assignments](../solvers/python_cpsat/engine/fixed_class_workflow.py) still consult notes. | Verify identical Keep, scoring, alternatives, flags, regeneration and validation with blank, preference and exclusion text. Preserve independent structured restrictions. For inconsistent instructor IDs use Classes, flag the conflict and reassign when outside the supplied pool. |
+| Instructor profiles | [Pool preparation](../backend/services/instructor_pool.py) selects saved or supplied profiles. Incomplete profiles can be excluded wholesale. | Merge by Staff ID and field, retain data against blanks, preserve explicit No and restrict disputed permissions. Unknown permissions block only affected bookings. Incomplete traits yield no compatibility score or priority change. |
+| Swimmer assessments | [SQLite storage](../backend/db.py) has instructor and history tables. Jackrabbit conversion defaults swimmer type to Unknown. | No persistent assessment lifecycle. Verify exact-ID reuse, confirmed name/DOB suggestions, date conflict handling, version restoration, deactivation and explicitly confirmed deletion. No expiry or scoring penalty for Unknown. |
+| Staff review and output | [Review actions](../backend/services/review_actions.py) and [reports](../backend/services/review_reports.py) support scoped review, corrections and CSV/PDF output. | Surface new evidence and reasons consistently across review and reports. Distinguish optional provisional warnings, mandatory time acknowledgement and blocking conflicts. Recheck changed facts without clearing unrelated review work. Keep sensitive text out of exports. |
+
+### History and storage
+
+- **Available.** [History reduction](../backend/history_reduction.py) separates
+  archived enrollment, reported counts and dated events. SQLite indexes and
+  duplicate checks exist. CSV and database paths agreed in the scoped pilot.
+  Enrollment alone confers no lesson count or familiarity advantage.
+- **Partial.** The [selector](../frontend/session_selector.js) starts with no
+  history. The [weekly route](../backend/routers/weekly.py) supports database,
+  CSV and none. SQLite should be the default with visible scope. A one-run
+  CSV must neither fill gaps from SQLite nor update it without permission.
+  The [single-slot bundle route](../backend/routers/jackrabbit_import.py)
+  currently persists archived links during import. Distinguish this path
+  from an explicit one-run override and verify the latter leaves storage unchanged.
+- **Missing.** Conflicting counts can abort an import. Staff need individual
+  and bulk resolution, protection of verified evidence and a selective save
+  of manual history corrections at finalization. Preserve enrollment provenance
+  separately from confirmed counts. Generated assignments never become history.
+- **Verified boundary.** The reproducible shortage draw works for shared,
+  missing and conflicting labels on an already valid slot. The automatic
+  selector separately requires a reliable registration window and term.
+  A stable source term ID and operational interpretation remain unverified.
+
+### Verification limits
+
+The pilot established a matching roster and successful report handoff for
+one scope. It did not establish complete historical attendance, instructor
+substitutions, regular-teacher changes, missed terms or separation of all
+overlapping terms. Those source questions remain open. No lesson counts
+can be inferred from enrollment frequency. The amended fallbacks have not
+been exercised in a new live run. See [history evidence](teaching-history.md).
+
+Synthetic checks on the flow worktree covered bundle and roster import,
+student normalization, CSV conversion, shared qualifications, slot selection,
+optimizer cutover, age boundaries and hard constraints. All 345 selected
+tests passed. The exporter passed 53 tests and its syntax checks. They
+verify existing behavior, including some rules the new decisions supersede.
+
+</details>
+
+## Historical baseline
+
+<details>
+<summary>Pre-implementation assessment and original test record</summary>
+
 20 December 2026 · Local working tree based on `5c10f83`
 
 The [consolidated specification](matching-spec.md) defines the target. This
@@ -62,28 +160,6 @@ reviewed source. The final column describes checks to add or extend.
 | Review lifecycle, 22–25 · Add | [Weekly workspace](../backend/routers/weekly.py) previews, runs, pauses and recovers outputs. These operations do not implement acceptance, selective acknowledgement or slot finalization. | Keep lock, issue severity, acknowledgement, freshness and finalization distinct. Test filtered bulk scope across pages, cancellation, renewed review after a score change and independent finalization of three eligible slots out of five. |
 | Reports · Partial | [Single-slot downloads](../frontend/app.js#L161) and [weekly CSV endpoints](../backend/routers/weekly.py#L208) offer existing outputs. The combined CSV depends on generated slot files. | Build assignment, analysis and unassigned reports in CSV and PDF from the same reviewed results. Test both assignment layouts, leading zeroes, held and failed slots, draft and final labels, and reconciliation with on-screen totals. Verify an instructor receives only their own assignments and no restricted fields. |
 
-## Implementation dependencies
-
-1. Establish the import and slot boundary first. Preserve original inputs,
-   selected scope, booking identity, pool, source history and per-booking
-   choices through the existing isolated worker. Do not require a new
-   persistence model for unfinished reviews.
-2. Turn the approved examples into synthetic acceptance cases. Keep tests
-   for unchanged invariants. Update conflicting baseline expectations only
-   alongside their replacement behavior. Compare decisions and reasons,
-   not just total matches.
-3. Deliver the matching rules and structured results before integrating
-   editing, review, finalization and all report formats. A correction
-   must invalidate the affected results before they can be approved.
-4. Complete **both required migrations** after functionality is in place.
-   Exercise the redesigned frontend through the desktop bridge. Compare
-   minimum-cost flow and CP-SAT on identical synthetic inputs. A single
-   sum of edge costs does not by itself enforce the slot-wide fairness
-   bound and history ordering. Verify those constraints explicitly before
-   switching. Measure time, memory and maintainability rather than assuming
-   a speedup. Preserve loopback authentication, worker isolation, migrations
-   and storage guarantees.
-
 ## Evidence still needed
 
 - Verify export pagination, membership, booking type, active level evidence,
@@ -120,3 +196,5 @@ python -m pytest -q -rs \
   core/scoring/tests \
   solvers/python_cpsat/engine/tests/test_{pdf_report,hard_constraints,age_boundaries}.py
 ```
+
+</details>

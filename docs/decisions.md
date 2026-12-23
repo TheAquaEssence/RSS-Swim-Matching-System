@@ -3,6 +3,18 @@
 This file records current decisions transferred from dated audits and plans.
 Change a decision here only with an explicit reviewed rationale.
 
+## Phase 8 data decisions — 22 December 2026
+
+The [matching specification](matching-spec.md) records the approved
+target, including [one retry pass per export](matching-spec.md#one-retry-pass-per-export)
+and [unknown booking types](matching-spec.md#booking-type-and-size).
+These decisions supersede older targets where they differ. For example,
+existing semi-private age gaps above two years require review and general
+notes are deferred. Replacing a staff-verified teaching count requires
+individual confirmation, even during a bulk update. The [field map](jackrabbit-field-verification.md)
+records observed evidence. The [gap assessment](matching-implementation-gaps.md)
+distinguishes implemented behavior from these changes.
+
 ## Consolidated matching target — 20 December 2026
 
 Use the [matching specification](matching-spec.md) for the next build.

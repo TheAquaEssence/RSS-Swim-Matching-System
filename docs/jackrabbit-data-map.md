@@ -1,5 +1,11 @@
 # Jackrabbit data sources and manager input
 
+Start with the [Phase 8 field verification](jackrabbit-field-verification.md)
+for dated exporter observations and current desktop evidence. The September observations below
+describe earlier capture paths. In particular, the local exporter now attempts
+RSS and text capture and checks class roster pagination. This does not verify
+the extension installed at a particular workstation.
+
 Reviewed 7 September 2026 against the adjacent Jackrabbit Exporter 1.1.0 source,
 its version-1 bundle contract, and the desktop importer. A subsequent read-only
 authenticated UI inspection confirmed the structural findings below. A field
@@ -113,7 +119,7 @@ other complete groups can match. Unknown survey type permits matching.
 
 Descriptive Special Needs text requires adapted teaching. The converter
 preserves it in `special_needs_details` and sets `has_special_needs` to
-`True`. It never uses the description as an instructor request. Internal
+`True`. Internal
 files and explicit boolean columns such as `Has Special Needs` retain their
 flags. The Jackrabbit `Special Needs` column is descriptive even when the
 only text in the cell is `0` or `1`.

@@ -1,6 +1,9 @@
 # Teaching history for fixed bookings
 
-Use one reviewed CSV, one selection of database sessions, or no history.
+The approved [shared history rule](matching-spec.md#decision-33--shared-teaching-history)
+uses every saved SQLite term by default. Staff can choose terms, use one reviewed
+CSV or use no history. A CSV replaces SQLite for one successful run, even for swimmers absent
+from the file. Updating SQLite from that CSV is a separate opt-in action.
 Multi-slot preview snapshots the selection once for all chosen slots. A later
 change to storage requires a new preview. A valid Keep still applies without
 history. A solver proposal never establishes teaching.
@@ -54,9 +57,25 @@ gaps or changes of instructor. Older generated files that already replaced
 enrollment with a count of one are indistinguishable from supplied counts.
 Use no history or reimport the original bundle if that origin is uncertain.
 
+## Approved review and saved updates
+
+These requirements describe the target for desktop updates.
+
+Before a run, staff can count or exclude each swimmer and instructor
+relationship. These choices belong to that run. At finalization, staff can save selected
+counts from the corrections summary. Unselected changes stay local to the
+run. Exclusions and assignments, including edited or finalized proposals,
+never become teaching evidence.
+
+An update to saved history is previewed first. Exact duplicates are ignored and
+new records are added. Unresolved conflicts keep the stored value when other
+changes are saved. Bulk replacement skips staff-verified counts. Confirm each
+replacement individually. Never add overlapping counts. Only distinct
+lessons can increase an event count.
+
 ## Verification limits
 
-V1 and v2 Jackrabbit bundles provide enrollment links only. The synthetic
+Jackrabbit bundles of every version provide enrollment links only. The synthetic
 handoff verifies preservation through desktop conversion and storage.
 Actual attendance, reliable dates, substitutions, completeness and private
 purchase type still need independent verification. No percentage of a term
