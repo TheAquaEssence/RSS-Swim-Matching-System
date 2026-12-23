@@ -23,9 +23,10 @@ from starlette.datastructures import UploadFile
 from backend import assessment_store
 from backend import api_contracts as api
 from backend import import_contracts as imports
+from backend import review_contracts as reviewed
 from backend.history_reduction import history_csv, history_records
 from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES
-from backend.services import import_adjustments, import_summary, review_actions, review_reports, run_history, single_review
+from backend.services import import_adjustments, import_summary, review_actions, review_evidence, review_reports, run_history, single_review
 from backend.services.booking_review import staff_names
 from backend.services.generation_service import GenerationService
 from backend.request_validation import read_body
@@ -465,6 +466,24 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Could not summarize this import. Preview it again.", 409)
             return JSONResponse({"groups": found, "counts": import_summary.booking_counts(report["slots"]), "retry": retry},
                                 headers=headers)
+
+    @router.get("/{batch_id}/review-evidence", **api.operation("reviewEvidence", reviewed.ReviewEvidence))
+    def booking_evidence(batch_id: str, version: str):
+        """Explain results from the inputs they used. Changes nothing, also while other slots are matching."""
+        with lock:
+            batch = workspace(batch_id)
+            report = batch.get("report", {})
+            if report.get("id") != batch_id or not report.get("shared") or report.get("version") != version:
+                return error("Results changed. Refresh the review.", 409)
+            try:
+                slots = [slot for slot in report["slots"] if "results" in slot]
+                digests = review_actions.fingerprint(batch["root"], slots)
+                if any(batch["inputs"].get(key) != value for key, value in digests.items()):
+                    return error("Inputs changed. Preview the import again.", 409)
+                found = review_evidence.evidence(batch["root"], report, services.repository.list_instructors())
+            except (ValueError, KeyError, OSError, csv.Error, sqlite3.Error):
+                return error("Could not read the evidence for these bookings.", 409)
+            return JSONResponse(found, headers=headers)
 
     def correction_text(batch):
         report = batch["report"]

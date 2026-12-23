@@ -1354,6 +1354,68 @@ export const Proposal = z.object({
 });
 export type Proposal = z.infer<typeof Proposal>;
 
+export const PastTeaching = z.object({
+  "instructor_id": z.string().min(1),
+  "term": z.string(),
+  "evidence": z.string(),
+  "state": z.literal(["counted", "link", "missed", "unknown", "excluded"]),
+  "first": z.union([z.string(), z.null()]),
+  "last": z.union([z.string(), z.null()]),
+  "covers": z.int().min(0),
+  "corrected": z.boolean(),
+});
+export type PastTeaching = z.infer<typeof PastTeaching>;
+
+export const TeachingHistory = z.object({
+  "state": z.literal(["confirmed", "disputed", "unverified", "inactive", "absent"]),
+  "instructor_id": z.union([z.string().min(1), z.null()]),
+  "counts": z.record(z.string(), z.int().min(0)),
+  "explanation": z.string(),
+  "records": z.array(PastTeaching),
+  "ordered": z.boolean(),
+});
+export type TeachingHistory = z.infer<typeof TeachingHistory>;
+
+export const SwimmerEvidence = z.object({
+  "swimmer_id": z.string().min(1),
+  "name": z.string(),
+  "dob": z.union([z.string(), z.null()]),
+  "age_months": z.union([z.int().min(0), z.null()]),
+  "age_source": z.literal(["dob", "age", "unknown"]),
+  "needs": z.array(z.literal(["baby", "adult", "adapted"])),
+  "adapted": z.literal(["required", "none", "unknown"]),
+  "personality": z.union([z.string(), z.null()]),
+  "corrected": z.array(z.string()),
+  "history": TeachingHistory,
+});
+export type SwimmerEvidence = z.infer<typeof SwimmerEvidence>;
+
+export const SlotEvidence = z.object({
+  "index": z.int().min(0),
+  "bookings": z.record(z.string(), z.array(SwimmerEvidence)),
+});
+export type SlotEvidence = z.infer<typeof SlotEvidence>;
+
+export const InstructorProfile = z.object({
+  "name": z.string(),
+  "supplied": z.boolean(),
+  "captain": z.boolean(),
+  "qualifications": z.array(z.string()),
+  "unrecorded": z.array(z.string()),
+  "colors": z.array(z.string()),
+  "styles": z.array(z.string()),
+});
+export type InstructorProfile = z.infer<typeof InstructorProfile>;
+
+export const ReviewEvidence = z.object({
+  "version": z.string().regex(new RegExp("^[0-9a-f]{32}$")),
+  "source": z.literal(["database", "csv", "none"]),
+  "terms": z.array(z.string()),
+  "slots": z.array(SlotEvidence),
+  "instructors": z.record(z.string(), InstructorProfile),
+});
+export type ReviewEvidence = z.infer<typeof ReviewEvidence>;
+
 export const Confirmation = z.strictObject({
   "revision": z.string(),
   "confirmed": z.boolean(),
@@ -1880,6 +1942,17 @@ export const proposeReview = endpoint(
 }), body: Action}),
   Proposal,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 415: MediaError, 429: ApiError, 500: ApiError },
+);
+
+export const reviewEvidence = endpoint(
+  {"method": "GET", "path": "/api/weekly/{batch_id}/review-evidence"},
+  z.strictObject({path: z.strictObject({
+  "batch_id": z.string(),
+}), query: z.strictObject({
+  "version": z.string(),
+})}),
+  ReviewEvidence,
+  { 400: ApiError, 401: ApiError, 404: ApiError, 409: ApiError, 429: ApiError, 500: ApiError },
 );
 
 export const runWeek = endpoint(
