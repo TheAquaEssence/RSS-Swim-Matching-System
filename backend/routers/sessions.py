@@ -1,5 +1,6 @@
 
 """Session and historical-pairing routes with explicit dependencies."""
+import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,14 @@ class SessionsDependencies:
     @property
     def _last_job_dir(self) -> str | Path | None:
         return self.get_last_job_dir()
+
+
+def read_decisions(value) -> dict[str, str]:
+    """Each choice names one conflict shown in the preview."""
+    decisions = json.loads(str(value))
+    if not isinstance(decisions, dict) or not set(map(str, decisions.values())) <= {"stored", "incoming", "confirm_verified"}:
+        raise ValueError("Choose the stored or incoming value for each conflict.")
+    return decisions
 
 
 def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
@@ -126,8 +135,10 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
                 raw = await upload.read(16 * 1024 * 1024 + 1)
                 if len(raw) > 16 * 1024 * 1024:
                     raise ValueError("Choose a history CSV no larger than 16 MiB.")
+                decisions = form.get("decisions")
                 result = deps.repository.import_history_csv(
-                    raw.decode("utf-8-sig"), imported_by=deps._operator_name(form.get("operator"))
+                    raw.decode("utf-8-sig"), imported_by=deps._operator_name(form.get("operator")),
+                    decisions=None if decisions is None else read_decisions(decisions),
                 )
             return JSONResponse({"ok": True, **result}, headers=deps.NO_CACHE)
         except HistoryConflict as exc:

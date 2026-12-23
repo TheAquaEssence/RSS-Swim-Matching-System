@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from backend.history_reduction import HistoryConflict, history_records, history_csv, enrollment_rows
+from backend.history_update import columns, plan, stored_events
 from backend.instructor_source_schema import validate_trait_changes
 
 
@@ -293,6 +294,30 @@ def _migration_8_history_evidence(con: sqlite3.Connection) -> None:
     con.execute("ALTER TABLE pairings ADD COLUMN evidence TEXT")
 
 
+def _migration_9_swimmer_assessments(con: sqlite3.Connection) -> None:
+    """Keep every confirmed assessment version. At most one per swimmer is in use."""
+    _execute_sql_script(con, """
+        CREATE TABLE swimmer_assessments (
+            assessment_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            swimmer_id      TEXT NOT NULL,
+            swimmer_type_id TEXT NOT NULL,
+            assessment_date TEXT,
+            updated_at      TEXT NOT NULL,
+            updated_by      TEXT,
+            origin          TEXT NOT NULL,
+            active          INTEGER NOT NULL CHECK (active IN (0, 1))
+        );
+        CREATE UNIQUE INDEX one_active_assessment ON swimmer_assessments (swimmer_id) WHERE active = 1;
+        CREATE INDEX assessment_versions ON swimmer_assessments (swimmer_id, assessment_id)
+    """)
+
+
+def _migration_10_history_origins(con: sqlite3.Connection) -> None:
+    """Record where a lesson count came from and when staff verified it."""
+    for column in ("count_origin", "verified_by", "verified_at"):
+        _add_column_if_missing(con, "pairings", column, "TEXT")
+
+
 # Position in this tuple is the schema version. Never reorder or rewrite a
 # released migration; append a new callable and increment the version instead.
 _MIGRATIONS = (
@@ -304,6 +329,8 @@ _MIGRATIONS = (
     _migration_6_unknown_qualifications,
     _migration_7_instructor_trait_ids_as_text,
     _migration_8_history_evidence,
+    _migration_9_swimmer_assessments,
+    _migration_10_history_origins,
 )
 CURRENT_SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -394,6 +421,10 @@ def save_session_pairings(
         ).fetchone()
         if existing:
             session_id = existing["id"]
+            if con.execute("SELECT 1 FROM pairings WHERE session_id = ? AND "
+                           "(source != 'solver' OR evidence IS NOT NULL OR verified_at IS NOT NULL) LIMIT 1",
+                           (session_id,)).fetchone():
+                raise HistoryConflict("A proposal cannot replace saved teaching history.")
             con.execute("DELETE FROM pairings WHERE session_id = ?", (session_id,))
             con.execute(
                 "UPDATE sessions SET imported_at = ?, imported_by = ? WHERE id = ?",
@@ -424,14 +455,7 @@ def _history_csv(rows):
     extended = False
     for row in rows:
         base = {k: row[k] for k in _HISTORICAL_PAIRINGS_HEADERS[:3]}
-        if row["evidence"]:
-            events = json.loads(row["evidence"])
-        elif row["source"] in ("solver", "jackrabbit_import") or row["num_sessions"] is None:
-            kind = "proposal" if row["source"] == "solver" else "enrollment"
-            events = [(kind, "", "", row["class_id"] or "", "")]
-        else:
-            events = [("reported", "", "", "", row["num_sessions"])]
-        for kind, start, role, cid, count in events:
+        for kind, start, role, cid, count in stored_events(row):
             extended |= kind != "reported"
             result.append(dict(base, history_version="1", evidence=kind, slot_start=start,
                                role=role, class_id=cid, num_sessions=count))
@@ -447,28 +471,32 @@ def generation_read():
         yield
 
 
-def history_snapshot(session_ids: list[int]):
-    """Read membership, provenance and counts in one SQLite statement."""
-    if not session_ids:
+def history_snapshot(session_ids: Optional[list[int]] = None):
+    """Read membership, provenance and counts in one SQLite statement. ``None`` reads every stored term."""
+    if session_ids is not None and not session_ids:
         return _history_csv([]), []
     if not _db_path or not _db_path.is_file():
         raise OSError("History database unavailable")
-    marks = ",".join("?" for _ in session_ids)
+    chosen = "" if session_ids is None else "WHERE s.id IN (" + ",".join("?" for _ in session_ids) + ")"
     with _connect() as con:
         rows = con.execute(f"""
             SELECT s.id, s.label AS session, p.swimmer_id, p.instructor_id, p.num_sessions, p.source, p.evidence, p.class_id
             FROM sessions s LEFT JOIN pairings p ON s.id=p.session_id
-            WHERE s.id IN ({marks}) ORDER BY s.id, p.id
-        """, session_ids).fetchall()
+            {chosen} ORDER BY s.id, p.id
+        """, session_ids or []).fetchall()
+    labels = {row["id"]: row["session"] for row in rows}
     provenance: dict[int, set[str]] = {}
     for row in rows:
         sources = provenance.setdefault(row["id"], set())
         if row["source"]:
             sources.add(row["source"])
-    if set(session_ids) != provenance.keys():
+    if session_ids is None:
+        # A term holding only the app's own proposals is not teaching history.
+        provenance = {key: values for key, values in provenance.items() if values - {"solver"}}
+    elif set(session_ids) != provenance.keys():
         raise ValueError("A selected history session no longer exists. Refresh sessions and choose again.")
     return _history_csv(row for row in rows if row["source"] and row["source"] != "solver"), [
-        {"id": key, "sources": sorted(values)} for key, values in provenance.items()
+        {"id": key, "label": labels[key], "sources": sorted(values)} for key, values in provenance.items()
     ]
 
 
@@ -490,66 +518,90 @@ def load_historical_pairings_csv(
     return _history_csv(rows)
 
 
-def import_history_csv(csv_text, *, imported_by=None, default_session=None, source="history_csv", connection=None):
+def _stored_history(con):
+    """Index every stored relationship by swimmer, instructor and term label."""
+    stored: dict[tuple, dict] = {}
+    for row in con.execute("""
+            SELECT p.id, s.label, p.swimmer_id, p.instructor_id, p.num_sessions, p.source, p.evidence, p.class_id,
+                   p.count_origin, p.verified_at
+            FROM pairings p JOIN sessions s ON s.id=p.session_id ORDER BY p.id"""):
+        stored.setdefault((row["swimmer_id"], row["instructor_id"], row["label"]), dict(
+            events=stored_events(row), origin=row["count_origin"] or row["source"],
+            verified=row["verified_at"] or "", id=row["id"], source=row["source"]))
+    return stored
+
+
+def preview_history_csv(csv_text, decisions=None):
+    """Show what an update would change. Nothing is written."""
+    records = history_records(csv_text)
+    with _db_lock, _connect() as con:
+        return plan(records, _stored_history(con), decisions)[0]
+
+
+def import_history_csv(csv_text, *, imported_by=None, default_session=None, source="history_csv", connection=None,
+                       decisions=None, origin=None):
+    """Add confirmed evidence once.
+
+    Without ``decisions`` any conflict stops the whole import. With them,
+    unresolved conflicts keep the stored value and the rest is saved.
+    """
     records = history_records(csv_text, default_session=default_session)
     if not records:
         raise ValueError("Choose a history CSV containing at least one relationship.")
     now = datetime.now(timezone.utc).isoformat()
+    origin = origin or source
     ids = {}
-    imported = 0
     with _import_connection(connection) as con:
         if connection is None:
             con.execute("BEGIN IMMEDIATE")
-        for (sid, iid, label), events in records.items():
-            reported = len(events) == 1 and events[0][0] == "reported"
-            count = int(events[0][4]) if reported else None
-            evidence = None if reported else json.dumps(events)
-            if label not in ids:
-                existing = con.execute("SELECT id FROM sessions WHERE label=?", (label,)).fetchall()
-                if len(existing) > 1:
-                    raise HistoryConflict("Duplicate stored session labels. Rename the sessions before importing.")
-                ids[label] = existing[0]["id"] if existing else con.execute(
+        stored = _stored_history(con)
+        outcomes, final = plan(records, stored, decisions)
+        clash = next((o for o in outcomes if o["status"] == "conflict"), None)
+        if clash and decisions is None:
+            raise HistoryConflict(
+                f"Review the count and origin for a stored relationship (stored {clash['stored']}, "
+                f"supplied {clash['incoming']}). No changes saved. Preview the file to choose which to keep."
+            )
+        for label in dict.fromkeys(key[2] for key in [*records, *final]):
+            existing = con.execute("SELECT id FROM sessions WHERE label=?", (label,)).fetchall()
+            if len(existing) > 1:
+                raise HistoryConflict("Duplicate stored session labels. Rename the sessions before importing.")
+            if existing:
+                ids[label] = existing[0]["id"]
+            elif any(key[2] == label for key in final):
+                ids[label] = con.execute(
                     "INSERT INTO sessions(label, imported_at, imported_by) VALUES(?,?,?)",
                     (label, now, imported_by),
                 ).lastrowid
-            key = (ids[label], sid, iid)
-            old = con.execute(
-                "SELECT num_sessions, source, evidence, class_id FROM pairings WHERE session_id=? AND swimmer_id=? AND instructor_id=?",
-                key,
-            ).fetchone()
-            if old:
-                if evidence and source == old["source"] and (
-                    source == "jackrabbit_import" or old["evidence"]
-                ):
-                    # An old bundle may have kept only the first class ID.
-                    previous = json.loads(old["evidence"]) if old["evidence"] else [
-                        ["enrollment", "", "", old["class_id"] or "", ""]
-                    ]
-                    merged = sorted({tuple(event) for event in previous} | set(events))
-                    if len({e[4] for e in merged if e[0] == "reported"}) > 1:
-                        raise HistoryConflict("Conflicting reported lesson counts. No changes saved.")
-                    if json.dumps(merged) == old["evidence"]:
-                        continue
-                    imported += 1
-                    con.execute("UPDATE pairings SET evidence=?, num_sessions=NULL "
-                                "WHERE session_id=? AND swimmer_id=? AND instructor_id=?",
-                                (json.dumps(merged), *key))
-                    continue
-                if (old["num_sessions"] != count or old["source"] != source
-                        or old["evidence"] != evidence):
-                    raise HistoryConflict(
-                        f"Review the count and origin for stored session {ids[label]} "
-                        f"(stored {old['num_sessions']}, supplied {count}). "
-                        "No changes saved. Check the exported history before retrying."
-                    )
+        for key, events in final.items():
+            sid, iid, label = key
+            old = stored.get(key)
+            if not events:
+                con.execute("DELETE FROM pairings WHERE id=?", (old["id"],))
                 continue
-            con.execute(
-                "INSERT INTO pairings(session_id, swimmer_id, instructor_id, num_sessions, source, evidence) VALUES(?,?,?,?,?,?)",
-                (*key, count, source, evidence),
-            )
-            imported += 1
+            count, evidence = columns(events)
+            reported = {e for e in events if e[0] == "reported"}
+            # The origin and verification belong to the count, so an unchanged count keeps them.
+            same = bool(old) and reported == {e for e in old["events"] if e[0] == "reported"}
+            verified = (None, None) if not reported or origin != "staff" else (imported_by, now)
+            if old is None:
+                con.execute(
+                    "INSERT INTO pairings(session_id, swimmer_id, instructor_id, num_sessions, source, evidence, "
+                    "count_origin, verified_by, verified_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (ids[label], sid, iid, count, source, evidence, origin if reported else None, *verified),
+                )
+                continue
+            con.execute("UPDATE pairings SET num_sessions=?, evidence=?, source=? WHERE id=?",
+                        (count, evidence, source if old["source"] == "solver" else old["source"], old["id"]))
+            if not same:
+                con.execute("UPDATE pairings SET count_origin=?, verified_by=?, verified_at=? WHERE id=?",
+                            (origin if reported else None, *verified, old["id"]))
+            elif old["origin"] and reported:
+                con.execute("UPDATE pairings SET count_origin=? WHERE id=?", (old["origin"], old["id"]))
+    imported = sum(key in records for key in final)
     total = sum(1 for _ in csv.DictReader(io.StringIO(csv_text, newline="")))
-    return {"imported": imported, "skipped": total - imported, "sessions": list(ids), "ids": list(ids.values())}
+    return {"imported": imported, "skipped": total - imported, "sessions": list(ids), "ids": list(ids.values()),
+            "unresolved": sum(o["status"] == "conflict" for o in outcomes)}
 
 
 def import_pairings_csv(csv_text: str, label: str, source: str = "jackrabbit_import",
