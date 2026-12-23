@@ -1,7 +1,12 @@
 """Validate the release's single-slot boundary without changing group identity."""
 
 import csv
+import re
 from datetime import datetime
+
+DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_DAY_NAMES = {name: day for day in DAYS for name in (day.casefold(), day[:3].casefold())}
+_DAY_NAMES.update(tues="Tuesday", wednes="Wednesday", thur="Thursday", thurs="Thursday")
 
 
 class InputValidationError(ValueError):
@@ -23,6 +28,15 @@ def validate_csv_shape(source, description):
                 )
     except csv.Error as exc:
         raise InputValidationError(f"Failed to parse {description} CSV. Check quoting and field sizes.") from exc
+
+
+def parse_days(text):
+    """Return the listed weekdays in calendar order, or nothing if any part is unclear."""
+    parts = [p for p in re.split(r"[\s,;/&|+]+|\band\b", str(text or "").casefold()) if p and p != "and"]
+    found = [_DAY_NAMES.get(part.rstrip(".")) for part in parts]
+    if None in found or len(set(found)) != len(found):
+        return ()
+    return tuple(day for day in DAYS if day in found)
 
 
 def slot_key(row):
