@@ -14,6 +14,7 @@ the default renderer. No matching rule, API or stored record changes here.
 | Addresses and review filters | [navigation.ts](../renderer/src/navigation.ts) |
 | Page, card, notice, empty state, button, field, help, menu, dialog, announcements | [ui/](../renderer/src/ui/) |
 | Slot rail and selector, table, toolbar, details | [review/](../renderer/src/review/) |
+| Finalize, open work and reports | [finish/](../renderer/src/finish/) |
 | [Maintenance views](../renderer/maintenance.md) and their list, details, draft and table parts | [maintenance/](../renderer/src/maintenance/) |
 | Synthetic examples for browser tests | [fixture/](../renderer/fixture/main.tsx) |
 
@@ -156,8 +157,8 @@ The smoke substitutes the fixture script and stylesheet. The
 | Launch | Matching, with source files and matching controls | Import |
 | Files, profiles, history, assessments | Several pages | [Guided import](../renderer/README.md#guided-import) |
 | Slots and matching | Available | [Select slots](../renderer/README.md#select-slots) |
-| Review | Available | [Explains](../renderer/README.md#review) and [changes](../renderer/README.md#change-results) results. Finalize in the original app. |
-| Reports | Available | Not connected. Use the original app. |
+| Review | Available | [Explains](../renderer/README.md#review) and [changes](../renderer/README.md#change-results) results. |
+| Finalize and reports | Available in Slot matching | [Finalize & export](../renderer/README.md#finalize-and-export) |
 | Maintenance, explanations, prior results, settings | Available | Available under Tools. See the [comparison](../renderer/maintenance.md#behavior-compared-with-the-original). |
 | Heartbeat | Every ten seconds | Unchanged. Failure shows in the status bar and recovery is announced. |
 | Theme | Saved choice, then Windows | Same key and order |

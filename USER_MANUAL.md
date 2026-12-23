@@ -298,6 +298,7 @@ either format. **Download selection** saves the management assignment CSV.
   Management receives IDs and open bookings. Choose **Individual instructor**
   and verify the recipient to include only their assigned lessons, without IDs.
   A single swimmer does not establish that a booking is private.
+  A booking that the instructor can no longer teach is left out.
 - **Matching analysis** shows management the measured scores, teaching
   history, reasons for decisions and review warnings. Unassessed scores
   are distinct from measured zeroes.

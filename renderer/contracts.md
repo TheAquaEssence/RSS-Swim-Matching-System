@@ -103,8 +103,11 @@ the text and never log it.
 - `downloadReport` and `downloadWeek` return a Blob after checking attachment,
   media type and the beginning of the file. Use the displayed version and pool
   index for the report API. These checks do not prove row or audience parity.
-  Delivery UI still needs the existing Electron download handler and save dialog.
-  Keep the report query local to the request.
+  Hand the Blob to a link with a `download` name. The Electron download handler opens
+  the save dialog and accepts only `.csv` and `.pdf`. Keep the report query local to the request.
+- `previewReport` takes the same query as `downloadReport` and returns the rows of that
+  file with their sections, counts and state. Render those rows. Never rebuild a
+  report from the review, because the service decides what each audience may see.
 
 ## Working with a review
 
@@ -210,12 +213,15 @@ controls without copying the evidence.
   `EditableReviewStep` puts its own first.
 - `stale(slots, unavailable)` returns the control beside the notice for the
   outdated slots in view.
-- `bulk(records, clear)` receives the selected records that match the filters.
-  The list shows checkboxes only when it is set. Call `clear` once it is applied.
+- `bulk(scopes, clear, slot)` receives the booking IDs that are selected, listed now
+  and matching the filters. Keep the three apart. The list shows checkboxes only when
+  it is set. Call `clear` once it is applied.
 - `busy` is a reason that blocks every change. `notice` shows the outcome of a
   change without a dialog.
 - Check `changesBlocked(report, slot)` before every change, and again when it is sent.
-- Send changes through `workflow.propose` and `workflow.confirm`. `confirm` reads
+- Send changes through [useProposals](src/review/proposals.ts). It checks
+  `changesBlocked` when a change is sent, releases cancelled previews and turns a lost
+  reply into `LostReply` after reading the results. It uses `workflow.propose` and `workflow.confirm`. `confirm` reads
   the new version's evidence before it publishes, so names never disappear. The
   open booking, filters and scroll stay.
 - Show a proposal with [ChangePreview](src/review/ChangePreview.tsx). It has
@@ -232,6 +238,18 @@ controls without copying the evidence.
   changes nothing. The preview still decides the whole slot.
 - `proposeReview` and `confirmReview` return operator text for 400 and 409. Those
   messages never repeat an entered value.
+
+## Finishing a review
+
+- `workflow.openBooking(id)` followed by `goTo("review")` opens one booking, clears
+  filters that hide it and offers the way back.
+- A confirmed `export` proposal is stored as `choices.delivery` with its token,
+  version and bookings. It changes no
+  result. Pass the token as `selection`. A new version clears it, and
+  an ended choice must ask again instead of reporting everything.
+- [SlotPicker](src/slots/SlotPicker.tsx) chooses slots, or every slot of a day.
+- [finishWork](src/finish/finishData.ts) lists what blocks each slot. It only
+  arranges the page. The service decides what can be finalized.
 
 ## Compatibility and rollback
 

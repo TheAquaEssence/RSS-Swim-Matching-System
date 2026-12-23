@@ -5,6 +5,10 @@ All notable user-visible changes are recorded here. Versioning follows
 
 ## Unreleased
 
+- Show ages from birth dates in reports, where they were listed as unknown.
+- Repeat headings on each PDF page, keep each booking on one page and mark every
+  page as draft or finalized. Name the instructor on an individual schedule, and
+  leave out bookings they can no longer teach.
 - Keep confirmed teaching history when an archived enrollment link names another
   term or instructor. Links stay listed for review and add no lessons.
 - List the reason, count and row numbers for invalid history and pairings rows.

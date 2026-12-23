@@ -13,7 +13,9 @@ connects [Select slots](#select-slots).
 explains results in [Review](#review).
 [Step 9G](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/171)
 adds [corrections, locks, undo and matching again](#change-results).
-Finalizing and exporting still need the original renderer, which remains the default. The preview stores
+[Step 9H](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/172)
+finishes the workflow with [Finalize & export](#finalize-and-export).
+The original renderer remains the default. The preview stores
 only the theme choice, never operator or booking data. Imports, saved history,
 profiles and assessments use the same local service and storage as the original.
 [Step 9I](maintenance.md) connects maintenance, explanations and prior results under Tools.
@@ -36,6 +38,7 @@ node desktop/tests/renderer-maintenance.smoke.cjs
 node desktop/tests/renderer-import.smoke.cjs
 node desktop/tests/renderer-matching.smoke.cjs
 node desktop/tests/renderer-review.smoke.cjs
+node desktop/tests/renderer-finalize.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
@@ -46,9 +49,10 @@ instructions. The Windows CI renderer job runs this sequence without Vite
 serving requests. CI does not yet run the
 [design](../desktop/tests/renderer-design.smoke.cjs),
 [import](../desktop/tests/renderer-import.smoke.cjs),
-[matching](../desktop/tests/renderer-matching.smoke.cjs) or
-[review](../desktop/tests/renderer-review.smoke.cjs) smokes. Give any of them a folder
-argument to save screenshots. The design smoke's [synthetic fixture](fixture/main.tsx) builds
+[matching](../desktop/tests/renderer-matching.smoke.cjs),
+[review](../desktop/tests/renderer-review.smoke.cjs) or
+[finalize](../desktop/tests/renderer-finalize.smoke.cjs) smokes. Give any of them a folder
+argument to save screenshots. The finalize smoke also keeps the CSV and PDF files it saved. The design smoke's [synthetic fixture](fixture/main.tsx) builds
 into `.dist/` and is never part of the preview build.
 The [maintenance smoke](maintenance.md#checks) also runs locally only.
 
@@ -231,6 +235,53 @@ leave the preview, close it and start without `--react-renderer`. That restarts
 the service, so undo what you do not want first. The original app opens the same
 results for reading. Import the files again to change them there. The slice adds one read route and response fields, and no stored data
 or migration. Reverting its commits is enough to remove it.
+
+## Finalize and export
+
+[FinalizeStep](src/finish/FinalizeStep.tsx) is the last step. Locking, acknowledging,
+confirming, finalizing and downloading stay five separate actions. None of them
+implies another.
+
+| Task | Behavior | Compared with the original |
+| --- | --- | --- |
+| Confirm many bookings | **Bulk actions** in Review names its scope: selected, listed now, all that match the filters, days or slots, or all matched bookings. For 24 bookings with three open reviews and one unassigned, the preview says that 20 will be locked, 3 stay under review and 1 is unassigned | Same eligibility. The original has fewer scopes and one combined count |
+| See what is open | Work is grouped as Resolve, Acknowledge and Optional. Each line opens its booking in Review and **Back to Finalize & export** returns | The original has no list |
+| Finalize | Whole slots only. Ready slots are ticked at first. The preview lists the slots to finalize, the others with reasons, and the service checks the combined result again before anything is saved | Same rule and routes |
+| Finalized slots | Keep every assignment and offer no change. Other slots stay open | Same rule |
+| Preview a report | Shows the rows of the file itself, with counts and Draft, Finalized or Finalized, incomplete | The original shows a booking count |
+| Choose what a report holds | Whole import, days or slots, or bookings chosen in Review, with **Finalized slots only** switched on once any slot is finalized | Same scopes. The original starts with every slot |
+| Audience | Management, with record IDs and open bookings, or one instructor, with only their eligible bookings and no IDs, scores or open work | Same rule |
+| Save | The desktop save dialog. The suggested name gives audience, report and state, never a person | Same dialog. The original names are fixed |
+
+These report corrections also apply to files from the original app.
+
+- A swimmer known only by birth date now has the age that Review shows, on the
+  first lesson. These files said that the age was unknown.
+- Headings repeat on each PDF page, a booking is not split across pages, and every
+  page says whether the report is a draft.
+- An individual schedule names its instructor. It no longer says that the slot has
+  open bookings, or lists a booking that the instructor can no longer teach.
+
+### Recover from a failed finalize or download
+
+- **The results changed.** Nothing is finalized. Choose **Reload results** and preview again.
+- **The reply was lost.** The saved results are read back. The request is never repeated.
+- **A slot stays open.** The preview names its bookings. Answer them in Review, then finalize that slot on its own.
+- **Chosen bookings no longer apply.** Any change to the results ends that choice. The
+  report never widens to the whole import. Choose them again in Review.
+- **The report did not load.** Choose **Load report again**. The choices stay.
+- **The save was cancelled or failed.** Nothing is written. Download again. The page cannot
+  tell whether a file was saved, so it never says so.
+- **After a restart** the last results open for reading. Reports still download. Import
+  the files again to finalize more slots.
+
+### Roll back finalize and export
+
+A finalized slot cannot be reopened in either renderer. Match its bookings in a
+new import instead. To leave the preview, close it and start without
+`--react-renderer`. The original app downloads the same reports. The slice adds one
+read route, and no stored data or migration. Reverting its commits is enough to
+remove it, and restores the earlier PDF layout and ages.
 
 ## Launch and package boundaries
 
