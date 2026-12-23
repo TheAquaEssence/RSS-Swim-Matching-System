@@ -260,9 +260,16 @@
                 <option value="reassign">Reassign instructors</option>
               </select>
             </label>
-            <label>History CSV (optional)<input type="file" name="history" accept=".csv"></label>
-            <label><input type="checkbox" id="weekStoredHistory"> Use database sessions selected in <a href="#settings-history">History settings</a></label>
-            <p>Leave both blank to match without continuity. Archived enrollment does not confirm teaching.</p>
+            <label>Teaching history
+              <select name="history_source" id="weekHistorySource">
+                <option value="database">Use saved history</option>
+                <option value="csv">Use a CSV for this run only</option>
+                <option value="none">Use no history</option>
+              </select>
+            </label>
+            <label id="weekHistoryFile" hidden>History CSV<input type="file" name="history" accept=".csv" disabled></label>
+            <p id="weekHistoryNote"></p>
+            <p><a href="#settings-history">Choose terms or update saved history</a>. Archived enrollment does not confirm teaching.</p>
           </div>
         </fieldset>
         <div class="week-actions">
@@ -278,6 +285,10 @@
             <button type="button" class="button button-secondary" id="weekEdit">Change inputs</button>
           </div>
           <div id="weekStats"></div>
+          <details id="importDecisions" hidden>
+            <summary>Import decisions</summary>
+            <div id="importDecisionRows"></div>
+          </details>
           <details id="weekWarnings" hidden><summary></summary><ul></ul></details>
           <div id="slotChoices" hidden>
             <p id="poolList"></p>
@@ -303,6 +314,19 @@
             <tbody id="weekRows"></tbody>
           </table>
         </div>
+        <section id="assessmentPanel" class="card" aria-labelledby="assessmentHeading">
+          <details>
+            <summary id="assessmentHeading">Swimmer assessments</summary>
+            <p>Confirmed personality assessments stay on this computer by Student ID and are reused in later imports. Swimmers without one stay Unknown, with the same assignment priority.</p>
+            <p id="assessmentStatus" role="status"></p>
+            <form id="assessmentForm" class="review-tools">
+              <label>Assessment file<input type="file" id="assessmentFile" accept=".csv,.xlsx" required></label>
+              <button class="button button-secondary" type="submit">Check file</button>
+            </form>
+            <div id="assessmentPreview" aria-live="polite"></div>
+            <div id="assessmentList"></div>
+          </details>
+        </section>
         <section id="reviewReports" class="card" hidden aria-labelledby="reportsHeading">
           <h2 id="reportsHeading">Download reports</h2>
           <div class="review-tools">
@@ -319,6 +343,12 @@
             <a class="button button-secondary" download data-format="csv">Download CSV</a>
             <a class="button button-secondary" download data-format="pdf">Download PDF</a>
           </div>
+        </section>
+        <section id="historySave" class="card" hidden aria-labelledby="historySaveHeading">
+          <h2 id="historySaveHeading">Teaching-history corrections</h2>
+          <p>These corrections apply to this run only. Save the ones that confirm past teaching, or leave them local. Assignments are never saved as history.</p>
+          <p id="historySaveStatus" role="status"></p>
+          <div id="historySaveRows"></div>
         </section>
         <section id="bookingReview" class="card" hidden aria-labelledby="bookingHeading">
           <h2 id="bookingHeading" tabindex="-1">Review assignments</h2>
@@ -454,10 +484,11 @@
           <section class="card settings-panel" id="settings-history">
             <div class="settings-panel-heading">
               <div><span class="section-eyebrow">Continuity</span><h2>Historical pairings</h2></div>
-              <p>Choose a CSV, specific database sessions or no history. Changing the roster clears prior session choices.</p>
+              <p>Each run uses saved history unless you choose otherwise. A CSV, chosen terms or no history apply to the next run only.</p>
             </div>
 
           <p id="historyMode" role="status" aria-live="polite"></p>
+          <button class="button button-ghost" id="historySavedButton" type="button" hidden>Use all saved history</button>
           <div class="file-row">
             <div class="file-row-left">
               <span class="file-label" id="historyLabel">History CSV for this run</span>
@@ -466,25 +497,26 @@
             <div class="file-row-right">
               <button class="button button-secondary" id="historyBrowseButton" type="button"
                 aria-labelledby="historyBrowseButton historyLabel">Select file</button>
+              <button class="button button-ghost" id="historyUpdateFromRun" type="button" hidden>Update database from this CSV</button>
               <button class="button button-ghost" id="historyClearButton" type="button">Use no history</button>
             </div>
           </div>
            <div class="file-row" id="historicalDbRow">
             <div class="file-row-left">
-              <span class="file-label" id="sessionsLabel">Database sessions</span>
-              <div class="file-meta" id="historicalDbMeta">Choose sessions to use stored history.</div>
+              <span class="file-label" id="sessionsLabel">Saved history terms</span>
+              <div class="file-meta" id="historicalDbMeta">Every saved term is used unless you choose.</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="historicalSessionsToggle" type="button"
                 aria-labelledby="historicalSessionsToggle sessionsLabel"
-                aria-expanded="false" aria-controls="historicalSessionsPanel">Use database</button>
+                aria-expanded="false" aria-controls="historicalSessionsPanel">Choose terms</button>
             </div>
           </div>
 
           <!-- Session selector panel (hidden by default) -->
           <div id="historicalSessionsPanel" class="session-selector-panel hidden" role="region"
             aria-labelledby="historicalSessionsToggle">
-            <p>Only checked sessions count. An empty selection uses no history. Older solver proposals do not confirm that lessons took place.</p>
+            <p>Only checked terms count. Older solver proposals do not confirm that lessons took place and are never used.</p>
             <div class="session-selector-search-row">
               <input id="historicalSessionSearch" class="session-selector-search" type="search"
                 placeholder="Search sessions…" autocomplete="off" aria-label="Search historical sessions" />
@@ -496,17 +528,24 @@
             <div id="historicalSessionsList" class="session-selector-list"></div>
           </div>
 
+          <details id="historyRelationships">
+            <summary>Review this roster’s previous relationships</summary>
+            <p>Changes here apply to the next run only. An archive link shows enrollment, not lessons taught.</p>
+            <div id="historyRelationshipRows"></div>
+          </details>
+
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label" id="historyImportLabel">Save history to the database</span>
-              <div class="file-meta" id="jackrabbitImportMeta" role="status">Import a teaching history CSV without selecting it for matching. Only import confirmed teaching records.</div>
+              <span class="file-label" id="historyImportLabel">Update saved history</span>
+              <div class="file-meta" id="jackrabbitImportMeta" role="status">Preview a teaching history CSV, choose between conflicting counts, then save. Only use confirmed teaching records.</div>
             </div>
             <div class="file-row-right">
               <input type="file" id="jackrabbitPairingsFileInput" aria-labelledby="historyImportLabel" accept=".csv" style="display:none" />
               <button class="button button-secondary" id="jackrabbitPairingsImportButton" type="button"
-                aria-labelledby="jackrabbitPairingsImportButton historyImportLabel">Import CSV</button>
+                aria-labelledby="jackrabbitPairingsImportButton historyImportLabel">Preview CSV</button>
             </div>
           </div>
+          <div id="historyUpdatePreview" aria-live="polite"></div>
 
           </section>
 
@@ -917,12 +956,14 @@
   <script src="./instructor_file_editor.js"></script>
   <script src="./instructor_editor.js"></script>
   <script src="./swimmer_editor.js"></script>
+  <script src="./run_history.js"></script>
   <script src="./session_selector.js"></script>
   <script src="./jackrabbit_import.js"></script>
   <script src="./generate_flow.js"></script>
   <script src="./assignment_choice.js"></script>
   <script src="./booking_review.js"></script>
   <script src="./reports.js"></script>
+  <script src="./assessments.js"></script>
   <script src="./weekly.js"></script>
   <script src="./app.js"></script>
 </body>

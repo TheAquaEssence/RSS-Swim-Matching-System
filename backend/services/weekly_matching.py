@@ -6,16 +6,20 @@ import json
 import shutil
 from copy import deepcopy
 
+from backend.services.assessments import apply_saved
 from backend.services.booking_review import build_bookings, draft_state
 from backend.csv_import import SWIMMERS_INTERNAL_HEADERS, import_students
-from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES, STUDENTS_FILE, parse_jackrabbit_bundle
+from backend.history_reduction import history_records
+from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES, PAIRINGS_FILE, STUDENTS_FILE, parse_jackrabbit_bundle
 from backend.services.instructor_pool import available_for_slot, read_instructor_pool
 from backend.services.slot_selection import detect_slots, enrollment_groups
 from backend.services.source_readiness import read_history
+from backend.services.swimmer_review import member_issues
 from backend.weekly_pilot import availability, csv_text, weekly_slots
 
 
-def prepare_week(bundle_path, availability_path, profiles_path, monday, root, history_path=None):
+def prepare_week(bundle_path, availability_path, profiles_path, monday, root, history_path=None,
+                 adjustments=None, categories=(), summary=None, assessments=None):
     with bundle_path.open("rb") as source:
         bundle = parse_jackrabbit_bundle(source.read(MAX_BUNDLE_BYTES + 1))
     warnings = list(bundle.warnings)
@@ -27,23 +31,32 @@ def prepare_week(bundle_path, availability_path, profiles_path, monday, root, hi
         raise ValueError("Supply complete instructor profiles with teaching qualifications")
     swimmers, messages = import_students(
         bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version >= 2,
-        support=bundle.staging.support if bundle.staging else None,
+        **(bundle.staging.import_options if bundle.staging else {}),
     )
     warnings.extend(messages)
     students = list(csv.DictReader(io.StringIO(swimmers, newline="")))
+    warnings.extend(apply_saved(students, assessments or {}))
+    (root / "students.csv").write_text(
+        csv_text(students, SWIMMERS_INTERNAL_HEADERS), encoding="utf-8", newline="")
     if history_path:
         read_history(history_path)
         shutil.copyfile(history_path, root / "history.csv")
     if monday is None:
+        (root / "links.csv").write_text(bundle.files.get(PAIRINGS_FILE, ""), encoding="utf-8", newline="")
         pool = {iid for iid, row in profiles.items() if available_for_slot(row)}
         reports = []
-        for slot, meta, notices in detect_slots(bundle, pool):
-            if not reports:
-                warnings.extend(notices)
+        found, notices, scope = detect_slots(bundle, pool, adjustments, categories)
+        warnings.extend(notices)
+        if summary is not None:
+            summary.extend(scope.summary())
+        for slot, meta in found:
             if slot:
                 staged = _stage_slot(slot, root, profiles, students, meta["index"])
                 if staged["status"] == "review":
-                    staged.update(status="blocked", blocked_members=enrollment_groups(slot.links))
+                    staged.update(status="blocked", blocked_members={
+                        **enrollment_groups(slot.links),
+                        **{cid: item["ids"] for cid, item in staged.get("held_rosters", {}).items()}})
+                    staged["bookings"] = len(staged["blocked_members"])
                 meta.update(staged)
             reports.append(meta)
     else:
@@ -73,6 +86,12 @@ def _stage_slot(slot, root, profiles, students, index=None):
     try:
         roster = slot.roster()
         report["messages"].extend(roster.warnings)
+        report["held_rosters"] = roster.held
+        report["bookings"] = roster.counts["bookings"] + len(roster.held)
+        ids = {sid for row in csv.DictReader(io.StringIO(roster.classes_csv, newline=""))
+               for sid in (row["swimmer_1_id"], row["swimmer_2_id"]) if sid}
+        selected = [student for student in students if student["swimmer_id"] in ids]
+        report["enrolled"] = len(ids | {sid for item in roster.held.values() for sid in item["ids"]})
         if slot.overlap:
             raise ValueError("Overlapping slots. Check class times.")
         if not slot.pool:
@@ -96,6 +115,11 @@ def _stage_slot(slot, root, profiles, students, index=None):
     return report
 
 
+def _read(path):
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        return list(csv.DictReader(source))
+
+
 def slot_folder(root, report):
     if "index" in report:
         return root / f"slot_{report['index']}"
@@ -110,7 +134,13 @@ def generate_slot(service, settings, root, report, choice, *, review_history=Non
         snapshot.pop("weekly_session_ids", None)
         history = folder / "review_history.csv"
         history.write_text(review_history, encoding="utf-8", newline="")
-    snapshot.update(use_db_instructors=False, assignment_choice=choice, history_notice_shown=not history.exists(),
+    if "index" in report:
+        students, classes = (_read(folder / f"{name}.csv") for name in ("confirmed", "classes"))
+        report = dict(report, evidence={row["class_id"]: [list(item) for item in member_issues(row, students)]
+                                        for row in classes})
+    # The preview already explains empty history once for the whole import.
+    notice_shown = "index" in report or not history.exists() or not history_records(history.read_text(encoding="utf-8-sig"))
+    snapshot.update(review_issues="index" in report, assessments_applied=True, use_db_instructors=False, assignment_choice=choice, history_notice_shown=notice_shown,
                     history_source="csv" if history.exists() else "none")
     files = snapshot["last_selected_files"]
     files["historical_pairings"] = str(history) if history.exists() else ""
@@ -118,10 +148,10 @@ def generate_slot(service, settings, root, report, choice, *, review_history=Non
         files[name] = str(folder / f"{name}.csv")
     if "index" in report:
         files["swimmers"] = str(folder / "confirmed.csv")
-    ids = snapshot.pop("weekly_session_ids", [])
-    if ids:
+    ids = snapshot.pop("weekly_session_ids", None)
+    if ids is not None:
         snapshot["history_source"] = "database"
-    result = service.generate(snapshot, selected_session_ids=ids)
+    result = service.generate(snapshot, selected_session_ids=ids or [])
     payload = result.payload
     source_messages = report.get("source_messages", report["messages"])
     review = {"job": result.job_id, "warnings": source_messages + payload.get("warnings", [])}
@@ -139,7 +169,8 @@ def generate_slot(service, settings, root, report, choice, *, review_history=Non
                 f"Booking {m['class_id']} · {m['reason']}" for m in payload["matches"]
                 if m.get("decision_reasons")
             ]
-            reasons = [g.get("reason_code") for g in payload.get("unassigned_groups", []) if g.get("ids")]
+            reasons = [g.get("reason_code") for g in payload.get("unassigned_groups", [])
+                       if g["class_id"] in updated["results"]]
             updated["held"] = sum(code in ("missing_required_information", "pair_limits") for code in reasons)
             updated["shortage"] = sum(code in ("capacity_shortage", "competing_assignment") for code in reasons)
             updated["other_unassigned"] = len(reasons) - updated["held"] - updated["shortage"]

@@ -39,6 +39,21 @@
     fields.profiles.disabled = saved;
     fields.profiles.required = !saved;
   }
+  function historyChanged() {
+    const source = fields.history_source.value;
+    byId("weekHistoryFile").hidden = source !== "csv";
+    fields.history.disabled = source !== "csv";
+    fields.history.required = source === "csv";
+    const terms = window.AquaHistory?.terms();
+    byId("weekHistoryNote").textContent = {
+      database: terms ? terms.length + " chosen terms from saved history." : "Every saved term is used.",
+      csv: "Only this file is used, even for swimmers it leaves out. It is not saved, and the next run returns to saved history.",
+      none: "Continuity matching is unavailable. Valid Keep choices still apply.",
+    }[source];
+  }
+  fields.history_source.onchange = historyChanged;
+  document.addEventListener("aqua:history", historyChanged);
+
   fields.mode.onchange = sourceChanged;
   fields.profileSource.onchange = sourceChanged;
   sourceChanged();
@@ -75,15 +90,321 @@
     return field;
   }
 
+  // Local confirmations. The source file and Jackrabbit stay unchanged.
+  const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  function adjust(changes) {
+    const lost = report.slots.some(slot => slot.results);
+    if (lost && !window.confirm("Results are kept for slots whose inputs stay the same. Affected results are removed and need generating again. Continue?")) return;
+    post("/adjust", { version: report.version, ...changes });
+  }
+
+  function action(text, label, run) {
+    const button = node("button", text);
+    button.type = "button";
+    button.className = "button button-secondary";
+    button.setAttribute("aria-label", label);
+    button.onclick = run;
+    return button;
+  }
+
+  function choicesFor(title, values, chosen, format = value => value) {
+    const group = document.createElement("fieldset");
+    group.append(node("legend", title));
+    for (const value of values) {
+      const label = node("label", format(value));
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = value;
+      box.checked = chosen.includes(value);
+      label.prepend(box);
+      group.append(label);
+    }
+    group.read = () => [...group.querySelectorAll("input:checked")].map(box => box.value);
+    return group;
+  }
+
+  function timeEditor(id, entry) {
+    const box = document.createElement("details");
+    box.open = Boolean(entry.problem);
+    box.append(node("summary", (entry.problem ? "Confirm time" : "Review or correct time") + " · booking " + id));
+    const { source, applied } = entry;
+    box.append(node("p", "Source · " + [source.days, source.start + "–" + source.end].filter(Boolean).join(" ")));
+    if (entry.problem || entry.reason) box.append(node("p", entry.problem || entry.reason));
+    const days = choicesFor("Weekdays", WEEKDAYS, applied.days);
+    const field = node("label", "Start (30-minute lesson)");
+    const start = document.createElement("input");
+    start.type = "time";
+    start.value = applied.start;
+    field.append(start);
+    box.append(days, field, action("Use this time", "Use this time for booking " + id, () => {
+      if (!start.value || !days.read().length) {
+        error.textContent = "Choose at least one weekday and a start time.";
+        error.hidden = false;
+        return;
+      }
+      adjust({ times: { [id]: { days: days.read(), start: start.value } } });
+    }));
+    if (entry.reason) box.append(action("Return to source time", "Return booking " + id + " to its source time",
+      () => adjust({ times: { [id]: null } })));
+    return box;
+  }
+
+  function sourceControls(slot) {
+    const items = [];
+    if (slot.category) {
+      items.push(node("p", "Unknown category “" + slot.category + "”. Confirm only if it names the Ready Set Swim program."),
+        action("Confirm as RSS", "Confirm " + slot.category + " as RSS", () => adjust({ categories: [slot.category] })));
+    }
+    for (const [id, entry] of Object.entries(slot.schedules || {})) {
+      if (slot.category || (!entry.problem && !entry.reason)) continue;
+      if (entry.reason) {
+        const range = value => [].concat(value.days).join(", ") + " " + value.start + "–" + value.end;
+        const notice = node("p", "Time adjusted · booking " + id + " · " + range(entry.source) + " → " + range(entry.applied) +
+          ". " + entry.reason + " Jackrabbit is unchanged.");
+        notice.className = "review-notice";
+        items.push(notice);
+      }
+      items.push(timeEditor(id, entry));
+    }
+    for (const [id, held] of Object.entries(slot.held_rosters || {})) {
+      items.push(node("p", "Booking " + id + (slot.names?.[id] ? " · " + slot.names[id] : "") + " held · " + held.reason +
+        (held.ids.length ? " · linked " + held.ids.join(", ") : "") + ". Other bookings can continue."));
+      const options = [...new Set([...held.ids, ...(slot.suggestions?.[id] || [])])];
+      if (!slot.suggestions?.[id] || held.ids.length > 2) continue;
+      const members = choicesFor("Swimmers whose Current Classes lists this booking", options, held.ids);
+      items.push(members, action("Confirm existing placement", "Confirm placement for booking " + id,
+        () => adjust({ placements: { [id]: members.read() } })));
+    }
+    for (const id of slot.placed || []) {
+      items.push(node("p", "Booking " + id + " · placement confirmed by staff"),
+        action("Undo placement", "Undo placement for booking " + id, () => adjust({ placements: { [id]: [] } })));
+    }
+    return items;
+  }
+
+  const PROFILE_WORDS = {
+    first_name: "First name", last_name: "Last name", primary_color_id: "Primary colour",
+    secondary_color_id: "Secondary colour", primary_style_id: "Primary style", secondary_style_id: "Secondary style",
+    can_teach_babies: "Teaches babies", can_teach_adults: "Teaches adults", can_teach_adapted: "Teaches adapted",
+  };
+
+  // Saved profiles change only through the save button. Choices apply to this import.
+  function staffReview() {
+    const review = report.staff_review || [];
+    if (!review.length) return [];
+    const box = document.createElement("section");
+    box.append(node("h3", "Instructor profiles to review"));
+    const conflicts = review.flatMap(item => item.conflicts.map(entry => ({ ...entry, id: item.instructor_id, name: item.name })));
+    const open = conflicts.filter(entry => !entry.choice);
+    const value = (entry, index) => entry.field.startsWith("can_teach")
+      ? (entry[index ? "incoming" : "stored"] === "1" ? "Yes" : "No") : entry.labels[index];
+    const choose = (entries, choice) => {
+      const profiles = {};
+      for (const entry of entries) (profiles[entry.id] ??= {})[entry.field] = choice;
+      adjust({ profiles });
+    };
+    if (conflicts.length) {
+      box.append(node("p", "The pool file and saved profiles disagree. Until you choose, a disputed teaching permission counts as No and other fields keep the saved value."));
+      const table = document.createElement("table");
+      const head = document.createElement("tr");
+      head.append(...["Instructor", "Field", "Saved", "File", "Used now", "Choose"].map(text => {
+        const cell = node("th", text);
+        cell.scope = "col";
+        return cell;
+      }));
+      table.append(head);
+      for (const entry of conflicts) {
+        const row = document.createElement("tr");
+        const label = (entry.name || "Instructor") + " " + entry.id;
+        const what = PROFILE_WORDS[entry.field];
+        const used = entry.field.startsWith("can_teach") ? (entry.applied === "1" ? "Yes" : "No")
+          : value(entry, entry.applied === entry.incoming ? 1 : 0);
+        const buttons = document.createElement("td");
+        if (entry.choice !== "stored") buttons.append(action("Keep saved", "Keep saved " + what + " for " + label, () => choose([entry], "stored")));
+        if (entry.choice !== "incoming") buttons.append(action("Use file", "Use file " + what + " for " + label, () => choose([entry], "incoming")));
+        row.append(node("td", label), node("td", what), node("td", value(entry, 0)), node("td", value(entry, 1)),
+          node("td", used + (entry.choice ? "" : " (undecided)")), buttons);
+        table.append(row);
+      }
+      const scroll = document.createElement("div");
+      scroll.className = "week-table";
+      scroll.append(table);
+      box.append(scroll);
+      if (open.length > 1) box.append(
+        action("Keep all " + open.length + " saved values", "Keep every undecided saved value", () => choose(open, "stored")),
+        action("Use all " + open.length + " file values", "Use every undecided file value", () => choose(open, "incoming")));
+    }
+    const filled = review.filter(item => Object.keys(item.filled).length);
+    const chosen = conflicts.filter(entry => entry.choice === "incoming");
+    for (const item of filled) box.append(node("p", (item.name || "Instructor") + " " + item.instructor_id + " · filled from the file · " +
+      Object.keys(item.filled).map(field => PROFILE_WORDS[field]).join(", ")));
+    if (filled.length || chosen.length) box.append(action("Save these file values to instructor profiles",
+      "Save filled and chosen file values to instructor profiles", () => {
+        const count = filled.reduce((sum, item) => sum + Object.keys(item.filled).length, chosen.length);
+        if (window.confirm("Save " + count + " file values to the saved profiles? You can undo this in Manage Instructors.")) adjust({ save_profiles: true });
+      }));
+    const missing = review.filter(item => item.missing.length);
+    if (missing.length) {
+      const details = document.createElement("details");
+      details.append(node("summary", missing.length + " incomplete profiles. They stay available where every needed permission is confirmed"));
+      for (const item of missing) details.append(node("p", (item.name || "Instructor") + " " + item.instructor_id + " · unknown · " +
+        item.missing.map(field => PROFILE_WORDS[field]).join(", ")));
+      box.append(details);
+    }
+    return [box];
+  }
+
+  // What this run can use from the past. Changes stay local until staff save them after finalizing.
+  let historyFile = null;
+  let historyOpen = false;
+  function historySection() {
+    const summary = report.history_summary;
+    if (!summary) return [];
+    const box = document.createElement("section");
+    const source = { database: "Saved history", csv: "History CSV for this run only", none: "No history" }[summary.source];
+    box.append(node("h3", "Teaching history"), node("p", [source, summary.terms.length ? "terms " + summary.terms.join(", ") : "",
+      summary.slots + " slots", summary.covered + " of " + summary.swimmers + " swimmers with counted lessons"].filter(Boolean).join(" · ")));
+    if (summary.message) box.append(node("p", summary.message));
+    if (summary.links) box.append(node("p", summary.links + " archive links have no lesson count. They give no continuity until staff enter one."));
+    if (summary.source === "csv" && historyFile) {
+      const target = document.createElement("div");
+      const status = node("p", "");
+      status.setAttribute("role", "status");
+      box.append(action("Update database from this CSV", "Preview saving this history CSV to the database",
+        () => window.HistoryTools.reviewUpdate(target, status, historyFile)), status, target);
+    }
+    const details = document.createElement("details");
+    details.append(node("summary", "Review, correct or exclude relationships" + (report.history_edits?.length ? " (" + report.history_edits.length + " changed)" : "")));
+    details.ontoggle = async () => {
+      historyOpen = details.open;
+      if (!details.open || details.childElementCount > 1) return;
+      try {
+        const data = await window.HistoryTools.send("/api/weekly/" + report.id + "/history");
+        details.append(window.HistoryTools.relationships(data.rows, change => adjust({ history: [change] })));
+      } catch (err) {
+        details.append(node("p", err.message));
+      }
+    };
+    details.open = historyOpen;
+    box.append(details);
+    return [box];
+  }
+
+  // One place for what the import recovered, left out, assumed or still needs.
+  let decisionsFor = "";
+  async function renderDecisions() {
+    const details = byId("importDecisions");
+    details.hidden = !report.shared || ["running", "stopping"].includes(report.phase);
+    const key = report.id + report.version + (report.revision || "");
+    if (details.hidden || !details.open || decisionsFor === key) return;
+    decisionsFor = key;
+    const target = byId("importDecisionRows");
+    try {
+      const { groups } = await window.HistoryTools.send("/api/weekly/" + report.id + "/import-summary");
+      if (decisionsFor !== key) return;
+      target.replaceChildren(...groups.map(group => {
+        const section = document.createElement("section");
+        section.append(node("h3", group.title));
+        const list = document.createElement("ul");
+        for (const item of group.items) {
+          const line = node("li", item.count + " · " + item.title);
+          const facts = [item.source && "Source: " + item.source + ".", item.assumption, item.action].filter(Boolean).join(" ");
+          if (facts) line.append(node("p", facts));
+          if (item.bookings.length) {
+            const links = document.createElement("details");
+            links.append(node("summary", item.bookings.length + (item.bookings.length === 1 ? " booking" : " bookings")));
+            for (const [index, id] of item.bookings) links.append(action("Slot " + (index + 1) + " · " + id,
+              "Go to booking " + id + " in slot " + (index + 1), () => goTo(index)));
+            line.append(links);
+          }
+          list.append(line);
+        }
+        section.append(list);
+        return section;
+      }), ...(groups.length ? [] : [node("p", "Nothing to report for this import.")]));
+    } catch (err) {
+      target.replaceChildren(node("p", err.message));
+    }
+  }
+  byId("importDecisions").ontoggle = renderDecisions;
+
+  function goTo(index) {
+    if (report.slots[index].results && report.phase === "finished") return window.BookingReview.focus(index);
+    const card = byId("slotControls").querySelector('[data-slot="' + index + '"]') || byId("weekRows").children[index];
+    if (!card) return;
+    for (const part of card.querySelectorAll("details")) part.open = true;
+    card.scrollIntoView({ block: "start" });
+    card.querySelector("input, select, button, summary")?.focus();
+  }
+
+  // Offer corrections once slots are finalized. Finalizing alone saves nothing.
+  let correctionsFor = "";
+  async function renderCorrections() {
+    const section = byId("historySave");
+    const finalized = report.shared && report.phase === "finished" && report.slots.some(slot => slot.finalized);
+    if (!finalized) {
+      section.hidden = true;
+      correctionsFor = "";
+      return;
+    }
+    const key = report.id + report.version;
+    if (correctionsFor === key) return;
+    correctionsFor = key;
+    const { id, version } = report;
+    const status = byId("historySaveStatus");
+    const decisions = {};
+    const selected = new Set();
+    const draw = rows => {
+      if (correctionsFor !== key) return;
+      section.hidden = !rows.length;
+      const view = rows.map(row => decisions[row.id] ? { ...row, status: decisions[row.id] === "stored" ? "kept" : "use_incoming" } : row);
+      byId("historySaveRows").replaceChildren(window.HistoryTools.outcomes(view, (ids, choice) => {
+        for (const conflict of ids) decisions[conflict] = choice;
+        draw(rows);
+      }, { selected, incoming: "Correction" }), action("Save selected corrections", "Save the selected corrections to saved history", async () => {
+        if (!selected.size) { status.textContent = "Select at least one correction."; return; }
+        try {
+          const operator = getOperatorName();
+          const data = await window.HistoryTools.send("/api/weekly/" + id + "/history-corrections", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ version, selected: [...selected].map(value => JSON.parse(value)), decisions, ...(operator ? { operator } : {}) }),
+          });
+          selected.clear();
+          const waiting = data.outcomes.filter(row => row.status === "conflict").length;
+          status.textContent = "Selected corrections saved." + (waiting ? " " + waiting + " still differ from saved history, which was kept." : "");
+          draw(data.outcomes);
+        } catch (err) {
+          status.textContent = err.message;
+        }
+      }));
+    };
+    status.textContent = "";
+    try {
+      draw((await window.HistoryTools.send("/api/weekly/" + id + "/history-corrections")).outcomes);
+    } catch (err) {
+      section.hidden = false;
+      status.textContent = err.message;
+    }
+  }
+
   function renderSelection(fresh, running) {
     panel.hidden = !report.shared || running || report.readonly;
     if (panel.hidden) return;
     if (fresh || report.phase === "finished") draft = {};
     const choices = [["keep", "Keep"], ["reassign", "Reassign"]];
     const controls = byId("slotControls");
-    controls.replaceChildren();
+    controls.replaceChildren(...historySection(), ...staffReview());
     for (const slot of report.slots) {
-      if (!slot.levels || slot.results) continue;
+      const source = slot.finalized ? [] : sourceControls(slot);
+      if (!slot.levels || slot.results) {
+        if (!source.length) continue;
+        const card = document.createElement("section");
+        card.dataset.slot = slot.index;
+        card.append(node("h3", "Slot " + (slot.index + 1) + " · " + slot.weekday + " " + slot.start + " · " + slot.term), ...source);
+        controls.append(card);
+        continue;
+      }
       const index = slot.index;
       const settings = draft[index] ??= {
         selected: slot.status === "ready" || (report.phase === "preview" && slot.status === "unprocessed" && !slot.overlaps.length),
@@ -91,6 +412,7 @@
       };
       const options = settings.options;
       const card = document.createElement("section");
+      card.dataset.slot = index;
       const check = document.createElement("input");
       check.type = "checkbox";
       check.checked = settings.selected;
@@ -99,10 +421,12 @@
         slot.end + " · " + slot.term + " · " + slot.date + " through " + slot.through + " · " + slot.bookings + " bookings");
       label.prepend(check);
       card.append(label);
+      card.append(...source);
       if (slot.overlaps.length) card.append(node("p", "Overlaps slot " + slot.overlaps.map(i => i+1).join(", ")));
       const details = document.createElement("details");
       details.append(node("summary", "Review levels and assignments (" + slot.existing.length + " existing)"));
       for (const [booking, members] of Object.entries(slot.membership)) {
+        if (!members.length) continue;
         details.append(node("p", "Booking " + booking + (members.length === 2 ? " · fixed pair" : "")));
         for (const sid of members) {
           const level = slot.levels[sid];
@@ -118,14 +442,19 @@
           }
           const record = options.levels[sid]?.[0];
           const current = record?.status === "current" ? record.level : record?.status;
-          const levels = [["", "Hold for confirmation"], ["completed", "Completed only"],
+          const evidence = slot.rss?.[sid];
+          const levels = [["", evidence?.level ? "Use RSS " + evidence.level + " from evidence" : "Hold for confirmation"], ["completed", "Completed only"],
             ["non-RSS", "Non-RSS"], ["failed", "Incomplete capture"],
             ...Array.from({length: 12}, (_, n) => [String(n+1), "Confirmed RSS " + (n+1)])];
-          details.append(picker("Swimmer " + sid + " · exported level " + (level || "unknown"), levels,
+          details.append(picker("Swimmer " + sid + (evidence?.source === "unverified" || !evidence
+            ? " · exported level " + (level || "unknown") : " · current RSS"), levels,
             current || "", value => {
               options.levels[sid] = value ? [{status: Number(value) ? "current" : value, level: Number(value) || 0}] : [];
             }));
-          if (slot.level_issues?.[sid]) details.append(node("p", slot.level_issues[sid]));
+          const possible = evidence?.options.split(",").filter(Boolean) || [];
+          if (evidence?.text) details.append(node("p", evidence.text +
+            (!evidence.level && possible.length ? ". Possible levels: RSS " + possible.join(", ") : "")));
+          else if (slot.level_issues?.[sid]) details.append(node("p", slot.level_issues[sid]));
         }
       }
       if (slot.existing.length) details.append(picker("Slot default", choices, options.default, v => { options.default = v; }));
@@ -135,6 +464,11 @@
           if (value) options.bookings[id] = value;
           else delete options.bookings[id];
         }));
+        const linked = slot.linked_instructors?.[id];
+        if (linked) {
+          details.append(node("p", "Sources disagree · an active enrollment link names " + linked.join(", ") + ". The Classes assignment is used."));
+          details.open = true;
+        }
         if (slot.conflicts?.[id]) {
           details.append(node("p", slot.conflicts[id]));
           if (slot.choices[id] === "keep") details.open = true;
@@ -266,15 +600,15 @@
       byId("weekTitle").textContent = report.shared ? "Detected slots" : "Week of " + dayLabel(monday) + ", " + monday.slice(0, 4);
       byId("weekOptions").textContent = [
         report.choice === "keep" ? "Keep assignments" : "Reassign instructors",
-        report.saved ? "Saved profiles" : "Profile CSV", report.history_source === "database"
-          ? "Database sessions " + report.selected_session_ids.join(", ")
-          : report.history ? "History CSV" : "No history · continuity unavailable",
+        report.saved ? "Saved profiles" : "Profile CSV", { database: "Saved history", csv: "History CSV", none: "No history · continuity unavailable" }[report.history_source],
       ].join(" · ");
       const notes = byId("weekWarnings");
-      notes.hidden = !warnings.length;
+      const summary = (report.import_summary || []).map(item => item.count + " " + item.text);
+      notes.hidden = !warnings.length && !summary.length;
       notes.open = warnings.some(message => message.startsWith("Exporter retry"));
-      notes.querySelector("summary").textContent = "Import warnings (" + warnings.length + ")";
-      notes.querySelector("ul").replaceChildren(...warnings.map(message => node("li", message)));
+      notes.querySelector("summary").textContent = summary.length
+        ? "Import summary and warnings (" + (summary.length + warnings.length) + ")" : "Import warnings (" + warnings.length + ")";
+      notes.querySelector("ul").replaceChildren(...[...summary, ...warnings].map(message => node("li", message)));
       byId("weekAssignments").href = "/api/weekly/" + report.id + "/assignments.csv";
       byId("weekDownload").href = "/api/weekly/" + report.id + "/summary.csv";
     }
@@ -325,7 +659,10 @@
     renderSelection(fresh, running);
     renderRows();
     window.renderReports(report);
+    if (fresh) window.Assessments.refresh();
     window.BookingReview.render(report, render);
+    renderCorrections();
+    renderDecisions();
     if (running) timer = setTimeout(() => request(""), 1200);
   }
 
@@ -353,16 +690,16 @@
   form.onsubmit = async event => {
     event.preventDefault();
     const data = new FormData(form);
-    if (byId("weekStoredHistory").checked) {
-      const history = window.AquaHistory?.canGenerate() && window.AquaHistory.request();
-      if (history?.history_source !== "database" || !history.selected_session_ids.length || data.get("history")?.name) {
-        error.textContent = "Select database sessions in History settings and clear the history CSV.";
+    const terms = fields.history_source.value === "database" ? window.AquaHistory?.terms() : null;
+    if (terms) {
+      if (!terms.length) {
+        error.textContent = "Choose at least one term in History settings, or use no history.";
         error.hidden = false;
         return;
       }
-      data.set("history_source", "database");
-      data.set("selected_session_ids", JSON.stringify(history.selected_session_ids));
+      data.set("selected_session_ids", JSON.stringify(terms));
     }
+    historyFile = fields.history_source.value === "csv" ? fields.history.files[0] : null;
     form.querySelector("fieldset").disabled = true;
     byId("weekPreview").disabled = true;
     byId("weekPreview").textContent = "Checking files…";
@@ -389,6 +726,12 @@
       byId("weekBack").hidden = true;
       return;
     }
+    if (report?.slots.some(slot => slot.exported)) {
+      // A CSV or no history covers one run only.
+      fields.history_source.value = "database";
+      fields.history.value = "";
+    }
+    historyChanged();
     byId("weekBack").hidden = false;
     error.hidden = true;
     review.hidden = true;
@@ -400,5 +743,10 @@
     await request("/from-run/" + job, {method:"POST"});
     if (report?.source_job === job) window.BookingReview.focus(0);
   };
+  window.Assessments.onSaved = () => {
+    // Stage the same files again so this import uses the saved assessments.
+    if (report?.shared && !report.source_job && !report.readonly && ["preview", "paused", "finished"].includes(report.phase)) adjust({});
+  };
+  historyChanged();
   request("");
 })();

@@ -6,19 +6,21 @@ import secrets
 import shutil
 from copy import deepcopy
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, NotRequired, TypedDict
 
-from backend.csv_import import SWIMMERS_INTERNAL_HEADERS
 from backend.history_reduction import history_csv, history_records
 from backend.services.assignment_choice import keep_validator
 from backend.services.booking_review import outstanding, reconcile, retain_draw
 from backend.services.generation_service import GenerationService
-from backend.services.slot_review import current_level, rows
+from backend.services.slot_review import rows
 from backend.services.source_readiness import instructor_reference_paths, selected_path
+from backend.services.swimmer_review import REVIEW_HEADERS, level_facts, review_students
 from backend.services.weekly_matching import generate_slot, slot_folder
 from backend.weekly_pilot import csv_text
+from core.age import parse_day
 from core.reference_snapshot import REFERENCE_KEYS
 from core.swimmer_types import NON_RESPONSE_SWIMMER_TYPE_ID
 from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
@@ -43,7 +45,7 @@ class Action(TypedDict):
     issue: NotRequired[str]
     swimmer: NotRequired[str]
     field: NotRequired[
-        Literal["age", "skill_level", "swimmer_type_id", "has_special_needs", "notes", "history"]
+        Literal["age", "skill_level", "swimmer_type_id", "has_special_needs", "dob", "history"]
     ]
     value: NotRequired[str]
     missing: NotRequired[bool]
@@ -98,34 +100,15 @@ def remaining_undo(undo, protected):
 
 
 def corrected_students(folder, slot):
+    """Resolve again after a correction, because a partner's level can depend on it."""
     generated = "results" in slot
     students = rows(folder / ("confirmed.csv" if generated else "swimmers.csv"))
-    names = {r["class_id"]: r.get("class_name", "") for r in rows(folder / "classes.csv")}
-    for student in students:
-        sid = student["swimmer_id"]
-        if not generated:
-            # An exported level has not yet been confirmed by staff.
-            student["skill_level"] = ""
-            student["level_review"] = "current RSS unconfirmed"
-        for field, value in slot.get("corrections", {}).get(sid, {}).items():
-            if field == "skill_level":
-                cid = next(c for c, ids in slot["membership"].items() if sid in ids)
-                value, problem = current_level([dict(status="current", level=int(value))], names[cid])
-                if problem:
-                    raise ValueError(problem)
-                student["level_review"] = ""
-            if field != "history":
-                student[field] = value
-    return [
-        {k: v for k, v in row.items() if k in {*SWIMMERS_INTERNAL_HEADERS, "level_review"}}
-        for row in students
-    ]
+    return review_students(students, rows(folder / "classes.csv"), slot.get("corrections"),
+                           slot.get("options", {}).get("levels"), confirmed=generated)
 
 
 def write_students(path, students):
-    path.write_text(
-        csv_text(students, [*SWIMMERS_INTERNAL_HEADERS, "level_review"]), encoding="utf-8", newline=""
-    )
+    path.write_text(csv_text(students, REVIEW_HEADERS), encoding="utf-8", newline="")
 
 
 def history_for(root, slot):
@@ -280,6 +263,8 @@ def correct(root, settings, slot, ids, body, preview):
         raise ValueError("Confirm RSS 1 to 12.")
     if field == "age" and (not value or not 0 <= float(value) <= 100):
         raise ValueError("Enter age in years from 0 to 100.")
+    if field == "dob" and not ((born := parse_day(value)) and 1900 <= born.year and born <= date.today()):
+        raise ValueError("Enter the date of birth as YYYY-MM-DD.")
     if len(ids) != 1 or sid not in slot["membership"][ids[0]]:
         raise ValueError("Choose only bookings for this swimmer.")
     student = next(
@@ -400,6 +385,7 @@ def propose(current, body, deps):
                 exclude("Existing value retained")
                 continue
             slot["invalid"] = validate(root, slot, refs, correcting=True)
+            slot["rss"] = level_facts(corrected_students(slot_folder(root, slot), slot))
             if not results:
                 updates[index] = slot
                 preview["eligible"] += 1

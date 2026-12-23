@@ -1,13 +1,13 @@
 """Review facts shared by first generation and subsequent slot previews."""
 
+from backend.services.evidence_issues import evidence_issues
 from core.flags import expand_flag_codes
 
 HELD = {"missing_required_information", "pair_limits"}
 ACTIONS = {
     "missing_required_information": "Complete the missing profile fields and regenerate.",
-    "pair_limits": "Verify both ages and levels. Correct membership at the source.",
+    "pair_limits": "Verify both RSS levels. Correct membership at the source.",
     "qualification_failure": "Supply a qualified instructor in a new import.",
-    "request_exclusion": "Verify instructor exclusions for both members.",
     "capacity_shortage": "Preview a swap or supply more qualified staff.",
     "competing_assignment": "Inspect competing bookings and preview a swap.",
 }
@@ -109,12 +109,21 @@ def issues_for(match):
     return issues
 
 
+def expected_bookings(slot):
+    """Booked groups, including those held without verified members."""
+    membership = slot.get("membership", slot.get("blocked_members", {}))
+    return {cid for cid, ids in membership.items() if ids} | set(slot.get("held_rosters", {}))
+
+
 def build_bookings(slot, payload, choice):
     bookings = {}
     for match in [*payload["matches"], *payload.get("unassigned_groups", [])]:
         cid = match["class_id"]
-        if not slot["membership"].get(cid):
+        held = slot.get("held_rosters", {}).get(cid)
+        if not slot["membership"].get(cid) and not held:
             continue
+        if held:
+            match = dict(match, reason=f"Held for review. {held['reason'][0].upper()}{held['reason'][1:]}.")
         lock = "Keep" if choice.get(cid) == "keep" else ""
         bookings[cid] = dict(
             instructor=match.get("instructor_id", ""),
@@ -124,8 +133,9 @@ def build_bookings(slot, payload, choice):
             fit=match.get("review_label", ""),
             origin=match.get("match_type", "unassigned"),
             reason=match["reason"],
-            issues=issues_for(match),
+            issues=[*issues_for(match), *evidence_issues(slot, cid)],
             lock=lock,
+            original=next((a["instructors"] for a in slot.get("existing", []) if a["class_id"] == cid), []),
             decisions=match.get("decision_reasons", []),
             tied=bool(match.get("shortage")),
             history=match.get("history_facts", {}),
@@ -136,7 +146,7 @@ def build_bookings(slot, payload, choice):
                 item["class_id"] for item in match.get("reason_details", {}).get("competing_assignments", [])
             ],
         )
-    if set(bookings) != {cid for cid, ids in slot["membership"].items() if ids}:
+    if set(bookings) != expected_bookings(slot):
         raise ValueError("Incomplete booking results. Retry this slot.")
     return bookings
 

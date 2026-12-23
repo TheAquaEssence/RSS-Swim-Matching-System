@@ -212,6 +212,8 @@ def test_bulk_accept_and_finalize_independently(client):
     }
     assessed["0"] = assessed["0"][3:]
     apply(client, base, propose(client, base, "acknowledge", assessed, issue="fit"))
+    # Accepting still needs each evidence concern reviewed. Finalizing does not.
+    apply(client, base, propose(client, base, "acknowledge", assessed, issue="support"))
     plan = propose(client, base, "accept", routine)
     assert plan["selected"] == 24 and plan["eligible"] == 20
     assert len(plan["excluded"]) == 4
@@ -241,22 +243,35 @@ def test_three_way_move_and_second_partner_check(client):
     header, *students = csv.reader(io.StringIO(files[STUDENTS_FILE]))
     # Each booking has two eligible edges. Whichever cycle wins, moving one
     # member to the other eligible instructor forces the entire cycle to turn.
-    for row, forbidden in zip(students[1:], ("A", "B", "C")):
-        row[9] = "avoid " + forbidden + " Coach"
-        row[11] = "captured"
+    # A cannot teach babies, B cannot teach adults and C cannot teach adapted swimmers.
+    for row, age in zip(students[1:3], ("1", "30")):
+        row[5], row[6] = "", age
     out = io.StringIO()
     csv.writer(out).writerows([header, *students])
     files[STUDENTS_FILE] = out.getvalue()
+    columns = PROFILES.splitlines()[0].split(",")
+
+    def limited(line, field):
+        values = line.split(",")
+        for name in ("babies", "adults", "adapted"):
+            values[columns.index("can_teach_" + name)] = "0" if name == field else "1"
+        return ",".join(values)
+
     pool = (
         PROFILES.splitlines()[0]
         + "\n"
         + "".join(
-            PROFILES.splitlines()[1].replace("00302", f"0030{i}").replace("Robin", name) + "\n"
-            for i, name in enumerate("ABC")
+            limited(PROFILES.splitlines()[1].replace("00302", f"0030{i}").replace("Robin", name), field) + "\n"
+            for i, (name, field) in enumerate(zip("ABC", ("babies", "adults", "adapted")))
         )
     )
     base, slots = preview(client, json.dumps(bundle), pool)
-    before = generate(client, base, selection(slots, [0]))
+    generate(client, base, selection(slots, [0]))
+    for sid, cid in ((links[0][0], "000000"), (links[1][0], "000001"), (links[2][0], "000002")):
+        apply(client, base, propose(client, base, "correct", {"0": [cid]},
+                                    swimmer=sid, field="has_special_needs", value="0"))
+    whole = {"0": ["000000", "000001", "000002"]}
+    before = apply(client, base, propose(client, base, "regenerate", whole))
     prior = before[0]["results"]
     scope = {"0": ["000000"]}
     version = client.get("/api/weekly").json()["version"]

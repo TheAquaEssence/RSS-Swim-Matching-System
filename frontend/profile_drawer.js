@@ -242,7 +242,6 @@
     fragment.append(createProfileField("Pair ID", profile.pair_id != null ? "#" + profile.pair_id : "None"));
     for (const [title, value] of [
       ["Adapted teaching details", profile.special_needs_details],
-      ["Instructor requests", profile.notes],
     ]) {
       fragment.append(createSectionTitle(title));
       const text = value == null ? "Unavailable in this saved profile" : value || "None recorded";

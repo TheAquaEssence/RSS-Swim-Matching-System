@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
 
+from backend.services.booking_review import expected_bookings
 from backend.services.report_evidence import (
     ANALYSIS,
     RESOLUTION,
@@ -18,7 +19,7 @@ from backend.services.report_evidence import (
 from backend.services.review_actions import corrected_students
 from backend.services.slot_review import rows
 from backend.services.weekly_matching import slot_folder
-from backend.weekly_pilot import DAYS
+from core.roster_scope import parse_days
 
 SCHEDULE = (
     "date",
@@ -64,7 +65,13 @@ def booking_type(value, ids):
         return "Semi-private"
     if kind == "private" and len(ids) == 1:
         return "Private"
-    return "Fixed pair" if len(ids) == 2 else "Type unverified"
+    return "Unknown"
+
+
+def booked_days(slot, cid):
+    """Show the days of this booking, not of every booking in its slot."""
+    entry = slot.get("schedules", {}).get(cid)
+    return ", ".join(entry["applied"]["days"]) if entry else slot["weekday"]
 
 
 def slot_rows(root, slot, instructor, selected):
@@ -86,15 +93,17 @@ def slot_rows(root, slot, instructor, selected):
         students = {r["swimmer_id"]: r for r in corrected_students(folder, slot)}
         staff = {r["instructor_id"]: name(r) for r in rows(folder / "instructors.csv")}
     membership = slot.get("membership", slot.get("blocked_members", {}))
-    if sum(bool(ids) for ids in membership.values()) != slot["bookings"]:
+    expected = expected_bookings(slot)
+    held = slot.get("held_rosters", {})
+    if len(expected) != slot["bookings"]:
         raise ValueError("Incomplete roster")
-    if slot.get("exported") and set(bookings) != {
-        c for c, ids in membership.items() if ids
-    }:
+    if slot.get("exported") and set(bookings) != expected:
         raise ValueError("Incomplete review")
     for cid, ids in membership.items():
-        if not ids or (selected is not None and cid not in selected):
+        if cid not in expected or (selected is not None and cid not in selected):
             continue
+        if cid in held:
+            ids = held[cid]["ids"]
         entry = bookings.get(cid, {})
         invalid = cid in slot.get("invalid", {})
         iid = "" if invalid else entry.get("instructor", "")
@@ -109,7 +118,7 @@ def slot_rows(root, slot, instructor, selected):
                 "unsupported": "Unsupported",
             }.get(slot["status"], "Pending")
             state = "Draft · Incomplete"
-        elif invalid or any(i["level"] == "block" for i in entry["issues"]):
+        elif invalid or cid in held or any(i["level"] == "block" for i in entry["issues"]):
             status = "Held"
         if (
             slot.get("choices", {}).get(cid) == "keep"
@@ -125,14 +134,7 @@ def slot_rows(root, slot, instructor, selected):
             date=slot["date"]
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", slot["date"])
             else "",
-            weekday=next(
-                (
-                    day
-                    for day in DAYS
-                    if slot["weekday"].lower() in (day.lower(), day[:3].lower())
-                ),
-                "Unknown day",
-            ),
+            weekday=", ".join(parse_days(booked_days(slot, cid))) or "Unknown day",
             start=slot["start"]
             if re.fullmatch(r"\d{1,2}:\d{2}(?: ?[ap]m)?", slot["start"], re.I)
             else "Unknown time",
