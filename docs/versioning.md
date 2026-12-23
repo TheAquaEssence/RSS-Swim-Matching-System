@@ -59,7 +59,8 @@ protection. An older version opens that database as usual.
 ### Repair a computer
 
 1. Close Aqua Essence. Copy the whole application data folder, by default
-   `%APPDATA%\aqua-essence-desktop`, to protected storage. It holds personal
+   `%LOCALAPPDATA%\AquaEssence`, to protected storage. Versions up to 0.2.0 use
+   `%APPDATA%\aqua-essence-desktop` and will not see data saved by newer versions. It holds personal
    data, so follow
    [privacy and retention](privacy-and-data-retention.md).
 2. If the schema did not change, run the previous installer and check it against

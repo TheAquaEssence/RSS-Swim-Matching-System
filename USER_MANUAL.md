@@ -34,6 +34,12 @@ own window and starts the matching service automatically. Closing the window
 stops the service. No command prompt, browser, Python or other separate
 software is needed. Press Alt for the menu bar.
 
+Your data is kept in your own Windows account, separate from the program. If the
+app reports earlier data in a different folder, choose **Start empty** for a new
+setup. To keep that data, choose **Close** and ask IT to follow
+[work PC setup](docs/work-pc-setup.md#move-existing-data). The app makes no backup,
+and Jackrabbit [cannot restore everything](docs/work-pc-setup.md#what-jackrabbit-cannot-restore).
+
 If you have two shortcuts, use **Aqua Essence** with the blue wave icon. An
 older **AquaEssence** shortcut pointing into `backend/build/Release` launches
 the legacy program.

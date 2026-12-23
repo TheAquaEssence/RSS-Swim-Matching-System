@@ -1,4 +1,7 @@
+import sys
 from pathlib import Path
+
+import pytest
 
 from core.app_paths import APP_DATA_ENV, build_app_data_paths, resolve_app_data_root
 
@@ -47,3 +50,17 @@ def test_blank_override_uses_resource_root(tmp_path):
         resource_root,
         environ={APP_DATA_ENV: "   "},
     ) == resource_root.resolve()
+
+
+@pytest.mark.parametrize("value", [None, "  ", "relative/data"])
+def test_packaged_backend_never_uses_the_installation_folder(tmp_path, monkeypatch, value):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    environ = {} if value is None else {APP_DATA_ENV: value}
+
+    with pytest.raises(RuntimeError, match="absolute AQUA_APP_DATA_DIR"):
+        resolve_app_data_root(tmp_path / "install", environ=environ)
+
+    data_root = tmp_path / "data"
+    assert resolve_app_data_root(
+        tmp_path / "install", environ={APP_DATA_ENV: str(data_root)}
+    ) == data_root.resolve()

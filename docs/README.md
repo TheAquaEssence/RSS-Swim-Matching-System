@@ -15,6 +15,7 @@
 - [Architecture](architecture.md)
 - [Architecture and release decisions](decisions.md)
 - [User manual](../USER_MANUAL.md)
+- [Work PC setup for IT](work-pc-setup.md)
 - [Desktop interface and design system](desktop-interface-design-system.md)
 - [Matching rules and guidelines](matching-process-rules-and-guidelines.md)
 - [Slot optimization](CP_SAT_specification.md)

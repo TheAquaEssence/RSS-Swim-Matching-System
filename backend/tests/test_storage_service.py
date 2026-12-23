@@ -170,3 +170,37 @@ def test_storage_module_does_not_import_server():
         capture_output=True,
     )
     assert result.returncode == 0, result.stderr.decode()
+
+
+# -- Moved data folder --------------------------------------------------------
+
+@pytest.mark.parametrize(("key", "relative"), [
+    ("swimmer_types", "resources/data/source/swimmer_types.csv"),
+    ("classes", f"data/imports/jackrabbit_{'a' * 32}/classes.csv"),
+    ("swimmers", f"data/run_edits/swimmers_{'b' * 32}.csv"),
+    ("swimmers", f"data/run_edits/demo/swimmers_{'c' * 32}.csv"),
+])
+def test_app_owned_files_follow_a_moved_data_folder(tmp_path, key, relative):
+    service = make_service(tmp_path)
+    old = tmp_path / "Roaming" / "aqua-essence-desktop" / relative
+    moved = service.app_data_root / relative
+
+    # Without the copied file, keep the saved path instead of guessing.
+    assert service.migrate_bundled_default_path(key, str(old)) == str(old)
+
+    moved.parent.mkdir(parents=True)
+    moved.write_text("a\n", encoding="utf-8")
+    assert service.migrate_bundled_default_path(key, str(old)) == moved.as_posix()
+    assert service.migrate_bundled_default_path(key, str(moved)) == str(moved)
+
+
+@pytest.mark.parametrize("relative", [
+    "exports/classes.csv", "data/imports/classes.csv", "data/source/swimmer_types.csv",
+])
+def test_user_selected_files_do_not_follow_a_moved_data_folder(tmp_path, relative):
+    service = make_service(tmp_path)
+    selected = tmp_path / "Documents" / relative
+    same_name = service.app_data_root / relative
+    same_name.parent.mkdir(parents=True)
+    same_name.write_text("a\n", encoding="utf-8")
+    assert service.migrate_bundled_default_path("swimmer_types", str(selected)) == str(selected)

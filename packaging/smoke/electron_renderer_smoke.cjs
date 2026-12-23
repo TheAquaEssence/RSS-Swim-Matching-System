@@ -31,11 +31,14 @@ function requireFile(filePath, label) {
 // in charge of validating the replies and using the selected paths.
 async function installPickerResponses(application, inputs) {
   await application.evaluate(({ dialog, BrowserWindow }, files) => {
+    // One cancelled pick, then one set each for Keep, Reassign and blank assignments.
     const selections = {
-      "Select classes data": [null, files["classes-existing.csv"], files["classes-blank.csv"]],
-      "Select swimmers data": [files["swimmers.csv"], files["swimmers.csv"]],
-      "Select instructors data": [files["instructors.csv"], files["instructors.csv"]],
-      "Select history for this run": [files["historical_pairings.csv"], files["historical_pairings.csv"]],
+      "Select classes data": [
+        null, files["classes-existing.csv"], files["classes-existing.csv"], files["classes-blank.csv"],
+      ],
+      "Select swimmers data": Array(3).fill(files["swimmers.csv"]),
+      "Select instructors data": Array(3).fill(files["instructors.csv"]),
+      "Select history for this run": Array(3).fill(files["historical_pairings.csv"]),
     };
     dialog.showOpenDialog = async (parent, options) => {
       const queue = selections[options?.title];
@@ -53,7 +56,15 @@ async function installPickerResponses(application, inputs) {
 async function saveRendererExport(application, page, destination) {
   const extension = path.extname(destination).slice(1);
   const filename = "management-assignment." + extension;
-  await page.getByRole("button", { name: "Review bookings and preview alternatives" }).click();
+  // The previous review and its download links stay visible while this one loads.
+  const [opened] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname.startsWith("/api/weekly/from-run/")),
+    page.getByRole("button", { name: "Review bookings and preview alternatives" }).click(),
+  ]);
+  const reviewId = (await opened.json()).id;
+  assert(opened.ok() && typeof reviewId === "string", "opening the booking review failed");
+  await page.waitForFunction(([format, id]) => document
+    .querySelector(`#reviewReports [data-format="${format}"]`)?.href.includes(`/${id}/`), [extension, reviewId]);
   const button = page.locator(`#reviewReports [data-format="${extension}"]`);
   await button.waitFor({ state: "visible" });
   const urlPath = await button.evaluate(link => new URL(link.href).pathname);

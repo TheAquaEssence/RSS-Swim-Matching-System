@@ -37,8 +37,9 @@ packaged command invokes the executable directly.
 
 The main process:
 
-1. Gets Electron's `userData` directory and passes it to Python as both
-   `--data-dir` and `AQUA_APP_DATA_DIR`.
+1. Resolves and checks the [data folder](../docs/work-pc-setup.md), sets it as
+   Electron's `userData` and passes it to Python as both `--data-dir` and
+   `AQUA_APP_DATA_DIR`. Backend temporary files go to `temp/` inside it.
 2. Selects a loopback port and generates a new capability token.
 3. Starts the backend with browser launch disabled, polls readiness and creates
    the BrowserWindow only after the backend reports `status: "ready"`.

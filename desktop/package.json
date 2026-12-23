@@ -9,7 +9,7 @@
     "postinstall": "install-electron",
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
-    "check": "node --check main.cjs && node --check backend-process.cjs && node --check preload.cjs && node --check dialog_bridge.cjs && node --check download_bridge.cjs && node --check ipc_contract.cjs && node --check verify-package.cjs && node --check ../packaging/smoke/electron_renderer_smoke.cjs",
+    "check": "node --check main.cjs && node --check backend-process.cjs && node --check preload.cjs && node --check dialog_bridge.cjs && node --check download_bridge.cjs && node --check ipc_contract.cjs && node --check storage-location.cjs && node --check verify-package.cjs && node --check ../packaging/smoke/electron_renderer_smoke.cjs",
     "smoke:renderer": "node ../packaging/smoke/electron_renderer_smoke.cjs \"../.dist/electron/win-unpacked/Aqua Essence.exe\" ../.dist/renderer-smoke-user-data ../.dist/renderer-smoke-artifacts",
     "pack:win": "electron-builder --win dir nsis --publish never",
     "verify:package": "node verify-package.cjs ../.dist/electron/win-unpacked"
@@ -33,6 +33,7 @@
       "dialog_bridge.cjs",
       "download_bridge.cjs",
       "ipc_contract.cjs",
+      "storage-location.cjs",
       "package.json"
     ],
     "extraResources": [
@@ -68,6 +69,7 @@
       "artifactName": "Aqua-Essence-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
+      "include": "../packaging/electron/installer.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
