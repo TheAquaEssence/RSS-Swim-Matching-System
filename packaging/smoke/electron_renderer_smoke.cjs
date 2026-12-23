@@ -453,7 +453,7 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
       window.on("pageerror", (error) => pageErrors.push(String(error?.stack || error)));
       return window;
     };
-    page = await launch(["--react-renderer"]);
+    page = await launch([]);
     await page.locator('footer[data-connection="ready"]').waitFor();
     await page.getByRole("heading", { name: "Import files", exact: true }).waitFor();
     assert(await page.evaluate(() => [...document.styleSheets].some(
@@ -465,8 +465,8 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
     electronApplication = null;
     page = null;
 
-    // No switch on restart. Exercise the entire original workflow on the same profile.
-    page = await launch([]);
+    // Explicit rollback on restart. Exercise the entire original workflow on the same profile.
+    page = await launch(["--legacy-renderer"]);
     await page.locator("#hostStatusText").waitFor({ state: "visible" });
     await page.waitForFunction(
       () => document.getElementById("hostStatusText")?.textContent?.includes("online"),

@@ -67,7 +67,7 @@ function ReturnDialog({ onClose }: { onClose: () => void }) {
     >
       <ol className={styles.instructions}>
         <li>Close this window and wait for Aqua Essence to exit.</li>
-        <li>Start Aqua Essence again without <code>--react-renderer</code>.</li>
+        <li>Start Aqua Essence again with <code>--legacy-renderer</code>.</li>
       </ol>
       <p>Your files and saved data stay in place.</p>
     </Dialog>

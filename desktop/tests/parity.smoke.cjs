@@ -14,7 +14,7 @@ async function launch(profile, react, task) {
   const start = performance.now();
   const app = await electron.launch({
     executablePath: require("electron"), chromiumSandbox: true,
-    args: [path.resolve(__dirname, ".."), ...(react ? ["--react-renderer"] : [])],
+    args: [path.resolve(__dirname, ".."), ...(react ? [] : ["--legacy-renderer"])],
     env: { ...process.env, AQUA_USER_DATA: profile },
   });
   try {
@@ -67,7 +67,7 @@ async function exercise(react, mode) {
       return { before, after: decisions(final), files: await files(ctx, final) };
     });
     if (mode === "database") {
-      // Always relaunch without the switch, including rollback from the preview.
+      // Always relaunch with the rollback switch, including rollback from the preview.
       await launch(profile, false, async ctx => {
         await ctx.page.locator("#weeklyNavLink").press("Enter");
         await ctx.page.locator("#reviewNotice").filter({ hasText: /Read only/ }).waitFor();

@@ -74,7 +74,7 @@ test("explains how to return and gives focus back", () => {
   opener.focus();
   fireEvent.click(opener);
   const dialog = screen.getByRole("dialog", { name: "Return to the original app" });
-  expect(dialog.textContent).toContain("--react-renderer");
+  expect(dialog.textContent).toContain("--legacy-renderer");
   expect(document.activeElement?.textContent).toBe("Return to the original app");
   fireEvent.click(within(dialog).getByRole("button", { name: "Close instructions" }));
   expect(screen.queryByRole("dialog")).toBeNull();

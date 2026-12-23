@@ -24,7 +24,7 @@ const PROFILES = [
 
 async function launch(profile, run) {
   const application = await electron.launch({
-    executablePath: require("electron"), args: [path.resolve(__dirname, ".."), "--react-renderer"],
+    executablePath: require("electron"), args: [path.resolve(__dirname, "..")],
     chromiumSandbox: true, env: { ...process.env, AQUA_USER_DATA: profile },
   });
   try {

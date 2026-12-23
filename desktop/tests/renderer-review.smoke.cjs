@@ -50,7 +50,7 @@ async function run(part, steps) {
   if (shots) await fs.mkdir(shots, { recursive: true });
   const application = await electron.launch({
     executablePath: require("electron"),
-    args: [path.resolve(__dirname, ".."), "--react-renderer"],
+    args: [path.resolve(__dirname, "..")],
     chromiumSandbox: true,
     env: { ...process.env, AQUA_USER_DATA: profile },
   });

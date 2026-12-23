@@ -64,7 +64,7 @@ function createDesktopRuntime(electron, options = {}) {
   let quitting = false;
   let started = false;
   const rollback = options.reactRenderer
-    ? " Restart without --react-renderer to use the usual app with the same data folder."
+    ? " Restart with --legacy-renderer to use the usual app with the same data folder."
     : "";
 
   async function start() {
@@ -87,7 +87,7 @@ function createDesktopRuntime(electron, options = {}) {
       await backend.start();
     } catch (error) {
       const safeMessage = options.reactRenderer
-        ? "The Matching preview could not start. Check the renderer build and backend."
+        ? "Matching could not start. Check the renderer build and backend."
         : redactText(error?.message || "Unknown startup failure", [
           backend.launchToken,
           app.getPath("userData"),
@@ -214,7 +214,7 @@ function bootstrap() {
   // Set this before Electron is ready so Chromium's cache follows the data.
   app.setPath("userData", storage.root);
   const runtime = createDesktopRuntime(electron, {
-    reactRenderer: app.commandLine.hasSwitch("react-renderer"),
+    reactRenderer: !app.commandLine.hasSwitch("legacy-renderer"),
     confirmStorage: () => confirmStorage(storage, dialog),
   });
   runtime.registerLifecycle();

@@ -15,7 +15,7 @@ explains results in [Review](#review).
 adds [corrections, locks, undo and matching again](#change-results).
 [Step 9H](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/172)
 finishes the workflow with [Finalize & export](#finalize-and-export).
-The original renderer remains the default. The preview stores
+React is now the default. See [cutover evidence](../docs/renderer-cutover.md). The preview stores
 only the theme choice, never operator or booking data. Imports, saved history,
 profiles and assessments use the same local service and storage as the original.
 [Step 9I](maintenance.md) connects maintenance, explanations and prior results under Tools.
@@ -64,8 +64,8 @@ to return before starting the second.
 
 ```powershell
 $env:AQUA_USER_DATA = Join-Path ([IO.Path]::GetTempPath()) ("aqua-" + [guid]::NewGuid())
-npm --prefix desktop start -- --react-renderer
 npm --prefix desktop start
+npm --prefix desktop start -- --legacy-renderer
 ```
 
 Expect **Import files** with no connection message. Open **Tools** and choose
@@ -78,7 +78,7 @@ Do not point an independent browser development backend at its data folder.
 ## What can fail
 
 - A missing, empty or linked build file stops preview startup before readiness.
-  Dismiss the error and relaunch without the switch. To repair the preview,
+  Dismiss the error and relaunch with `--legacy-renderer`. To repair the preview,
   close the app, rebuild all assets and try again. Legacy startup needs no build.
 - A backend or window startup error ends the launch through the bounded
   shutdown path. There is no automatic second launch. If JavaScript cannot load,
@@ -120,7 +120,7 @@ a real export is complete or that anyone attended.
 
 ### Roll back
 
-Close the preview and start without `--react-renderer`. The original app opens
+Close the preview and start with `--legacy-renderer`. The original app opens
 the same import. Undo a profile save in Manage Instructors and restore earlier
 assessments from their versions. A saved history update has no undo in either
 app. Import a corrected file and choose its values. The slice adds response
@@ -160,7 +160,7 @@ any other saved data removes the confirmation.
 
 ### Roll back slot matching
 
-Close the preview and start without `--react-renderer`. The original app opens
+Close the preview and start with `--legacy-renderer`. The original app opens
 the same import and its completed slots. There is no migration. Reverting the
 slice also removes the per-booking choice from `generate` and the release of
 checked slots, which the original app does not use.
@@ -194,7 +194,7 @@ with the job's own evidence and reports.
 
 ### Roll back review
 
-Close the preview and start without `--react-renderer`. The original app opens
+Close the preview and start with `--legacy-renderer`. The original app opens
 the same results. The slice adds one read route and no stored data, so
 reverting its commits is enough to remove it.
 
@@ -233,7 +233,7 @@ slots are being matched or wait to be matched, nothing can change.
 ### Roll back changes to results
 
 Choose **Undo last change…** for an applied change that is not finalized. To
-leave the preview, close it and start without `--react-renderer`. That restarts
+leave the preview, close it and start with `--legacy-renderer`. That restarts
 the service, so undo what you do not want first. The original app opens the same
 results for reading. Import the files again to change them there. The slice adds one read route and response fields, and no stored data
 or migration. Reverting its commits is enough to remove it.
@@ -281,7 +281,7 @@ These report corrections also apply to files from the original app.
 
 A finalized slot cannot be reopened in either renderer. Match its bookings in a
 new import instead. To leave the preview, close it and start without
-`--react-renderer`. The original app downloads the same reports. The slice adds one
+`--legacy-renderer`. The original app downloads the same reports. The slice adds one
 read route, and no stored data or migration. Reverting its commits is enough to
 remove it, and restores the earlier PDF layout and ages.
 

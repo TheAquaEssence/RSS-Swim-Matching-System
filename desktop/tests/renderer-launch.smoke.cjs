@@ -11,7 +11,7 @@ async function launch(profile, preview) {
   const start = performance.now();
   const application = await electron.launch({
     executablePath: require("electron"),
-    args: [path.resolve(__dirname, ".."), ...(preview ? ["--react-renderer"] : [])],
+    args: [path.resolve(__dirname, ".."), ...(preview ? [] : ["--legacy-renderer"])],
     chromiumSandbox: true,
     env: { ...process.env, AQUA_USER_DATA: profile },
   });

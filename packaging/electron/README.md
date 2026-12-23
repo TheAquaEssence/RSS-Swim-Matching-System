@@ -28,9 +28,9 @@ Expected outputs:
 
 ## Packaged renderer smoke
 
-The smoke first starts with `--react-renderer`, checks the online Import page,
-stylesheet and authentication, then quits and restarts without the switch on
-the same disposable profile. The original UI remains the default.
+The smoke first starts with the default React renderer, checks the online Import page,
+stylesheet and authentication, then quits and restarts with `--legacy-renderer` on
+the same disposable profile. The rollback option applies to one launch.
 
 The smoke driver uses Python with `requirements-dev.txt` to extract saved PDF
 text. The packaged application itself does not require an installed Python.

@@ -170,7 +170,7 @@ for (const failure of ["backend", "navigation"]) {
       session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} } } },
       dialog: {
         showErrorBox(title, message) {
-          assert.match(message, /without --react-renderer/);
+          assert.match(message, /with --legacy-renderer/);
           assert.doesNotMatch(message, /private/);
           events.push("error");
         },
