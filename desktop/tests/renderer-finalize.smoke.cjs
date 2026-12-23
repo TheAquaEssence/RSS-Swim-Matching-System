@@ -74,7 +74,8 @@ async function launch(profile, name, steps) {
     };
 
     // Only the choice of a place is replaced. The app's own download handler checks and saves the file.
-    const folder = path.join(profile, "saved");
+    // A restart must wait for fresh downloads, even if the prior launch saved the same filenames.
+    const folder = path.join(profile, "saved", name);
     await fs.mkdir(folder, { recursive: true });
     const asked = [];
     let count = 0;
