@@ -14,10 +14,10 @@ from backend.tests.roster_support import (
 )
 
 
-def test_missing_level_keeps_pair_unassigned_but_matches_other_group(tmp_path):
+def test_missing_name_keeps_pair_unassigned_but_matches_other_group(tmp_path):
     services = _test_services(tmp_path)
     client = TestClient(server.create_app(services))
-    assert _post_bundle(client, make_bundle(files=mixed_files('level'))).status_code == 200
+    assert _post_bundle(client, make_bundle(files=mixed_files('name'))).status_code == 200
     complete_profile(client, '00301')
     # The other supplied instructor stays available with an incomplete profile.
     response = client.post('/api/generate', json={'selected_session_ids': [], 'assignment_choice': 'reassign'})
@@ -34,7 +34,7 @@ def test_missing_level_keeps_pair_unassigned_but_matches_other_group(tmp_path):
     assert rows['00201']['instructor_id'] == ''
     assert rows['00201']['swimmer_1_id'] == '00101'
     assert rows['00201']['swimmer_2_id'] == '00102'
-    assert rows['00201']['swimmer_1_name'] == 'Ada, Jr. Example'
+    assert rows['00201']['swimmer_1_name'] == 'Example'
     assert rows['00201']['swimmer_2_name'] == 'Second Synthetic Example'
     downloads = result['result_files']
     for key, filename in [('classes_filled', 'classes_filled.csv'), ('pdf', 'matching_report.pdf'), ('report', 'report.txt')]:
@@ -48,7 +48,7 @@ def test_missing_level_keeps_pair_unassigned_but_matches_other_group(tmp_path):
     assert rows['00201']['review_severity'] == 'review'
     assert 'Missing information' in rows['00201']['match_reason']
     profiles = json.loads((job / 'profiles.json').read_text(encoding='utf-8'))
-    assert profiles['swimmers']['00101']['skill_level'] is None
+    assert profiles['swimmers']['00101'].get('skill_level') is None
     pdf = _pdf_cells(job / 'matching_report.pdf')
     assert 'Monday 16:00 to 16:30' in pdf
     assert pdf.count('Class ID') == 2

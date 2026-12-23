@@ -35,7 +35,7 @@ def mixed(client):
     files[PAIRINGS_FILE] = _csv_text(PAIRINGS_FILE, links)
     header, *students = csv.reader(io.StringIO(files[STUDENTS_FILE]))
     for n, row in enumerate(students):
-        row[1] = f"Child{n}"
+        row[1] = "" if n == 3 else f"Child{n}"
         row[9] = "RestrictedCanary"
         row[11] = "captured"
     output = io.StringIO()
@@ -46,7 +46,6 @@ def mixed(client):
     )
     base, slots = preview(client, json.dumps(bundle), pool)
     options = selection(slots, [0, 1])
-    options["slots"]["0"]["levels"]["01000003"] = []
     generate(client, base, options)
     return base, client.get("/api/weekly").json()
 
@@ -195,7 +194,7 @@ def test_pending_blocked_failed_and_unsupported(client, tmp_path, monkeypatch):
     generate(
         client,
         base,
-        selection(slots, [next(s["index"] for s in slots if "levels" in s)]),
+        selection(slots, [next(s["index"] for s in slots if "profile_ids" in s)]),
     )
     report = client.get("/api/weekly").json()
     for kind in ("assignment", "analysis", "unassigned"):

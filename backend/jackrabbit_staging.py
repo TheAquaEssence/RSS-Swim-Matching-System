@@ -12,7 +12,6 @@ from datetime import datetime
 from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE, STAFF_FILE, STUDENTS_FILE
 from backend.jackrabbit_evidence import Evidence, require, unique
 from core.roster_scope import slot_key
-from core.rss_level import pack_skills
 
 
 def new_import_directory(root):
@@ -60,7 +59,7 @@ class Staging:
 
     @property
     def student_evidence(self):
-        """Normalized age and skill evidence for each swimmer, without other source text."""
+        """Normalized age evidence for each swimmer, without other source text."""
         found = {}
         for item in self.evidence.students:
             age = item.reported_age
@@ -70,7 +69,7 @@ class Staging:
                 "age_reference_date": age.reference_date or "",
                 "age_capture": "" if age.status == "captured"
                 else "failed" if "failed" in (age.status, item.dob.status) else age.status,
-                "rss_evidence": pack_skills(item.skills),
+                "rss_evidence": "",
             }
         return found
 
@@ -182,17 +181,10 @@ def _stage_students(stage, files, students):
         item = records.get(sid)
         if item:
             require(item.special_needs.status == row["Special Needs Capture Status"])
-            if any(
-                date.status == "failed"
-                for skill in item.skills.records
-                for date in (skill.date_started, skill.date_tested, skill.date_attained)
-            ):
-                stage.warnings.append(f"Student {sid} — verify ambiguous or invalid skill date.")
             if item.dob.status == "failed":
                 stage.warnings.append(f"Student {sid} — verify date of birth.")
             require(item.dob.original == (row["DOB"].strip() or None))
-        if not item or item.skills.status != "complete":
-            row["Skill Level"] = ""
+        row["Skill Level"] = ""
         if not item or item.reported_age.status != "captured":
             row["Age"] = ""
         else:
@@ -279,7 +271,7 @@ def _stage_classes(stage, files, rows, links):
             verified = False
         row.update(
             {
-                "Size": str(item.size.value) if item.size.value in (1, 2) else "",
+                "Size": str(item.size.value) if item.size.value is not None else "",
                 "Start Time": schedule.start_time.value or "",
                 "End Time": schedule.end_time.value or "",
                 "Start Date": item.start_date.value or "",

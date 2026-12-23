@@ -116,7 +116,7 @@ def test_profile_reader_preserves_unknown_and_optional_fields(tmp_path):
         "swimmer_id,first_name,last_name,swimmer_type_id,skill_level,age,has_special_needs\n"
         "0002,Second,Example,8,,,1\n", encoding="utf-8")
     partial = build_profiles(swimmers, instructors)["swimmers"]["0002"]
-    assert partial["age"] is None and partial["skill_level"] is None
+    assert partial["age"] is None and partial.get("skill_level") is None
     assert partial["special_needs_details"] == ""
     assert partial["has_special_needs"] is True
 

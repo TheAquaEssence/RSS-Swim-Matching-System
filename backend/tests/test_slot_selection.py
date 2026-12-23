@@ -1,7 +1,6 @@
 import csv
 import io
 
-import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
@@ -47,9 +46,7 @@ def preview(client, bundle, profiles=POOL, saved=False):
 
 
 def selection(slots, indices, default="reassign"):
-    return {"slots": {str(i): dict(default=default, bookings={}, levels={
-        sid: [dict(status="current", level=4)] for sid in slots[i]["levels"]
-    }) for i in indices}}
+    return {"slots": {str(i): dict(default=default, bookings={}) for i in indices}}
 
 
 def generate(client, base, options):
@@ -111,16 +108,6 @@ def test_mixed_and_stale(tmp_path, monkeypatch):
     }
 
 
-@pytest.mark.parametrize("statuses,expected", [
-    ([("current", 4), ("current", 4)], "4"), ([("completed", 4), ("current", 5)], "5"),
-    ([("current", 5), ("current", 6)], ""), ([("completed", 5)], ""),
-    ([("non-RSS", 4)], ""), ([], ""), ([("failed", 0), ("current", 5)], ""),
-])
-def test_level_evidence(statuses, expected):
-    from backend.services.swimmer_review import current_level
-    assert current_level([dict(status=s, level=n) for s, n in statuses])[0] == expected
-
-
 def test_sixty_imported_locks_and_five_conflicts(tmp_path):
     import json
     bundle = json.loads(roster([100], existing=True))
@@ -153,7 +140,7 @@ def test_sixty_imported_locks_and_five_conflicts(tmp_path):
     assert client.post(base + "/run", json=dict(confirmed=True, revision=report["revision"])).status_code == 409
 
 
-def test_unverified_level_held_and_failed_needs_require_adapted_staff(tmp_path):
+def test_unverified_level_ignored_and_failed_needs_require_adapted_staff(tmp_path):
     import json
     bundle = json.loads(roster([3]))
     students = bundle["files"][STUDENTS_FILE]
@@ -161,15 +148,15 @@ def test_unverified_level_held_and_failed_needs_require_adapted_staff(tmp_path):
     client = TestClient(server.create_app(_test_services(tmp_path)))
     base, slots = preview(client, json.dumps(bundle))
     options = selection(slots, [0])
-    options["slots"]["0"]["levels"]["01000001"] = []
+    options["slots"]["0"]["levels"] = {"01000001": []}
     done = generate(client, base, options)
-    assert done[0]["held"] == 1 and done[0]["assigned_groups"] == 2, done
+    assert done[0]["held"] == 0 and done[0]["assigned_groups"] == 3, done
     rows = list(csv.DictReader(io.StringIO(client.get(base + "/0.csv").text)))
     assert len(rows) == 3
     reasons = {r["class_id"]: r["match_reason"] for r in rows}
     assert next(r for r in rows if r["class_id"] == "000000")["instructor_id"]
     assert any("Data capture failed" in w for w in client.get("/api/weekly").json()["warnings"])
-    assert "RSS unconfirmed" in reasons["000001"]
+    assert "RSS unconfirmed" not in reasons["000001"]
 
 
 def test_different_terms_unsupported_and_uncertain(tmp_path):
@@ -204,15 +191,15 @@ def test_competing_locks_require_explicit_resolution(tmp_path):
     assert client.post(base + "/run", json=dict(confirmed=True, revision=report["revision"])).status_code == 409
 
 
-def test_older_exports_need_a_confirmed_level_even_when_the_class_names_one():
+def test_older_exports_ignore_level_confirmations():
     from backend.services.swimmer_review import REVIEW_HEADERS, review_students
     student = dict.fromkeys(REVIEW_HEADERS, "") | dict(swimmer_id="001", skill_level="4")
     booking = dict(class_id="01", class_name="RSS 4 Monday", swimmer_1_id="001", swimmer_2_id="")
     row, = review_students([student], [booking])
-    assert row["skill_level"] == "" and row["level_review"] == "current RSS unconfirmed"
+    assert row["skill_level"] == "" and row["level_review"] == ""
     confirmed = {"001": [dict(status="current", level=5)]}
     row, = review_students([student], [booking], levels=confirmed)
-    assert (row["skill_level"], row["level_source"], row["level_review"]) == ("5", "confirmed", "")
+    assert (row["skill_level"], row["level_source"], row["level_review"]) == ("", "", "")
 
 
 def test_missing_active_profile_does_not_erase_enrollment(tmp_path):

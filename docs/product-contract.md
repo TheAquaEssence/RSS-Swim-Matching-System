@@ -43,8 +43,10 @@ and packaged verification in
   inputs keep their meaning. Ignore general notes throughout matching.
 - Use DOB across applicable dates. When age cannot be established, require
   both baby and adult capabilities. Preserve the uncertainty for review.
-- Unknown swimmer type remains acceptable. Exporter capture of current RSS level,
-  support evidence and stable booked-group membership belongs to the separate
+- Identify [RSS bookings](matching-spec.md#identifying-rss-bookings) from
+  CAT 1 first. Use the class title as a fallback for blank categories.
+  Review conflicts and missing evidence individually. Ignore swimmer levels.
+- Unknown swimmer type remains acceptable. Exporter capture of support evidence and stable booked-group membership belongs to the separate
   exporter project. The app validates supplied data and never invents groups or levels.
 
 The sections below retain implementation details and prior decision history.
@@ -96,7 +98,7 @@ The current four constraints remain:
 2. A group containing an adapted swimmer needs an adapted-capable instructor.
 3. Swimmers under 2.5 years require baby qualification; swimmers aged 18 or
    older require adult qualification. Check both members of a pair.
-4. Paired swimmers differ by at most one RSS level. An existing pair more than
+4. Swimmer levels are suspended pending manager review. An existing pair more than
    two years apart gets a warning and can still be matched.
 
 The archive assumed valid inputs and balanced file sizes. The release must
@@ -114,10 +116,9 @@ unassigned bookings.
 
 The fixed-roster worker now partitions missing swimmer/profile information
 before strict loading and retains affected groups in review output. The manager
-can edit current-run swimmer profiles; the non-RSS level model remains outstanding.
+can edit current-run swimmer profiles.
 This does not authorize unsafe assignments,
-guessing identities, or splitting/regrouping pairs. Malformed membership blocks the affected roster. An identifiable pair
-more than one RSS level apart stays unassigned with its reason while valid groups proceed. A valid but understaffed
+guessing identities, or splitting/regrouping pairs. Malformed membership blocks the affected roster. A valid but understaffed
 roster likewise returns safe assignments and explicit unstaffed groups.
 
 Do not hardcode the prototype generator's seven-to-nine-instructor range or
@@ -144,16 +145,14 @@ Associate that information with the swimmer's stable ID.
 Until supplied, retain the existing Non-Response / Unknown
 type and review flag. This confirms the need for manager entry; survey sending,
 survey hosting and automatic response integration have not been requested as
-app features. **Edit swimmers** now supports current-run names, age, RSS level,
+app features. **Edit swimmers** now supports current-run names, age,
 type, adapted-needs flag and notes. Saving selects a new internal source copy;
 it does not modify the original import or generated results. Rerun matching to
 use corrections. New imports do not reuse these edits. Adding missing swimmer
 records or editing enrollment membership is not part of this panel.
 
-Owner clarification: use the RSS level the swimmer is currently learning
-(completed RSS 3 and now learning RSS 4 means level 4). Determining that current
-record follows the [RSS evidence rules](matching-spec.md#decision-29--identify-the-current-rss-level).
-Never automatically add one to a completed level.
+The owner suspended use of swimmer levels on 23 December 2026.
+See [Decision 29](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review).
 
 Instructors enter their baby/adult/adapted teaching capabilities in the app's
 instructor panel. These app-owned fields, rather than an inferred Jackrabbit
@@ -172,7 +171,7 @@ notes, needs and certification field structures. Their mapping and completeness
 remain unresolved; do not equate blank capture with absent source data.
 
 The intended operator inputs are a class roster CSV and an available-instructors
-CSV. Matching also requires each swimmer's age, RSS level, swimmer type, relevant
+CSV. Matching also requires each swimmer's age, swimmer type, relevant
 needs/notes, and optional historical teaching relationship. Rankings and lookup
 tables remain application reference resources.
 
@@ -198,7 +197,7 @@ qualification columns; their presence does not establish that Jackrabbit's
 standard export supplies them or that their values were verified.
 
 The remaining format work is to combine booking membership with student profiles
-without changing groups, supply stable IDs and missing RSS levels, and establish
+without changing groups, supply stable IDs, and establish
 where swimmer type, relevant needs and actual notes are maintained. The two-file
 operator workflow remains the target; these raw exports do not already provide
 that complete input contract.

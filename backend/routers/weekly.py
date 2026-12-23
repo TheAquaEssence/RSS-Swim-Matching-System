@@ -42,7 +42,7 @@ class SaveHistory(TypedDict):
     operator: NotRequired[str]
 
 
-def create_weekly_router(services, create_service, rate_limit, save_settings, retired_traits=lambda: None) -> APIRouter:
+def create_weekly_router(services, create_service, rate_limit, retired_traits=lambda: None) -> APIRouter:
     router = APIRouter(prefix="/api/weekly")
     state = services.state
     jobs = services.paths.jobs_dir
@@ -155,8 +155,6 @@ def create_weekly_router(services, create_service, rate_limit, save_settings, re
                 notices = []
                 staff_review: list = []
                 summary: list = []
-                with state.settings_lock:
-                    categories = tuple(state.settings.get("rss_categories", ()))
                 if monday is None:
                     pool = sorted(iid for iid, row in read_instructor_pool(paths["profiles"], notices).items()
                                   if available_for_slot(row))
@@ -182,7 +180,7 @@ def create_weekly_router(services, create_service, rate_limit, save_settings, re
                     paths["profiles"].write_text(profiles, encoding="utf-8", newline="")
                 slots, warnings = prepare_week(paths["bundle"], paths.get("availability"), paths["profiles"],
                                                monday, root, paths.get("history"),
-                                               adjustments, categories, summary, saved_assessments())
+                                               adjustments, summary, saved_assessments())
                 warnings.extend(notices)
                 if monday is None:
                     describe_slots(root, slots)
@@ -391,8 +389,10 @@ def create_weekly_router(services, create_service, rate_limit, save_settings, re
                     return error("Inputs changed. Preview the import again.", 409)
                 merged = import_adjustments.merge(current["adjustments"], body, report.get("staff_review", ()),
                                                   booked(report["slots"]))
-                if labels := body.get("categories"):
-                    remember_categories(report, labels)
+                if lessons := body.get("lessons"):
+                    shown = {s["lesson"] for s in report["slots"] if s.get("lesson")}
+                    if not set(lessons) <= shown:
+                        raise ValueError("Choose a booking awaiting RSS confirmation in this import.")
                 inputs, choice, saved, source, ids = current["staged"]
                 if body.get("save_profiles"):
                     if not saved:
@@ -483,16 +483,6 @@ def create_weekly_router(services, create_service, rate_limit, save_settings, re
             except (OSError, sqlite3.Error):
                 return error("Could not save history. Nothing was changed.", 409)
             return JSONResponse({"outcomes": outcomes}, headers=headers)
-
-    def remember_categories(report, labels):
-        """Save only labels this import actually shows, after staff confirm them."""
-        shown = {slot.get("category") for slot in report["slots"]} - {"", None}
-        if not set(labels) <= shown:
-            raise ValueError("Confirm a category shown in this import.")
-        with state.settings_lock:
-            candidate = dict(state.settings, rss_categories=sorted({*state.settings.get("rss_categories", ()), *labels}))
-            save_settings(candidate)
-            state.settings["rss_categories"] = candidate["rss_categories"]
 
     @router.post("/{batch_id}/run")
     async def run(batch_id: str, tasks: BackgroundTasks, request: Request):

@@ -1,7 +1,6 @@
 """Operator generation must keep synthetic bookings intact or explain the correction."""
 
 import csv
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -61,19 +60,6 @@ def test_structure(tmp_path, classes, reason):
     assert not list(tmp_path.glob("jobs/*/classes_filled.csv"))
 
 
-@pytest.mark.parametrize(("fields", "reason"), [
-    ({"level": "private-marker"}, "skill_level"),
-    ({"level": "13"}, "skill_level"),
-], ids=["malformed", "range"])
-def test_second_member(tmp_path, fields, reason):
-    response = generate(tmp_path, **fields)
-    assert response.status_code == 400
-    body = response.json()
-    assert body.get("error_kind") == "invalid_input"
-    assert reason in body["error"] and "private-marker" not in body["error"]
-    assert str(tmp_path) not in body["error"]
-
-
 def test_fixed_pair_accepts_both_gaps_at_the_limit(tmp_path):
     response = generate(tmp_path, level="5", age="10")
     assert response.status_code == 200
@@ -81,23 +67,12 @@ def test_fixed_pair_accepts_both_gaps_at_the_limit(tmp_path):
     assert [match[key] for key in ("class_id", "swimmer_1_id", "swimmer_2_id")] == ["001", "011", "012"]
 
 
-@pytest.mark.parametrize(("level", "age", "message"), [
-    ("6", "10", "RSS level between booked swimmers must be at most 1"),
-    ("6", "10.5", "RSS level between booked swimmers must be at most 1"),
-    ("6", "", "RSS level between booked swimmers must be at most 1"),
-    ("", "10.5", "Missing information: 012: skill_level"),
-], ids=["level", "level-with-age", "missing-age", "missing-level"])
-def test_fixed_pair_reports_first_known_gap(tmp_path, level, age, message):
-    response = generate(tmp_path, HEADER + PAIR + SINGLE, level=level, age=age)
+@pytest.mark.parametrize("level", ["", "6", "12", "unknown", "0", "13", "private-marker"])
+def test_fixed_pair_ignores_missing_or_different_levels(tmp_path, level):
+    response = generate(tmp_path, level=level)
     assert response.status_code == 200, response.text
-    body = response.json()
-    assert [m["class_id"] for m in body["matches"]] == ["002"]
-    assert {r["swimmer_id"] for r in body["unassigned"]} == {"011", "012"}
-    path, = tmp_path.glob("jobs/*/classes_filled.csv")
-    with path.open(encoding="utf-8", newline="") as stream:
-        held = next(r for r in csv.DictReader(stream) if r["class_id"] == "001")
-    assert held["swimmer_1_id"] == "011" and held["swimmer_2_id"] == "012"
-    assert not held["instructor_id"] and message in held["match_reason"]
+    match, = response.json()["matches"]
+    assert (match["swimmer_1_id"], match["swimmer_2_id"]) == ("011", "012")
 
 
 @pytest.mark.parametrize("choice", ["keep", "reassign"])
@@ -116,19 +91,6 @@ def test_notes_leave_every_outcome_identical(tmp_path, choice):
         bodies.append({key: body.get(key) for key in ("matches", "unassigned", "unassigned_groups", "warnings", "summary")})
     assert bodies[0]["matches"][0]["instructor_id"] == "031"
     assert all(body == bodies[0] for body in bodies)
-
-
-def test_blank_level_retains_partial_pair_and_matches_other_booking(tmp_path):
-    response = generate(tmp_path, HEADER + PAIR + SINGLE, level="")
-    assert response.status_code == 200
-    body = response.json()
-    assert [(m["class_id"], m["swimmer_id"]) for m in body["matches"]] == [("002", "013")]
-    group = _explained_group(response, "001", ["011", "012"], "missing_required_information")
-    assert group["missing_information"] == {"012": ["skill_level"]}
-    path = next(Path(tmp_path).glob("jobs/*/classes_filled.csv"))
-    with path.open(encoding="utf-8", newline="") as handle:
-        rows = {r["class_id"]: r for r in csv.DictReader(handle)}
-    assert [rows["001"][key] for key in ("swimmer_1_id", "swimmer_2_id", "instructor_id")] == ["011", "012", ""]
 
 
 def _explained_group(response, class_id, ids, code):
@@ -279,17 +241,17 @@ def test_pair_over_two_years_apart_is_assigned_with_a_warning(tmp_path, choice):
 
 
 @pytest.mark.parametrize("fields", [{"level": "6"}])
-def test_reversed_pair_hold(tmp_path, fields):
+def test_reversed_pair_is_kept_together(tmp_path, fields):
     classes = HEADER + PAIR.replace("011,012", "012,011") + SINGLE
     response = generate(tmp_path, classes, **fields)
     assert response.status_code == 200
-    assert [m["class_id"] for m in response.json()["matches"]] == ["002"]
+    assert [m["class_id"] for m in response.json()["matches"]] == ["001"]
     path, = tmp_path.glob("jobs/*/classes_filled.csv")
     with path.open(encoding="utf-8", newline="") as stream:
         held = next(r for r in csv.DictReader(stream) if r["class_id"] == "001")
-    assert not held["instructor_id"]
+    assert held["instructor_id"] == "031"
     assert (held["swimmer_1_id"], held["swimmer_2_id"]) == ("012", "011")
-    assert "difference" in held["match_reason"]
+    assert "difference" not in held["match_reason"]
 
 
 @pytest.mark.parametrize("reverse", [False, True])

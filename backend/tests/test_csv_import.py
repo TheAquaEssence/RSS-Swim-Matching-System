@@ -59,18 +59,18 @@ def test_is_partner_students_csv_does_not_fire_on_internal_format():
     assert is_partner_students_csv(internal) is False
 
 
-def test_import_students_warns_about_missing_skill_level():
-    """A missing current level needs review."""
+def test_import_students_ignores_missing_skill_level():
+    """Skill levels are optional."""
     csv_text = (
         "Student ID,Student First Name,Student Last Name,Status,Age,Family,Notes\n"
         "00101,Synthetic,Student,Active,10 yrs 0 mths,Synthetic Family,0\n"
     )
     _, warnings = import_students(csv_text)
     skill_warning = any("skill_level" in w.lower() for w in warnings)
-    assert skill_warning, f"Expected a skill_level warning. Got: {warnings}"
+    assert not skill_warning, f"Expected a skill_level warning. Got: {warnings}"
 
 
-def test_import_students_uses_exported_skill_level():
+def test_import_students_ignores_exported_skill_level():
     csv_text = (
         "Student ID,Student First Name,Student Last Name,Status,Age,Family,Skill Level\n"
         "00101,Synthetic,Student,Active,10,Synthetic Family,6\n"
@@ -78,7 +78,7 @@ def test_import_students_uses_exported_skill_level():
     converted, warnings = import_students(csv_text)
     row = next(csv.DictReader(io.StringIO(converted)))
 
-    assert row["skill_level"] == "6"
+    assert row["skill_level"] == ""
     assert not any("skill_level is unresolved" in warning for warning in warnings)
 
 
@@ -385,3 +385,24 @@ def test_imported_active_staff_resolves_full_instructor_names(tmp_path, loader_c
     )
 
     assert [loader.classes[class_id].instructor_id for class_id in sorted(loader.classes)] == ["00301", "00302"]
+
+
+def test_direct_import_filters_other_programs_and_flags_disagreements():
+    source = JACKRABBIT_CLASSES_CSV.replace("Cat 1", "CAT 1")
+    source = source.replace(",RSS,0,2", ",,0,2", 1).replace(",RSS,0,2", ",Fitness,0,2")
+    converted, warnings = import_classes(source)
+    assert "00201" in converted and "00202" not in converted
+    assert any("CAT 1 disagrees" in warning for warning in warnings)
+
+
+def test_direct_import_rejects_inconsistent_program_rows_for_one_booking():
+    source = JACKRABBIT_CLASSES_CSV.replace("00202,", "00201,").replace(",RSS,0,2", ",Fitness,0,2", 1)
+    with pytest.raises(ValueError, match="conflicting program"):
+        import_classes(source)
+
+
+def test_direct_import_warns_for_missing_program_evidence():
+    source = JACKRABBIT_CLASSES_CSV.replace("RSS 1 Synthetic Class A", "Beginner").replace(",RSS,0,2", ",,0,2", 1)
+    converted, warnings = import_classes(source)
+    assert "00201" not in converted and "00202" in converted
+    assert any("00201" in warning and "CAT 1 is blank" in warning for warning in warnings)

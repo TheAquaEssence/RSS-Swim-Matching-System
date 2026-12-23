@@ -35,9 +35,9 @@ def _convert(name, text, stage):
         return history_csv(enrollment_rows(text)), [
             "Only archived enrollment links are used for this history input."
         ]
-    classes, warnings = import_classes(text)
-    if stage.unready and not next(csv.DictReader(io.StringIO(classes)), None):
-        return None, ["No verified class slot. The selected files are unchanged."]
+    classes, warnings = import_classes(text, held=stage.held)
+    if not next(csv.DictReader(io.StringIO(classes)), None):
+        return None, [*warnings, "No verified class slot. The selected files are unchanged."]
     # A classes companion contains the verified member IDs even without a pairings CSV.
     links = io.StringIO(newline="")
     writer = csv.DictWriter(links, fieldnames=FILE_HEADERS[PAIRINGS_FILE])

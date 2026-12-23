@@ -1,5 +1,13 @@
 # Architecture and Release Decisions
 
+> **23 December 2026 · Owner decision pending manager review.** The
+> [current matching specification](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+> supersedes earlier RSS requirements below. Skip skill capture and level
+> checks. Keep fixed private and semi-private swim lessons together, review
+> age gaps over two years and check both swimmers’ teaching requirements.
+> [Identify RSS](matching-spec.md#identifying-rss-bookings) from CAT 1 or,
+> when blank, the class title. Review conflicting or missing evidence per booking.
+
 This file records current decisions transferred from dated audits and plans.
 Change a decision here only with an explicit reviewed rationale.
 

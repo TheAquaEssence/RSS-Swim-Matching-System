@@ -121,17 +121,14 @@ def test_every_exported_class_is_accounted_for(client, tmp_path):  # noqa: F811
     items = [i for g in client.get(base + "/import-summary").json()["groups"] for i in g["items"]]
     assert next(i for i in items if i["code"] == "retry_recovered")["count"] == 2
     failed = {i["title"]: [cid for _, cid in i["bookings"]] for i in items if i["code"] == "retry_unresolved"}
-    assert failed == {"Enrollment could not be read": ["000204"], "Skill Level could not be read": ["000202"]}
+    assert failed == {"Enrollment could not be read": ["000204"]}
 
 
 @pytest.mark.parametrize("bundle", [version_1(), LEGACY], ids=["v1", "v2"])
 def test_legacy_exports_use_the_same_rules(client, tmp_path, bundle):  # noqa: F811
     parsed = parse_jackrabbit_bundle(bundle.encode())
     assert parsed.staging is None and len(parsed.files) == 4
-    # A legacy level carries no completion evidence, so staff confirm it before the pair is matched.
     slot, = run(client, bundle, pool((), ALL))
-    assert not slot["results"]["00201"]["instructor"]
-    assert "current RSS unconfirmed" in slot["results"]["00201"]["reason"]
     levels = {sid: [dict(status="current", level=4)] for sid in ("00101", "00102")}
     slot, = run(client, bundle, pool((), ALL), levels)
     # Neither version can rule out an adapted requirement, so only qualified staff are used.

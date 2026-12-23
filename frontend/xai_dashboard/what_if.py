@@ -289,7 +289,7 @@ class WhatIfEngine:
         """Check which hard constraints block this swimmer-instructor pair."""
         blocked = []
         if swimmer.get("missing_information") or any(
-            swimmer.get(key) is None for key in ("skill_level", "swimmer_type_id")
+            swimmer.get(key) is None for key in ("swimmer_type_id",)
         ):
             blocked.append('missing swimmer information')
         age = swimmer.get("age")

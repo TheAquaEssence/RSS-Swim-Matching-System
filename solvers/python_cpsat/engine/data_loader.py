@@ -19,7 +19,6 @@ from core.roster_scope import InputValidationError, parse_days, validate_csv_sha
 from core.scoring.ranking_loader import RankingTable, load_rankings, reference_ids
 from core.swimmer_types import coerce_swimmer_type_id
 from .config import DATA_VALIDATION
-from .pairing_rules import pair_gaps
 
 
 class _IdDict(dict):
@@ -289,7 +288,7 @@ class Swimmer:
     first_name: str
     last_name: str
     swimmer_type_id: str
-    skill_level: int
+    skill_level: int | None
     age: float | None
     has_special_needs: bool | None
     pair_id: Optional[int] = None
@@ -605,7 +604,6 @@ class DataLoader:
                 'swimmer_id',
                 'first_name',
                 'last_name',
-                'skill_level',
                 'age',
                 'has_special_needs',
             },
@@ -618,13 +616,7 @@ class DataLoader:
                 first_name=_required_text(row['first_name'], 'first_name', row_number),
                 last_name=_required_text(row['last_name'], 'last_name', row_number),
                 swimmer_type_id=self._coerce_swimmer_type_id(row.get('swimmer_type_id')),
-                skill_level=_required_int(
-                    row['skill_level'],
-                    'skill_level',
-                    row_number,
-                    minimum=DATA_VALIDATION['min_skill_level'],
-                    maximum=DATA_VALIDATION['max_skill_level'],
-                ),
+                skill_level=None,
                 age=_optional_age(row, row_number),
                 has_special_needs=_optional_needs(row, row_number),
                 pair_id=_optional_positive_int(
@@ -763,15 +755,6 @@ class DataLoader:
                 errors.append(
                     f"Swimmer {swimmer.swimmer_id} has invalid age: {swimmer.age}"
                 )
-            if not (
-                DATA_VALIDATION['min_skill_level']
-                <= swimmer.skill_level
-                <= DATA_VALIDATION['max_skill_level']
-            ):
-                errors.append(
-                    f"Swimmer {swimmer.swimmer_id} has invalid skill_level: "
-                    f"{swimmer.skill_level}"
-                )
 
         pair_groups: Dict[int, List[Swimmer]] = {}
         for swimmer in self.swimmers.values():
@@ -783,12 +766,6 @@ class DataLoader:
                     f"Pair {pair_id} has {len(pair_members)} swimmers (expected exactly 2)"
                 )
                 continue
-            swimmer_1, swimmer_2 = pair_members
-            for gap in pair_gaps(swimmer_1, swimmer_2):
-                errors.append(
-                    f"Pair {pair_id} exceeds maximum skill-level difference: "
-                    f"{gap.difference} > {gap.limit}"
-                )
 
         for cls in self.classes.values():
             if cls.instructor_id is not None and cls.instructor_id not in self.instructors:

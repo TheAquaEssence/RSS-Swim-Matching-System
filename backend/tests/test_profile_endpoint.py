@@ -72,7 +72,7 @@ def test_swimmer_profile_found(client, profiles_dir):
     data = resp.json()
     assert data["ok"] is True
     assert data["profile"]["name"] == "John Kelly"
-    assert data["profile"]["skill_level"] == 6
+    assert not data["profile"].get("skill_level")
 
 
 def test_instructor_profile_found(client, profiles_dir):

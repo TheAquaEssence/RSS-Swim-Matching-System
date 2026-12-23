@@ -210,8 +210,6 @@ def validate_and_fixup(settings: dict) -> None:
     settings["deselected_session_ids"] = _sanitize_session_id_list(
         settings.get("deselected_session_ids")
     )
-    labels = settings.get("rss_categories")
-    settings["rss_categories"] = [v for v in labels if isinstance(v, str)] if isinstance(labels, list) else []
 
 
 def load_settings(settings_path: Path | None = None) -> dict:
@@ -234,7 +232,6 @@ def load_settings(settings_path: Path | None = None) -> dict:
         settings["deselected_session_ids"] = _sanitize_session_id_list(
             parsed.get("deselected_session_ids")
         )
-        settings["rss_categories"] = parsed.get("rss_categories")
     except Exception:
         pass
     return settings
@@ -914,6 +911,8 @@ def get_profile(request: Request, profile_type: str, profile_id: str):
     if not profile:
         return JSONResponse({"ok": False, "error": f"{profile_type} {profile_id} not found"}, status_code=404, headers=NO_CACHE)
 
+    if profile_type == "swimmer":
+        profile.pop("skill_level", None)
     return JSONResponse({"ok": True, "profile": profile}, headers=NO_CACHE)
 
 
@@ -1095,7 +1094,6 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
 
     application.include_router(create_weekly_router(
         services, lambda: create_generation_service(services), GENERATE_RATE_LIMIT_SECONDS,
-        lambda value: save_settings(value, services.paths.settings_path),
         lambda: retired_trait_ids(*_trait_options(services.state)),
     ))
 

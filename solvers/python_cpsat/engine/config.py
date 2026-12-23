@@ -67,16 +67,6 @@ AGE_THRESHOLDS = {
     'adult_min': 18,    # Ages at or above this require adult-capable instructor
 }
 
-
-# =============================================================================
-# PAIRING CONSTRAINTS (HC-4)
-# =============================================================================
-
-PAIRING_CONSTRAINTS = {
-    'max_level_diff': 1,    # Max RSS level difference for pairs
-}
-
-
 # =============================================================================
 # INPUT DATA VALIDATION
 # =============================================================================
@@ -84,6 +74,4 @@ PAIRING_CONSTRAINTS = {
 DATA_VALIDATION = {
     'min_age': 0.0,
     'max_age': 100.0,
-    'min_skill_level': 1,
-    'max_skill_level': 12,
 }

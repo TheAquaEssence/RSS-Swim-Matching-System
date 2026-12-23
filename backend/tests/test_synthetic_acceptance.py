@@ -177,7 +177,7 @@ def test_fixed_bookings_survive_partial_generation(inputs):
     review = {r["swimmer_id"]: r for r in unassigned}
     assert set(review) == {"0107", "0108", "0109", "0110", "0111", "0112"}
     assert "missing_required_information" in review["0109"]["flag_codes"]
-    assert "skill_level" in review["0109"]["reason"]
+    assert "first_name" in review["0109"]["reason"]
     # Unknown age needs baby and adult staff. Unknown adapted needs restrict staff without a hold.
     assert {review[sid]["reason_code"] for sid in ("0107", "0108")} == {"qualification_failure"}
     assert review["0110"]["reason_code"] == "capacity_shortage"

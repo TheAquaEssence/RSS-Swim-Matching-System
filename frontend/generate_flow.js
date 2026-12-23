@@ -211,7 +211,7 @@ function renderSourceReview(report) {
   const items = (report?.incomplete_groups || []).map(group => {
     const ids = group.ids.length ? ` (swimmers ${group.ids.join(", ")})` : "";
     const reason = group.reason.replaceAll("registered_swimmers", "registered swimmers")
-      .replaceAll("swimmer_record", "swimmer profile").replaceAll("skill_level", "current RSS level")
+      .replaceAll("swimmer_record", "swimmer profile")
       .replaceAll("has_special_needs", "adapted teaching status")
       .replaceAll("first_name", "first name").replaceAll("last_name", "last name");
     return `Class ${group.class_id}${ids} — ${reason}`;
@@ -411,7 +411,6 @@ function renderResults(result) {
         row.innerHTML =
           renderBookingCells(u) +
           `<td class="name-cell swimmer-cell">${renderResultSwimmer(u.swimmer_id, u.swimmer_name)}</td>` +
-          `<td class="results-number">${esc(u.skill_level ?? "?")}</td>` +
           `<td class="results-number">${esc(window.AquaProfileDrawer.formatAge(u.age))}</td>` +
           `<td>${u.has_special_needs == null ? "Unknown" : u.has_special_needs ? "Yes" : "No"}</td>` +
           `<td class="reason-cell">${esc(u.reason ?? "")}</td>` +

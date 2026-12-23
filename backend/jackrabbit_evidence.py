@@ -142,7 +142,7 @@ class Student(Wire):
     reported_age: Age
     special_needs: StatusOnly
     disabilities: Presence
-    skills: Skills
+    skills: Skills = Skills(status="not_captured", reason="", records_expected=None, pages_read=0, records=[])
 
     @model_validator(mode="after")
     def consistent(self):

@@ -71,7 +71,7 @@ class TestBuildSwimmerProfiles:
         assert swimmer["name"] == "Alice Smith"
         assert swimmer["swimmer_type_id"] == "1"
         assert swimmer["swimmer_type_name"] == "The Nervous/New"
-        assert swimmer["skill_level"] == 3
+        assert "skill_level" not in swimmer
         assert swimmer["age"] == 7.0
         assert swimmer["has_special_needs"] is False
         assert "notes" not in swimmer

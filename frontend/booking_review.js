@@ -315,7 +315,6 @@ window.BookingReview = (() => {
       mode = el("select");
     box.append(el("summary", "Correct swimmer " + sid + (r.slot.corrections?.[sid] ? " · Manually corrected" : "")));
     const fields = {
-      skill_level: "Current RSS level (1–12)",
       dob: "Date of birth (YYYY-MM-DD)",
       age: "Age in years, if no date of birth",
       has_special_needs: "Adapted teaching (1 yes, 0 no)",
@@ -336,7 +335,7 @@ window.BookingReview = (() => {
     ])
       mode.add(new Option(text, id));
     field.onchange = () => {
-      mode.value = field.value === "skill_level" ? "here" : "all";
+      mode.value = "all";
     };
     const controls = el("div");
     controls.className = "review-tools";

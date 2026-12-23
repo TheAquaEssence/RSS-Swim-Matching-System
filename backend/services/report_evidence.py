@@ -1,6 +1,7 @@
 """Describe decisions using measured values and known codes, never source prose."""
 
 from core.flags import FLAG_CODES
+from core.program import PROGRAM_MESSAGES, PROGRAM_REVIEW
 
 RESOLUTION = (
     "reason",
@@ -31,14 +32,14 @@ FINDINGS = {
     ),
     "Unsupported": (
         "Unsupported program",
-        "Verify the program and import supported RSS bookings.",
+        "Check CAT 1 and the class title. Only private or semi-private RSS lessons are supported.",
     ),
     "missing_required_information": (
         "Missing required information",
         "Complete missing records and regenerate.",
     ),
     "pair_limits": (
-        "RSS levels more than one apart",
+        "Previously held pair",
         "Verify both profiles and correct the source booking.",
     ),
     "qualification_failure": (
@@ -67,7 +68,6 @@ EVIDENCE = {
     "age": "Check age evidence",
     "pair_age": "Check the age difference between booked swimmers",
     "support": "Restricted staffing. Check the source evidence",
-    "level": "Provisional RSS level. Check the evidence",
     "assignment_disagreement": "Check conflicting assignment sources",
     "time_adjusted": "Lesson time adjusted. Check the source time",
     "booking_type_unknown": "Purchased booking type unknown. No private priority",
@@ -81,16 +81,8 @@ def missing_fields(entry):
         "age",
         "first_name",
         "last_name",
-        "skill_level",
         "has_special_needs",
         "swimmer_record",
-        "current RSS unconfirmed",
-        "RSS capture incomplete",
-        "multiple unfinished RSS levels",
-        "completed RSS only",
-        "non-RSS evidence",
-        "current RSS conflicts with booking",
-        "RSS evidence could change pair eligibility",
         "available_instructors",
     }
     return ", ".join(
@@ -121,6 +113,10 @@ def resolution(row, slot, entry):
     reason, action = FINDINGS.get(
         code, ("Unresolved booking", "Check inputs and preview eligible alternatives.")
     )
+    if not entry and slot.get("problem") in PROGRAM_MESSAGES:
+        reason = PROGRAM_MESSAGES[slot["problem"]]
+        if slot["problem"] in PROGRAM_REVIEW:
+            action = "Check CAT 1 and the title in Slot matching. Confirm RSS only for this booking."
     if code == "missing_required_information" and (fields := missing_fields(entry)):
         reason += " · " + fields.replace(
             "has_special_needs", "teaching eligibility"

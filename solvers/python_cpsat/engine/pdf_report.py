@@ -359,7 +359,7 @@ def generate_pdf_report(
         ))
 
         diagnostics = unassigned_diagnostics or {}
-        unassigned_header = ['Name', 'Skill', 'Age', 'Special Needs', 'Reason / Review', 'Best Legal Match', 'Class ID']
+        unassigned_header = ['Name', 'Age', 'Special Needs', 'Reason / Review', 'Best Legal Match', 'Class ID']
         unassigned_rows = [unassigned_header]
 
         for s in unassigned_swimmers:
@@ -380,7 +380,6 @@ def generate_pdf_report(
                 best = f"{best} ({_format_percent(best_score)})"
             unassigned_rows.append([
                 _p(s.name if hasattr(s, 'name') else str(getattr(s, 'swimmer_id', '?')), small_cell),
-                str(s.skill_level) if getattr(s, 'skill_level', None) is not None else '?',
                 f"{s.age:.1f}" if getattr(s, 'age', None) is not None else '?',
                 '?' if getattr(s, 'has_special_needs', None) is None else ('Yes' if s.has_special_needs else 'No'),
                 _p(reason, small_cell),
@@ -390,7 +389,7 @@ def generate_pdf_report(
 
         unassigned_table = Table(
             unassigned_rows,
-            colWidths=[1.7 * inch, 0.7 * inch, 0.55 * inch, 1.1 * inch, 2.65 * inch, 1.8 * inch, 0.95 * inch],
+            colWidths=[2.4 * inch, 0.55 * inch, 1.1 * inch, 2.65 * inch, 1.8 * inch, 0.95 * inch],
             repeatRows=1,
             splitInRow=1,
         )

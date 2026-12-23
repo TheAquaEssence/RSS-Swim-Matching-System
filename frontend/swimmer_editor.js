@@ -37,7 +37,6 @@
     last_name: "Last name",
     dob: "Date of birth (blank if unknown)",
     age: "Age in years (blank if unknown)",
-    skill_level: "Current RSS level (blank if unknown)",
     swimmer_type_id: "Swimmer type from survey",
     has_special_needs: "Requires adapted teaching",
     special_needs_details: "Adapted teaching details (optional)",
@@ -70,7 +69,7 @@
         control = document.createElement(freeText ? "textarea" : "input");
         if (freeText) control.maxLength = 10000;
         if (key === "dob") control.type = "date";
-        if (key === "age" || key === "skill_level") {
+        if (key === "age") {
           control.type = "number";
           control.min = key === "age" ? "0" : "1";
           control.max = key === "age" ? "100" : "12";

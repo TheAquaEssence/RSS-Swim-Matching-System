@@ -13,7 +13,7 @@ from datetime import datetime
 from backend.csv_import import import_classes
 from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE, STUDENTS_FILE
 from backend.jackrabbit_roster import names_class, suggest_members
-from core.program import is_rss, normalize_label
+from core.program import program_issue
 from core.roster_scope import DAYS, parse_days
 
 LESSON = 30
@@ -69,7 +69,7 @@ class Scope:
     placed: set
     counts: Counter
     warnings: list = field(default_factory=list)
-    categories: dict = field(default_factory=dict)
+    program_issues: dict = field(default_factory=dict)
 
     def summary(self):
         """Counts only. These records need no acknowledgement."""
@@ -145,7 +145,7 @@ def _resolve(raw, override, nearby):
     return ask("Confirm the time. It is not 30 minutes and no nearby class supports the start.")
 
 
-def scope_bookings(bundle, adjustments=None, categories=()):
+def scope_bookings(bundle, adjustments=None):
     """Apply explicit staff confirmations before grouping any slot."""
     adjustments = adjustments or {}
     times, placements = adjustments.get("times", {}), adjustments.get("placements", {})
@@ -174,8 +174,16 @@ def scope_bookings(bundle, adjustments=None, categories=()):
     uniform_ids = set(adjustments.get("uniform", []))
     if uniform_ids - listed.keys() or uniform_ids & times.keys():
         raise ValueError("Review the current weekday confirmations.")
+    confirmed = set(adjustments.get("lessons", ()))
+    issues = {}
     sources = {}
     for cid, rows in listed.items():
+        programs = {program_issue(row["Cat 1"], row["Class"], row["Size"], confirmed=cid in confirmed)
+                    for row in rows}
+        if len(programs) != 1:
+            raise ValueError("Conflicting program information for one class.")
+        if issue := programs.pop():
+            issues[cid] = issue
         options = [_source_schedule(row, evidence.get(cid)) for row in rows]
         if any(option[:-1] != options[0][:-1] for option in options):
             raise ValueError("Conflicting registration periods or times for one class.")
@@ -188,9 +196,11 @@ def scope_bookings(bundle, adjustments=None, categories=()):
         sources[cid] = option
     nearby = {cid: (set(days), start, listed[cid][0]["Session"].strip())
               for cid, (days, start, end, ok, uniform, _, _) in sources.items()
-              if cid not in times and uniform and all(ok.values()) and end - start == LESSON}
+              if cid not in issues and cid not in times and uniform and all(ok.values()) and end - start == LESSON}
     # Only independent evidence supports an adjustment. Never chain inferred ends.
     for cid, override in times.items():
+        if cid in issues:
+            continue
         nearby[cid] = (set(override["days"]), clock(override["start"]), listed[cid][0]["Session"].strip())
     schedules = {}
     for cid, option in sources.items():
@@ -261,7 +271,7 @@ def scope_bookings(bundle, adjustments=None, categories=()):
         del held[cid]
         placed.add(cid)
 
-    rows, unknown = [], {}
+    rows = []
     for cid, schedule in schedules.items():
         for row in listed[cid]:
             row = dict(row)
@@ -270,10 +280,8 @@ def scope_bookings(bundle, adjustments=None, categories=()):
             if schedule.days:
                 row["Days"] = ", ".join(schedule.days)
             rows.append(row)
-            if not is_rss(row["Cat 1"], categories) and normalize_label(row["Cat 1"]):
-                unknown.setdefault(normalize_label(row["Cat 1"]), row["Cat 1"].strip())
     return Scope(rows, links, schedules, {c: r for c, r in held.items() if c in schedules}, suggestions,
-                 placed, counts, categories=unknown)
+                 placed, counts, program_issues=issues)
 
 
 def converted_rows(scope, fields, verified_sizes):
@@ -283,5 +291,5 @@ def converted_rows(scope, fields, verified_sizes):
     writer.writeheader()
     for row in scope.rows:
         writer.writerow({**row, "Start Time": row["Start Time"] or "?", "End Time": row["End Time"] or "?"})
-    converted, warnings = import_classes(text.getvalue(), verified_sizes=verified_sizes)
+    converted, warnings = import_classes(text.getvalue(), verified_sizes=verified_sizes, review_programs=True)
     return list(csv.DictReader(io.StringIO(converted, newline=""))), warnings

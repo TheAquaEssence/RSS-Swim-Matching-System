@@ -1,5 +1,13 @@
 # Jackrabbit field verification
 
+> **23 December 2026 · Owner decision pending manager review.** The
+> [current matching specification](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+> supersedes earlier RSS requirements below. Skip skill capture and level
+> checks. Keep fixed private and semi-private swim lessons together, review
+> age gaps over two years and check both swimmers’ teaching requirements.
+> [Identify RSS](matching-spec.md#identifying-rss-bookings) from CAT 1 or,
+> when blank, the class title. Review conflicting or missing evidence per booking.
+
 22 December 2026 · Phase 8 · [Earlier source observations](jackrabbit-data-map.md)
 
 ## How to read this record
@@ -20,26 +28,11 @@ window, session label and maximum size. The visible session value did not
 establish a stable term ID. The attendance grid's presence did not establish
 actual attendance or the identity of the instructor who taught each lesson.
 
-Two capture limitations affect eligibility.
+The inspection found two capture limitations.
 
-- The skills grid spans multiple pages and includes subskills. Check every
-  page and evaluate distinct parent RSS entries using Date Started and Date
-  Attained. The first displayed skill can already be attained. A class link
-  can be absent or point to several unfinished levels. Under the owner's
-  [booked-class rule](matching-spec.md#decision-29--identify-the-current-rss-level),
-  multiple unfinished levels can be resolved when exactly one distinct active
-  level links to the booked Class ID and the evidence agrees. If none links,
-  a single RSS level named in the booking can provisionally select an
-  unfinished candidate after complete capture. A verified empty skill history
-  or a history containing only attained RSS levels also permits a single
-  explicit RSS level from the booked class name. When one active level and
-  one explicit booked level disagree, use the booked level provisionally.
-  Require confirmation if the disagreement could change pair eligibility.
-  After one unsuccessful retry, a single explicit booked level can also
-  be used provisionally with a **Data capture failed** flag. Flag each
-  provisional choice for review and distinguish the source. The current Skill Level
-  column cannot preserve candidate states, class links or the difference
-  between a successful empty read and a failed capture.
+- The skills grid spans multiple pages and includes subskills. The first
+  displayed skill may already be attained. The [later owner decision](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+  suspends capture and use of swimmer levels.
 - Student detail exposes separate Special Needs and Disabilities fields.
   The latter can be populated when the former is blank. The current detail
   capture reads only Special Needs. A successful blank read of that field

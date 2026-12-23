@@ -14,7 +14,6 @@ from typing import Any
 from core.roster_scope import parse_days
 
 from .data_loader import Class, EntityId, Instructor, Swimmer
-from .pairing_rules import pair_gaps
 from .qualifications import Qualification, qualification_gaps
 
 
@@ -71,27 +70,13 @@ def instructor_is_qualified(swimmer: Swimmer, instructor: Instructor) -> bool:
     return not instructor_qualification_gaps(swimmer, instructor)
 
 
-def pair_constraint_violations(
-    swimmer1: Swimmer,
-    swimmer2: Swimmer,
-) -> tuple[str, ...]:
-    """Return HC-4 reasons that make two swimmers an illegal pair."""
-    return tuple(f"skill-level difference exceeds {gap.limit}" for gap in pair_gaps(swimmer1, swimmer2))
-
-
-def pair_satisfies_constraints(swimmer1: Swimmer, swimmer2: Swimmer) -> bool:
-    """Return whether HC-4 permits two swimmers to share one class."""
-    return not pair_constraint_violations(swimmer1, swimmer2)
-
-
 def individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
     return instructor_is_qualified(swimmer, instructor)
 
 
 def pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor: Instructor) -> bool:
     return (
-        pair_satisfies_constraints(swimmer1, swimmer2)
-        and individual_candidate_is_feasible(swimmer1, instructor)
+        individual_candidate_is_feasible(swimmer1, instructor)
         and individual_candidate_is_feasible(swimmer2, instructor)
     )
 
@@ -115,7 +100,6 @@ def collect_hard_constraint_violations(
     seen_instructor_slots: dict[tuple[Any, ...], int] = {}
 
     for match_index, match in enumerate(matches):
-        match_type = match.get("type")
         swimmer_ids = _match_swimmer_ids(match)
         if swimmer_ids is None:
             violations.append(HardConstraintViolation(
@@ -213,16 +197,6 @@ def collect_hard_constraint_violations(
                 ))
             else:
                 seen_classes[class_key] = match_index
-
-        if match_type == "pair" and len(resolved_swimmers) == 2:
-            for reason in pair_constraint_violations(
-                resolved_swimmers[0], resolved_swimmers[1]
-            ):
-                violations.append(HardConstraintViolation(
-                    "HC-4",
-                    f"pair {swimmer_ids[0]}/{swimmer_ids[1]} {reason}",
-                    match_index,
-                ))
 
     return violations
 
