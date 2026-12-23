@@ -129,7 +129,9 @@ async function checkOverlays(page) {
   await page.keyboard.press("Enter");
   await adjacent(tools);
   await page.keyboard.press("Escape");
-  assert.equal(await tools.evaluate((element) => element === document.activeElement), true);
+  // Radix returns focus in a timer after the menu unmounts.
+  await tooltip.waitFor({ state: "detached" });
+  await tools.and(page.locator(":focus")).waitFor({ timeout: 3000 });
 
   await page.getByRole("button", { name: /^Callum Reid/ }).click();
   const help = page.getByRole("button", { name: "Help with compatibility" });
