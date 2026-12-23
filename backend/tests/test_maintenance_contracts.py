@@ -81,8 +81,8 @@ def test_profiles_keep_literal_ids_and_reject_stale_edits(app):
     change = {"can_teach_adapted": 1, "expected_updated_at": ada["updated_at"]}
     saved = check(wire.InstructorSaved, client.patch("/api/instructors/001", json=change))["instructor"]
     assert saved["can_teach_adapted"] == 1
-    if saved["updated_at"] != ada["updated_at"]:
-        stale(client.patch("/api/instructors/001", json=dict(change, can_teach_adapted=0)))
+    assert saved["updated_at"] != ada["updated_at"]
+    stale(client.patch("/api/instructors/001", json=dict(change, can_teach_adapted=0)))
     stale(client.patch("/api/instructors/001", json={"first_name": "No", "expected_updated_at": None}))
     # Older clients send no version and keep their behavior.
     check(wire.InstructorSaved, client.patch("/api/instructors/001", json={"first_name": "Ada"}))
@@ -201,6 +201,12 @@ def test_history_terms_reject_stale_rename_and_delete(app):
     stale(client.delete(url, params={"version": term["version"]}))
     term = check(wire.SavedTerms, client.get("/api/sessions"))["sessions"][0]
     assert (term["label"], term["pairing_count"]) == ("Autumn 2026", 2)
+    # Replacing evidence can change a term without changing its label or size.
+    with db._connect() as con:
+        con.execute("UPDATE pairings SET instructor_id = '02' WHERE session_id = ?", (term["id"],))
+        con.commit()
+    stale(client.delete(url, params={"version": term["version"]}))
+    term = check(wire.SavedTerms, client.get("/api/sessions"))["sessions"][0]
     check(api.Success, client.delete(url, params={"version": term["version"]}))
     assert check(wire.SavedTerms, client.get("/api/sessions"))["sessions"] == []
 

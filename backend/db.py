@@ -716,23 +716,28 @@ def list_sessions() -> list[dict]:
 def list_sessions_with_counts(*, connection=None) -> list[dict]:
     """Return all sessions ordered newest-first, each with a pairing_count field."""
     with _import_connection(connection) as con:
-        rows = con.execute(
-            """
-            SELECT s.id, s.label, s.imported_at, COUNT(p.id) AS pairing_count, GROUP_CONCAT(DISTINCT p.source) AS origins
-            FROM sessions s
-            LEFT JOIN pairings p ON p.session_id = s.id
-            GROUP BY s.id
-            ORDER BY s.id DESC
-            """
-        ).fetchall()
+        sessions = con.execute("SELECT id, label, imported_at FROM sessions ORDER BY id DESC").fetchall()
+        versions = _term_evidence(con)
     result = []
-    for row in rows:
+    for row in sessions:
         item = dict(row)
-        origins = item.pop("origins")
-        item["sources"] = sorted(origins.split(",")) if origins else []
-        item["version"] = digest([item["label"], item["pairing_count"]])
+        evidence = versions.get(item["id"], [])
+        item["pairing_count"] = len(evidence)
+        item["sources"] = sorted({pair["source"] for pair in evidence if pair["source"]})
+        item["version"] = digest([item["label"], evidence])
         result.append(item)
     return result
+
+
+def _term_evidence(con: sqlite3.Connection, session_id: int | None = None) -> dict[int, list[dict]]:
+    """Include changed relationships even if the number of pairings stays the same."""
+    query = "SELECT * FROM pairings"
+    if session_id is not None:
+        query += " WHERE session_id = ?"
+    grouped: dict[int, list[dict]] = {}
+    for row in con.execute(query + " ORDER BY id", () if session_id is None else (session_id,)):
+        grouped.setdefault(row["session_id"], []).append(dict(row))
+    return grouped
 
 
 def rename_session(session_id: int, new_label: str, expected: Optional[str] = None) -> Optional[dict]:
@@ -770,7 +775,7 @@ def _term_version(con: sqlite3.Connection, session_id: int) -> str:
     """Identify one term and its relationships as listed to the operator."""
     return digest([
         con.execute("SELECT label FROM sessions WHERE id = ?", (session_id,)).fetchone()[0],
-        con.execute("SELECT COUNT(*) FROM pairings WHERE session_id = ?", (session_id,)).fetchone()[0],
+        _term_evidence(con, session_id).get(session_id, []),
     ])
 
 
