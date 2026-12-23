@@ -44,11 +44,14 @@ class SqliteRepository:
     def generation_read(self):
         return db.generation_read()
 
-    def history_snapshot(self, session_ids: list[int]):
+    def history_snapshot(self, session_ids: Optional[list[int]] = None):
         return db.history_snapshot(session_ids)
 
-    def import_history_csv(self, csv_text: str, imported_by: Optional[str] = None) -> dict:
-        return db.import_history_csv(csv_text, imported_by=imported_by)
+    def preview_history_csv(self, csv_text: str, decisions: Optional[dict] = None) -> list[dict]:
+        return db.preview_history_csv(csv_text, decisions)
+
+    def import_history_csv(self, csv_text: str, imported_by: Optional[str] = None, **kwargs) -> dict:
+        return db.import_history_csv(csv_text, imported_by=imported_by, **kwargs)
 
     def import_jackrabbit_pairings_csv(
         self, csv_text: str, imported_by: Optional[str] = None, *, connection=None

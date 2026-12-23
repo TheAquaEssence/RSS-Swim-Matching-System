@@ -129,7 +129,9 @@ def reduce_database_history(csv_text, *, details=None, booked=None):
     groups = defaultdict(list)
     for (sid, iid, term), events in history_records(csv_text).items():
         if booked is None or sid in booked:
-            groups[sid].extend((iid, term, e) for e in events)
+            # A count confirmed for the same term replaces its enrollment link. The link stays stored.
+            counted = any(e[0] in {"actual", "scheduled", "reported"} for e in events)
+            groups[sid].extend((iid, term, e) for e in events if not (counted and e[0] == "enrollment"))
     rows, reviews = [], {}
     for sid, records in sorted(groups.items()):
         run, review = _relationship(records)

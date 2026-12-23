@@ -72,6 +72,18 @@ lesson count. See [teaching history](teaching-history.md).
 Earlier application versions cannot open the upgraded database. Follow the
 [backup procedure](#backups-and-recovery) before installing an upgrade.
 
+## Swimmer assessments
+
+Version 9 adds `swimmer_assessments`. Each row is one confirmed version for an
+exact Student ID, with its type, dates and origin. At most one version per
+swimmer is in use. Names and birth dates are not stored. The table starts empty.
+
+## History count origins
+
+Version 10 adds `count_origin`, `verified_by` and `verified_at` to each pairing.
+They separate counts staff verified from counts read from a file. Existing rows
+keep their values and have no recorded origin.
+
 ## Upgrade and failure behavior
 
 The desktop host should treat database initialization failure as a startup
