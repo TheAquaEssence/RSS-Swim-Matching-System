@@ -204,7 +204,7 @@ def test_skipped_historical_pairings_are_reported_as_warnings(tmp_path):
     payload = response.json()
     assert payload["pairings_imported"] == 0
     assert payload["pairings_skipped"] == 1
-    assert any("historical pairing row(s) were skipped" in item for item in payload["warnings"])
+    assert any("session (term) missing: 1 (row 2 " in item for item in payload["warnings"])
 
 
 def test_incomplete_optional_staff_fields_are_warnings_not_silent_defaults(tmp_path):

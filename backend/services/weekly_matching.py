@@ -9,7 +9,7 @@ from copy import deepcopy
 from backend.services.assessments import apply_saved
 from backend.services.booking_review import build_bookings, draft_state
 from backend.csv_import import SWIMMERS_INTERNAL_HEADERS, import_students
-from backend.history_reduction import history_records
+from backend.history_reduction import history_records, link_problems, numbered_rows
 from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES, PAIRINGS_FILE, STUDENTS_FILE, parse_jackrabbit_bundle
 from backend.services.instructor_pool import available_for_slot, read_instructor_pool
 from backend.services.slot_selection import detect_slots, enrollment_groups
@@ -42,7 +42,10 @@ def prepare_week(bundle_path, availability_path, profiles_path, monday, root, hi
         read_history(history_path)
         shutil.copyfile(history_path, root / "history.csv")
     if monday is None:
-        (root / "links.csv").write_text(bundle.files.get(PAIRINGS_FILE, ""), encoding="utf-8", newline="")
+        links = bundle.files.get(PAIRINGS_FILE, "")
+        (root / "links.csv").write_text(links, encoding="utf-8", newline="")
+        warnings.extend(link_problems(
+            enumerate(bundle.staging.links, 2) if bundle.staging else numbered_rows(links))[1])
         pool = {iid for iid, row in profiles.items() if available_for_slot(row)}
         reports = []
         found, notices, scope = detect_slots(bundle, pool, adjustments)

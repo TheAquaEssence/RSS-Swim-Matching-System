@@ -165,7 +165,7 @@ The desktop app converts each embedded CSV independently, selects the classes
 and swimmers for the next run, adds only instructor identities missing from
 the database, preserves existing curated instructor profiles, and imports
 archived enrollment links by Jackrabbit session without inferring lessons. Skipped optional pairing rows are
-reported as warnings. New identity-only instructor records remain incomplete
+reported as warnings with their reason and row numbers. New identity-only instructor records remain incomplete
 and cannot be used for matching until an operator explicitly completes their
 colors, styles, and teaching qualifications in Data & settings. Unknown
 qualifications are treated fail-closed, never as an affirmative certification.

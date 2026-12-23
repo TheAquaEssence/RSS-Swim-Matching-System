@@ -58,7 +58,9 @@ def main() -> None:
 
     print("\nDone.")
     print(f"  Imported : {result['imported']:,} pairings")
-    print(f"  Skipped  : {result['skipped']:,} rows (duplicates / missing fields)")
+    print(f"  Skipped  : {result['skipped']:,} rows (already saved, repeated, active or invalid)")
+    for problem in result.get("problems", []):
+        print(f"    {problem}")
     print(f"  Sessions : {len(result['sessions'])}")
     for s in sorted(result["sessions"]):
         print(f"    - {s}")

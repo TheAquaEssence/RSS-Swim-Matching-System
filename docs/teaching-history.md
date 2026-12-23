@@ -47,7 +47,9 @@ the common measure used. Do not mix reported counts
 with event counts. Incompatible measures or missing evidence raise
 `insufficient_teaching_history`. Unordered instructors raise
 `ambiguous_teaching_history`. Eligible former instructors remain available
-for review. Enrollment alone cannot earn a familiarity preference. Neither row order, term labels nor the largest count selects the
+for review. Enrollment alone cannot earn a familiarity preference. An
+enrollment link also never cancels confirmed lessons, even when it names another
+term or instructor. The link stays listed for review. Neither row order, term labels nor the largest count selects the
 latest instructor.
 
 The older four-column CSV remains supported. For one instructor, explicit
@@ -56,6 +58,26 @@ for a relationship and label must agree. These files cannot establish dates,
 gaps or changes of instructor. Older generated files that already replaced
 enrollment with a count of one are indistinguishable from supplied counts.
 Use no history or reimport the original bundle if that origin is uncertain.
+
+## Unusable rows
+
+A history file with unusable rows is rejected before anything is used or
+saved. The message counts the rows for each reason and lists up to 20 row
+numbers. It never repeats their values. Row 1 is the header, blank lines are
+counted, and a quoted cell with line breaks is still one row.
+
+| Reason | Correction |
+| --- | --- |
+| `session (term) missing` | Find the registration term at the source. Never guess it. |
+| `swimmer_id` or `instructor_id` missing or not numeric | Use the ID from the source, with leading zeroes. |
+| `num_sessions` not a positive whole number | Supply a confirmed count, or mark the row as another kind of evidence. |
+| Conflicting counts | Keep one confirmed count for that relationship and term. |
+
+A raw `jackrabbit_pairings.csv` with blank terms is rejected in this way.
+Correcting it still adds links only, with no lesson credit. Previewing an update
+also counts the active enrollment and proposal rows left out of history.
+A Jackrabbit bundle import instead saves its usable archived links and warns
+about the others by row of the pairings file.
 
 ## Review and saved updates
 
