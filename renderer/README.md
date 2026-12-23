@@ -19,6 +19,8 @@ The original renderer remains the default. The preview stores
 only the theme choice, never operator or booking data. Imports, saved history,
 profiles and assessments use the same local service and storage as the original.
 [Step 9I](maintenance.md) connects maintenance, explanations and prior results under Tools.
+[Step 9J](../docs/renderer-verification.md) compares both renderers and records
+the remaining Windows checks.
 
 ## Try it and return to the original app
 
@@ -28,8 +30,9 @@ commands from the repository root in PowerShell. Use synthetic data only.
 
 ```powershell
 npm --prefix renderer ci --ignore-scripts
+npm --prefix renderer run api:check
 npm --prefix renderer run typecheck
-npm --prefix renderer test
+npm --prefix renderer test -- --maxWorkers=2
 npm --prefix renderer run build
 npm --prefix renderer run build:fixture
 node desktop/tests/renderer-launch.smoke.cjs
@@ -39,22 +42,21 @@ node desktop/tests/renderer-import.smoke.cjs
 node desktop/tests/renderer-matching.smoke.cjs
 node desktop/tests/renderer-review.smoke.cjs
 node desktop/tests/renderer-finalize.smoke.cjs
+node desktop/tests/parity.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
 removes one temporary profile. It waits for the original app, the preview
 and the original app again, closing each process before the next. It checks
 the sandbox, preload, authentication, asset origin, keyboard focus and return
-instructions. The Windows CI renderer job runs this sequence without Vite
-serving requests. CI does not yet run the
-[design](../desktop/tests/renderer-design.smoke.cjs),
-[import](../desktop/tests/renderer-import.smoke.cjs),
-[matching](../desktop/tests/renderer-matching.smoke.cjs),
-[review](../desktop/tests/renderer-review.smoke.cjs) or
-[finalize](../desktop/tests/renderer-finalize.smoke.cjs) smokes. Give any of them a folder
-argument to save screenshots. The finalize smoke also keeps the CSV and PDF files it saved. The design smoke's [synthetic fixture](fixture/main.tsx) builds
-into `.dist/` and is never part of the preview build.
-The [maintenance smoke](maintenance.md#checks) also runs locally only.
+instructions. The Windows CI renderer job runs the seven source smokes
+above and the [paired walkthrough](../docs/renderer-verification.md) without a
+development server. The design smoke substitutes a [synthetic fixture](fixture/main.tsx)
+built into `.dist/`. The paired walkthrough uses both application builds.
+Run without arguments to remove the temporary profiles and reports afterwards.
+For local inspection of synthetic inputs, the design, maintenance, import,
+matching, review and finalize smokes accept a screenshot directory. The
+finalize smoke also saves its CSV and PDF reports there.
 
 For a manual check in a fresh PowerShell session, keep the same scratch
 folder for both commands. Close the window and wait for the first command
@@ -329,7 +331,9 @@ Vite transforms TSX directly. CSS Modules emit a separate stylesheet.
 | vite 8.4.5, vitest 5.1.2 | MIT | One build and test transform configuration |
 | @testing-library/react 16.3.3, @testing-library/dom 10.4.2, jsdom 31.3.0 | MIT | DOM behavior and cleanup without Electron |
 
-Source observations on Linux with Python 3.14.10, Node 24.24.0, npm 11.21.3
+See [Step 9J source verification](../docs/renderer-verification.md) for the
+current build and launch measurements. Earlier observations on Linux used
+Python 3.14.10, Node 24.24.0, npm 11.21.3
 and Electron 43.8.1, using the synthetic smoke above on 23 December 2026.
 
 - Two builds after a clean locked install produced byte-identical HTML (514

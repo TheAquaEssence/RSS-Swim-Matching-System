@@ -145,9 +145,9 @@ async function checkTheme(browser, theme) {
 
 (async () => {
   assert.ok(process.env.AQUA_SMOKE_URL, "Set AQUA_SMOKE_URL to an isolated synthetic backend");
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : undefined, headless: true });
   try {
-    console.log("Edge", browser.version());
+    console.log(process.platform === "win32" ? "Edge" : "Chromium", browser.version());
     for (const theme of ["dark", "light"]) await checkTheme(browser, theme);
   } finally {
     await browser.close();

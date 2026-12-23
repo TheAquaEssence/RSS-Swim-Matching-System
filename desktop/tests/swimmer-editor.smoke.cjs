@@ -4,7 +4,7 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 
 (async () => {
-  const browser = await chromium.launch({channel: 'msedge', headless: true});
+  const browser = await chromium.launch({channel: process.platform === 'win32' ? 'msedge' : undefined, headless: true});
   try {
     const page = await browser.newPage({viewport: {width: 1280, height: 800}});
     const errors = [];

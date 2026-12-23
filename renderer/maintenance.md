@@ -84,7 +84,7 @@ The [smoke](../desktop/tests/renderer-maintenance.smoke.cjs) runs source Electro
 copied demo files in a temporary profile. It covers a profile import with a lost
 reply, an outdated edit, a reference and ranking edit by keyboard, all ten views in
 both themes at 1366, 980 and 683 pixels, native open and save dialogs, a missing source
-file, a restart and a moved data folder. CI does not run it.
+file, a restart and a moved data folder. The renderer CI job runs it from source.
 
 Not established here: a successful native file choice outside Windows (the bridge accepts only
 Windows paths, so Linux checks the refusal), screen readers, forced colors, real display

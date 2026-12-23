@@ -66,7 +66,7 @@ jobs:
 
   renderer:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash
@@ -85,16 +85,29 @@ jobs:
             renderer/package-lock.json
       - name: Check generated API contracts
         run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           npm --prefix renderer run api:check
       - name: Build and test the local preview
         working-directory: renderer
         run: |
           npm ci --ignore-scripts
           npm run typecheck
-          npm test
+          npm test -- --maxWorkers=2
           npm run build
+          npm run build:fixture
       - name: Exercise clean source launches and rollback
         run: |
           npm --prefix desktop ci
           node desktop/tests/renderer-launch.smoke.cjs
+      - name: Exercise source Electron workflows
+        run: |
+          for check in design maintenance import matching review finalize; do
+            node "desktop/tests/renderer-${check}.smoke.cjs"
+          done
+      - name: Compare renderers on matching, files and rollback
+        run: node desktop/tests/parity.smoke.cjs
+      - name: Check original browser workflows with synthetic services
+        run: |
+          for check in weekly review accessibility jackrabbit-evidence run-lifecycle swimmer-editor; do
+            python scripts/legacy_browser.py "$check"
+          done

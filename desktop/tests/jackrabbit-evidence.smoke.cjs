@@ -4,7 +4,7 @@ const { chromium } = require("playwright-core");
 const example = require("../../backend/tests/fixtures/jackrabbit-v3.json");
 
 async function check() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ channel: process.platform === "win32" ? "msedge" : undefined, headless: true });
   try {
     const page = await browser.newPage();
     const errors = [];
