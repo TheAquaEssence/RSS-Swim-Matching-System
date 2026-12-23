@@ -395,7 +395,8 @@
   function renderSelection(fresh, running) {
     panel.hidden = !report.shared || running || report.readonly;
     if (panel.hidden) return;
-    if (fresh || report.phase === "finished") draft = {};
+    // A pause can leave completed slots in the old selection. Rebuild from the remaining ready slots.
+    if (fresh || report.phase === "paused" || report.phase === "finished") draft = {};
     const choices = [["keep", "Keep"], ["reassign", "Reassign"]];
     const controls = byId("slotControls");
     controls.replaceChildren(...historySection(), ...staffReview());

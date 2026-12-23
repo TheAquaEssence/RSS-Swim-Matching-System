@@ -131,9 +131,11 @@ async function main() {
     await confirm("Apply changes");
     const editor = review.locator("article details").first();
     await editor.locator("summary").click();
-    await editor.locator("input").fill("5");
-    await editor.locator("select").last().selectOption("all");
+    await editor.getByLabel("Correction field").selectOption("age");
+    await editor.getByLabel("New value").fill("5");
+    await editor.getByLabel("Correction scope").selectOption("all");
     await action("Preview correction");
+    await dialog.getByRole("heading", { name: "Preview correct · 2 of 2 bookings eligible" }).waitFor();
     await confirm("Apply changes");
     await review.getByText(/2 corrections in 2 outdated slots/).waitFor();
     await page.waitForTimeout(5100);
