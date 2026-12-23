@@ -120,6 +120,8 @@ export interface BookingWorkspaceProps {
   onSelectedChange: (selected: ReadonlySet<string>) => void;
   /** Without it the list has no checkboxes. */
   onBulkAction?: (ids: readonly string[]) => void;
+  /** Why no selected booking can change now. */
+  bulkUnavailable?: string | undefined;
   /**
    * Details body. The workspace supplies the heading, slot and close button. `follow` opens another booking,
    * even one the filters hide. Mark its control with `data-follow` and the booking id, so focus can return to it.
@@ -366,7 +368,7 @@ export function BookingWorkspace(props: BookingWorkspaceProps) {
           {props.onBulkAction && (
             <Button
               className={styles.bulk}
-              unavailable={chosen.length ? undefined : "Select at least one booking."}
+              unavailable={props.bulkUnavailable ?? (chosen.length ? undefined : "Select at least one booking.")}
               onClick={() => props.onBulkAction?.(chosen)}
             >
               {chosen.length ? `Act on ${chosen.length} selected` : "Bulk actions"}

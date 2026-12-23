@@ -106,7 +106,7 @@ function attention(record: ReviewRecord): AttentionItem[] {
   return [...labels].map(([label, required]) => ({ label, required }));
 }
 
-const LOCKS = { "": null, Keep: "kept", "Manual choice": "manual", "Staff lock": "staff", Confirmed: "confirmed" } as const;
+export const LOCKS = { "": null, Keep: "kept", "Manual choice": "manual", "Staff lock": "staff", Confirmed: "confirmed" } as const;
 const TYPES = { private: "private", "semi-private": "semi-private" } as const;
 
 export function toBooking(record: ReviewRecord, instructor: (id: string) => string): BookingItem {

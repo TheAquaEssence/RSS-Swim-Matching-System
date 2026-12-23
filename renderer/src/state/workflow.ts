@@ -37,7 +37,22 @@ const key = (scope: Scope) => ["matching", scope] as const;
 export const workspaceKey = (scope: Scope) => [...key(scope), "workspace"] as const;
 export const proposalKey = (scope: Scope) => [...key(scope), "proposal"] as const;
 /** Reads that belong to one reviewed version. They are discarded with it. */
-export const readKey = (scope: Scope, name: "import-summary" | "history" | "evidence") => [...key(scope), name] as const;
+export const readKey = (scope: Scope, name: "import-summary" | "history" | "evidence" | "alternatives") => [...key(scope), name] as const;
+const finished = (report: api.Workspace) => report.slots.filter(({ exported }) => exported).map(({ index }) => index);
+/** The version stays the same while slots finish, so the finished slots are part of the key. */
+export const evidenceKey = (scope: Scope, report: api.Workspace | undefined) =>
+  [...readKey(scope, "evidence"), report ? finished(report) : []] as const;
+
+/** Names and details for a new version. Without them the review still opens, by ID. */
+async function readEvidence(report: api.Workspace, signal: AbortSignal) {
+  if (!finished(report).length) return undefined;
+  try {
+    const value = await api.reviewEvidence({ path: { batch_id: report.id }, query: { version: report.version } }, signal);
+    return value.version === report.version ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function checkSlot(slot: api.PendingSlot | api.ReviewedSlot) {
   if (!slot.exported) return;
@@ -144,7 +159,7 @@ export function createWorkflow() {
     }
   }
 
-  function publish(value: unknown, mode: "replace" | "same" | "choices" = "same") {
+  function publish(value: unknown, mode: "replace" | "same" | "choices" = "same", evidence?: api.ReviewEvidence) {
     const next = shared(value);
     const previous = scope();
     const replace = mode === "replace";
@@ -154,6 +169,7 @@ export function createWorkflow() {
       source: previous.source + Number(replace), run: next.id, version: next.version, revision: next.revision,
     };
     client.setQueryData(workspaceKey(target), next);
+    if (evidence) client.setQueryData(evidenceKey(target, next), evidence);
     if (replace || previous.version !== next.version || previous.revision !== next.revision) {
       client.removeQueries({ queryKey: key(previous) });
     } else {
@@ -257,8 +273,11 @@ export function createWorkflow() {
       const plan = proposal();
       if (!plan || plan.token !== token) throw new WorkflowError("outdated");
       clearProposal();
-      return api.confirmReview({ path: path(), body: { token, apply } }, signal);
-    }, value => publish(value)),
+      const { version } = current();
+      const next = await api.confirmReview({ path: path(), body: { token, apply } }, signal);
+      // Read the details first, so an applied change never shows an unnamed list.
+      return { next, evidence: next.version === version ? undefined : await readEvidence(next, signal) };
+    }, ({ next, evidence }) => publish(next, "same", evidence)),
   };
 }
 

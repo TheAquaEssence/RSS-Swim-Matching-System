@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Workspace } from "../api/generated";
-import { createWorkflow } from "./workflow";
+import { createWorkflow, evidenceKey } from "./workflow";
 import { useWorkspace, WorkflowProvider } from "./WorkflowProvider";
 
 afterEach(() => {
@@ -183,4 +183,33 @@ test("matching separate files blocks other writes and leaves the open review unc
   await expect(generating).rejects.toMatchObject({ kind: "cancelled" });
   expect(workflow.choices.getState().generating).toBe(false);
   expect(workflow.snapshot()).toEqual(week());
+});
+
+test("an applied change is published together with its details, and still applies when they cannot load", async () => {
+  const exported = (version: string) => ({ ...week(version), phase: "finished", slots: [{ ...week().slots[0]!, exported: true, status: "complete", results: {}, membership: {},
+    stale: false, finalized: false, changes: [], review_state: "Draft", held: 0, shortage: 0, other_unassigned: 0, types: {}, end: "10:30", enrolled: 0, bookings: 0, existing: [], overlaps: [],
+    score_summary: { assessed_swimmers: 0, unassessed_swimmers: 0, average_compatibility: null, assigned_swimmers: 0, unassigned_swimmers: 0, assigned_bookings: 0, unassigned_bookings: 0, capacity_shortage: 0, usable_instructors: 2 } }] });
+  const token = "f".repeat(32);
+  const plan = { action: "undo", token, selected: 0, eligible: 0, slots: [], excluded: [], fields: [] };
+  const evidence = deferred();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(exported("a")))
+    .mockResolvedValueOnce(Response.json(plan)).mockResolvedValueOnce(Response.json(exported("b"))).mockReturnValueOnce(evidence.response)
+    .mockResolvedValueOnce(Response.json(plan)).mockResolvedValueOnce(Response.json(exported("c"))).mockRejectedValueOnce(new Error("private")));
+  const workflow = createWorkflow();
+  await workflow.restore();
+  const undo = () => workflow.propose({ version: workflow.snapshot()!.version, action: "undo", scope: {} });
+  const held = () => workflow.client.getQueryData(evidenceKey(workflow.choices.getState().scope, workflow.snapshot()));
+  await undo();
+  const applied = workflow.confirm(token, true);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+  expect(workflow.snapshot()?.version).toBe("a".repeat(32));
+  const details = { version: "b".repeat(32), source: "none", terms: [], slots: [], instructors: {} };
+  evidence.send(details);
+  await applied;
+  expect(workflow.snapshot()?.version).toBe("b".repeat(32));
+  expect(held()).toEqual(details);
+  await undo();
+  await workflow.confirm(token, true);
+  expect(workflow.snapshot()?.version).toBe("c".repeat(32));
+  expect(held()).toBeUndefined();
 });

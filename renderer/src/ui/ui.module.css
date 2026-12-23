@@ -262,6 +262,10 @@
   box-shadow: var(--overlay-shadow);
 }
 
+.dialog.wide {
+  width: min(58rem, calc(100vw - 2rem));
+}
+
 .dialog[open] {
   display: flex;
   flex-direction: column;

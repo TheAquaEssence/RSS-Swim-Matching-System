@@ -2,7 +2,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useStore } from "zustand";
 import { reviewEvidence, type ReviewEvidence } from "../api/generated";
 import { WorkflowError } from "../api/transport";
-import { readKey, type Scope } from "../state/workflow";
+import { evidenceKey, type Scope } from "../state/workflow";
 import { useWorkflow, useWorkspace } from "../state/WorkflowProvider";
 
 /** Names, needs and teaching history for the slots with results. Read again when a slot or version is added. */
@@ -10,11 +10,9 @@ export function useReviewEvidence() {
   const { choices } = useWorkflow();
   const scope = useStore(choices, state => state.scope);
   const report = useWorkspace();
-  // The version stays the same while slots finish, so the finished slots are part of the key.
-  const finished = report?.slots.filter(({ exported }) => exported).map(({ index }) => index) ?? [];
   return useQuery<ReviewEvidence>({
-    queryKey: [...readKey(scope, "evidence"), finished],
-    queryFn: report && finished.length
+    queryKey: evidenceKey(scope, report),
+    queryFn: report?.slots.some(({ exported }) => exported)
       ? async ({ signal }) => {
           const value = await reviewEvidence({ path: { batch_id: report.id }, query: { version: report.version } }, signal);
           if (value.version !== report.version) throw new WorkflowError("outdated");

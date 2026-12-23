@@ -12,6 +12,8 @@ export interface ReviewContext {
   report: Workspace;
   record: ReviewRecord;
   instructor: (id: string) => string;
+  /** Selected in the list, also when the filters hide them. */
+  selected: ReadonlySet<string>;
   /** Why this booking cannot change now. */
   unavailable: string | undefined;
 }
@@ -34,7 +36,7 @@ const lessons = (counts: Readonly<Record<string, number>>) => listed.format(Obje
   .flatMap(([kind, label]) => (counts[kind] ? [`${counts[kind]} ${counts[kind] === 1 ? "lesson" : "lessons"} ${label}`] : [])));
 export const SOURCES = { database: "Saved history", csv: "History file", none: "No history" } as const;
 
-function day(value: string) {
+export function day(value: string) {
   const date = new Date(value.length === 10 ? `${value}T12:00` : value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
 }
@@ -135,7 +137,7 @@ function Swimmer({ record, id, known, instructor, children }: {
   );
 }
 
-const FIELDS: Readonly<Record<string, string>> = {
+export const FIELDS: Readonly<Record<string, string>> = {
   age: "age", dob: "birth date", swimmer_type_id: "personality", has_special_needs: "adapted needs", history: "teaching history",
 };
 

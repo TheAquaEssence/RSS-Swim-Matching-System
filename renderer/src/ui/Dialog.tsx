@@ -31,13 +31,15 @@ interface DialogProps {
   children: ReactNode;
   /** Buttons, with the primary action last. */
   footer: ReactNode;
+  /** For before and after tables. */
+  wide?: boolean;
 }
 
 /**
  * Render while open and stop rendering in `onClose`. Only one dialog exists at a
  * time: opening another closes this one and keeps its return focus.
  */
-export function Dialog({ title, onClose, children, footer }: DialogProps) {
+export function Dialog({ title, onClose, children, footer, wide }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [container, setContainer] = useState<HTMLElement | null>(null);
@@ -72,7 +74,7 @@ export function Dialog({ title, onClose, children, footer }: DialogProps) {
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
+      className={wide ? `${styles.dialog} ${styles.wide}` : styles.dialog}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

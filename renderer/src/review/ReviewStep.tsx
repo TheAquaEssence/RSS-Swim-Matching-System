@@ -16,10 +16,16 @@ import { changesBlocked, coverage, instructorNames, percent, records, toBooking,
 export interface ReviewStepProps {
   /** Changes added to the evidence. Each control must respect the reason in `unavailable`. */
   actions?: ReviewActions & {
-    /** Beside the notice for one outdated slot. */
-    slot?: (slot: ReviewedSlot, unavailable: string | undefined) => React.ReactNode;
+    /** Beside the page heading. Receives "all" or the slot in view. */
+    page?: (scope: string) => React.ReactNode;
+    /** Beside the notice for the outdated slots in view. */
+    stale?: (slots: readonly ReviewedSlot[], unavailable: string | undefined) => React.ReactNode;
     /** Selected bookings that match the filters. Without it the list has no checkboxes. */
-    bulk?: (records: readonly ReviewRecord[]) => void;
+    bulk?: ((records: readonly ReviewRecord[], clear: () => void) => void) | undefined;
+    /** Why nothing can change now, in addition to the state of the review. */
+    busy?: string | undefined;
+    /** The outcome of a change that has no dialog. */
+    notice?: React.ReactNode;
   };
 }
 
@@ -75,13 +81,8 @@ function Notices({ report, scope, actions }: { report: Workspace; scope: string;
         Saved data changed after these files were checked. These results use the earlier data.
       </Notice>
     ),
-    ...(actions.slot ? stale : []).map((slot) => (
-      <Notice key={`stale-${slot.index}`} tone="warning" action={actions.slot?.(slot, changesBlocked(report, slot))}>
-        A correction made {slotList([slot.index])} outdated. Its scores are not in the average.
-      </Notice>
-    )),
-    !actions.slot && stale.length > 0 && (
-      <Notice key="stale" tone="warning">
+    stale.length > 0 && (
+      <Notice key="stale" tone="warning" action={actions.stale?.(stale, changesBlocked(report) ?? actions.busy)}>
         A correction made {slotList(stale.map(({ index }) => index))} outdated. {stale.length > 1 ? "Their" : "Its"} scores are not in the average.
       </Notice>
     ),
@@ -131,6 +132,7 @@ function Review({ report, actions = {} }: ReviewStepProps & { report: Workspace 
     <Page
       title="Review"
       fill
+      actions={actions.page?.(slot)}
       summary={<Summary items={[
         { label: "Bookings assigned", value: `${counts.assignedBookings} of ${counts.bookings}` },
         { label: "Swimmers assigned", value: `${counts.assignedSwimmers} of ${counts.swimmers}` },
@@ -147,7 +149,10 @@ function Review({ report, actions = {} }: ReviewStepProps & { report: Workspace 
         onOpenChange={setOpenId}
         selected={selected}
         onSelectedChange={setSelected}
-        {...(actions.bulk ? { onBulkAction: (ids: readonly string[]) => actions.bulk?.(list.filter(({ id }) => ids.includes(id))) } : {})}
+        {...(actions.bulk ? {
+          onBulkAction: (ids: readonly string[]) => actions.bulk?.(list.filter(({ id }) => ids.includes(id)), () => setSelected(new Set())),
+          bulkUnavailable: changesBlocked(report) ?? actions.busy,
+        } : {})}
         loading={evidence.isLoading}
         empty={<NoResult report={report} scope={slot} />}
         notices={[
@@ -156,13 +161,14 @@ function Review({ report, actions = {} }: ReviewStepProps & { report: Workspace 
               Could not load names and teaching history. Swimmers are listed by ID.
             </Notice>
           ),
+          actions.notice,
           <Notices key="notices" report={report} scope={slot} actions={actions} />,
         ]}
         renderDetails={(item, follow) => {
           const record = list.find(({ id }) => id === item.id);
           return record && (
             <BookingDetails
-              context={{ report, record, instructor, unavailable: changesBlocked(report, record.slot) }}
+              context={{ report, record, instructor, selected, unavailable: changesBlocked(report, record.slot) ?? actions.busy }}
               item={item} bookings={bookings} evidence={data} follow={follow} actions={actions}
             />
           );
