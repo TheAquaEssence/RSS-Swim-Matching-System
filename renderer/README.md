@@ -5,10 +5,11 @@ adds an opt-in preview for the [parallel migration](https://github.com/TheAquaEs
 [Step 9B](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/166)
 adds its four-step shell and shared components. See the
 [design system](../docs/renderer-design-system.md) to add views.
-The original renderer remains the default and owns all booking workflows.
-The preview sends only the existing local heartbeat. It has no matching,
-import, download or review actions. It stores only the theme choice, never
-operator or booking data.
+[Step 9D](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/168)
+connects [Import](#guided-import). Selecting slots, matching, review and export
+still need the original renderer, which remains the default. The preview stores
+only the theme choice, never operator or booking data. Imports, saved history,
+profiles and assessments use the same local service and storage as the original.
 
 ## Try it and return to the original app
 
@@ -24,6 +25,7 @@ npm --prefix renderer run build
 npm --prefix renderer run build:fixture
 node desktop/tests/renderer-launch.smoke.cjs
 node desktop/tests/renderer-design.smoke.cjs
+node desktop/tests/renderer-import.smoke.cjs
 ```
 
 The [source smoke](../desktop/tests/renderer-launch.smoke.cjs) creates and
@@ -32,8 +34,9 @@ and the original app again, closing each process before the next. It checks
 the sandbox, preload, authentication, asset origin, keyboard focus and return
 instructions. The Windows CI renderer job runs this sequence without Vite
 serving requests. CI does not yet run the
-[design smoke](../desktop/tests/renderer-design.smoke.cjs). Give it a folder
-argument to save screenshots. Its [synthetic fixture](fixture/main.tsx) builds
+[design smoke](../desktop/tests/renderer-design.smoke.cjs) or the
+[import smoke](../desktop/tests/renderer-import.smoke.cjs). Give either a folder
+argument to save screenshots. The design smoke's [synthetic fixture](fixture/main.tsx) builds
 into `.dist/` and is never part of the preview build.
 
 For a manual check in a fresh PowerShell session, keep the same scratch
@@ -46,8 +49,8 @@ npm --prefix desktop start -- --react-renderer
 npm --prefix desktop start
 ```
 
-Expect **Import** with no connection message. Select **Show how to return** to
-read the restart instructions. The second launch opens the usual Matching
+Expect **Import files** with no connection message. Open **Tools** and choose
+**Return to the original app** to read the restart instructions. The second launch opens the usual Matching
 view. Close this PowerShell session afterwards. Never copy or reset storage
 to change renderers. Finish or discard unsaved work before quitting.
 An existing instance keeps the Electron profile lock through shutdown.
@@ -64,6 +67,45 @@ Do not point an independent browser development backend at its data folder.
 - A missing or malformed heartbeat response shows a warning in the status bar.
   The preview retries after ten seconds and cancels pending work on unmount.
   If the service exited, quit and relaunch. This check never retries an edit.
+
+## Guided import
+
+[MatchingApp](src/MatchingApp.tsx) composes the matching steps and
+[src/import](src/import/) holds this one. Pass maintenance views through its
+`tools` prop and later steps through `steps`.
+
+| Task | Behavior | Compared with the original |
+| --- | --- | --- |
+| Check a bundle | One bundle and one instructor pool. Counts place each booking with swimmers in usable, held or excluded | Same preview route. The original has no single count |
+| Separate files | Native dialog, optional evidence file, or fill all from one bundle | Same selection and readiness rules |
+| Teaching history | Saved history by default. A file covers one run. Corrections apply to one run. Saving compares values first and has its own confirmation | Same rules, now on one page |
+| Profiles | Disputed permissions count as No until chosen. Saving file values is separate | Same rules |
+| Assessments | Linked by swimmer ID. A name and birth date match is only offered | Same file rules. Edit, restore and remove stay in the original |
+| Failed reads | The exporter's grouped retry results. Nothing contacts Jackrabbit | A failed capture is now named separately from an adapted need |
+
+Dated weekly plans stay in the original app. Synthetic files cannot prove that
+a real export is complete or that anyone attended.
+
+### Recover from a failure
+
+- A rejected file keeps the last checked import. Choose **Keep checked files** to
+  continue with it and its answers.
+- After a lost reply for separate files, the page reads the selection again and
+  shows what the service holds.
+- An answer refused as outdated keeps its dialog. Choose **Reload import**, then
+  answer again. Nothing is sent twice.
+- A reload keeps the checked import. File choices and unapplied changes are lost
+  and the status bar says so.
+- If assessments save but the open import cannot use them, choose **Check import
+  again**.
+
+### Roll back
+
+Close the preview and start without `--react-renderer`. The original app opens
+the same import. Undo a profile save in Manage Instructors and restore earlier
+assessments from their versions. A saved history update has no undo in either
+app. Import a corrected file and choose its values. The slice adds response
+fields only and no migration. Reverting its commits is enough to remove it.
 
 ## Launch and package boundaries
 
