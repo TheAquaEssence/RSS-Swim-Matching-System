@@ -19,6 +19,9 @@ from fastapi.routing import APIRoute
 from fastapi.templating import Jinja2Templates
 from pydantic import Field
 
+from backend import maintenance_contracts as wire
+from backend.api_contracts import operation
+from backend.edit_versions import StaleEdit, require_current
 from backend.request_validation import InvalidRequest, NonBlank, read_body
 from frontend.xai_dashboard.data_manager import DataManager, match_swimmer_ids
 from core.roster_scope import InputValidationError
@@ -40,6 +43,11 @@ class _ExplanationRoute(APIRoute):
         async def handle_explanation(request: Request):
             try:
                 return await handle(request)
+            except StaleEdit:
+                return JSONResponse(
+                    {"ok": False, "error": "A newer run is available. Reload the explanations."},
+                    status_code=409, headers=_NO_CACHE_HEADERS,
+                )
             except InputValidationError as exc:
                 raise HTTPException(status_code=400, detail=str(exc), headers=_NO_CACHE_HEADERS) from exc
 
@@ -98,6 +106,13 @@ def create_xai_router(
     def _dm() -> DataManager:
         return DataManager(get_job_dir())
 
+    def _open_run(run: str | None = None) -> tuple[DataManager, str]:
+        """Match indexes belong to one run, so a caller can name the run it listed."""
+        job_dir = get_job_dir()
+        name = Path(job_dir).name
+        require_current(run, name)
+        return DataManager(job_dir), name
+
     def _engine(dm: DataManager) -> WhatIfEngine:
         return WhatIfEngine(dm, source_dir=source_dir)
 
@@ -123,11 +138,11 @@ def create_xai_router(
     # GET API routes
     # ------------------------------------------------------------------
 
-    @router.get("/api/matches")
+    @router.get("/api/matches", **operation("decisions", wire.RunDecisions, error=wire.ExplanationError))
     def api_matches():
-        dm = _dm()
+        dm, name = _open_run()
         return JSONResponse(
-            {"ok": True, "summary": dm.summary,
+            {"ok": True, "run": name, "summary": dm.summary,
              "matches": dm.matches, "unassigned": dm.unassigned},
             headers=_NO_CACHE_HEADERS,
         )
@@ -147,9 +162,9 @@ def create_xai_router(
             headers=_NO_CACHE_HEADERS,
         )
 
-    @router.get("/api/match/{idx}")
-    def api_match_detail(idx: int):
-        dm = _dm()
+    @router.get("/api/match/{idx}", **operation("decision", wire.DecisionDetail, error=wire.ExplanationError))
+    def api_match_detail(idx: int, run: str | None = None):
+        dm, name = _open_run(run)
         match = dm.get_match(idx)
         if not match:
             return JSONResponse({"ok": False, "error": "Match not found"}, status_code=404)
@@ -162,15 +177,16 @@ def create_xai_router(
             breakdown = _engine(dm).score_group(swimmers, instructor)
 
         return JSONResponse(
-            {"ok": True, "match": match, "breakdown": breakdown,
+            {"ok": True, "run": name, "match": match, "breakdown": breakdown,
              **({"legacy_scoring": True} if dm.uses_legacy_scoring else {}),
              "swimmer": swimmers[0], "instructor": instructor},
             headers=_NO_CACHE_HEADERS,
         )
 
-    @router.get("/api/match/{idx}/alternatives")
-    def api_match_alternatives(idx: int):
-        dm = _dm()
+    @router.get("/api/match/{idx}/alternatives", **operation(
+        "decisionAlternatives", wire.DecisionAlternatives, error=wire.ExplanationError))
+    def api_match_alternatives(idx: int, run: str | None = None):
+        dm, name = _open_run(run)
         match = dm.get_match(idx)
         if not match:
             return JSONResponse({"ok": False, "error": "Match not found"}, status_code=404)
@@ -189,7 +205,8 @@ def create_xai_router(
 
         alternatives = engine.ranked_replacements(profiles, instr_id)
         return JSONResponse(
-            {"ok": True, "current": current_breakdown, "alternatives": alternatives[:5]},
+            {"ok": True, "run": name, "current": current_breakdown,
+             "alternatives": alternatives[:5]},
             headers=_NO_CACHE_HEADERS,
         )
 

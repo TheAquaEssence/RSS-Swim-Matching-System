@@ -9,6 +9,8 @@ from typing import TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend import maintenance_contracts as wire
+from backend.api_contracts import operation
 from backend.request_validation import NonBlank, read_body
 from backend.services.swimmer_review import correct_field
 from core.age import parse_day
@@ -65,7 +67,7 @@ def create_swimmers_router(services, save_settings):
                    for r in types.to_dict('records')]
         return frame, version, options
 
-    @router.get('/api/swimmers/current')
+    @router.get('/api/swimmers/current', **operation('runSwimmers', wire.RunSwimmers))
     def current():
         try:
             with state.settings_lock:
@@ -75,7 +77,7 @@ def create_swimmers_router(services, save_settings):
         except (ValueError, OSError, KeyError) as exc:
             return JSONResponse({'ok': False, 'error': str(exc)}, status_code=400, headers=headers)
 
-    @router.post('/api/swimmers/current')
+    @router.post('/api/swimmers/current', **operation('saveRunSwimmer', wire.RunSwimmers, SwimmerEdit))
     async def save(request: Request):
         body = await read_body(request, SwimmerEdit)
         try:

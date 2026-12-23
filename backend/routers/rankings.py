@@ -6,6 +6,9 @@ from typing import Callable, NotRequired, TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend import maintenance_contracts as wire
+from backend.api_contracts import Success, operation
+from backend.edit_versions import StaleEdit, digest, require_current
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
 from backend.services.rankings_editor import build_ranking_rows, draft_orders
 from backend.services.storage import read_csv_file, write_csv_file
@@ -52,6 +55,7 @@ class SwimmerRanking(TypedDict):
 class RankingsSave(Purpose):
     items: list[RankingItem]
     swimmer_types: list[SwimmerRanking]
+    version: NotRequired[NonBlank]
 
 
 def create_rankings_router(
@@ -63,7 +67,7 @@ def create_rankings_router(
 ) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/api/rankings_editor/load")
+    @router.post("/api/rankings_editor/load", **operation("loadRankings", wire.Rankings, Purpose))
     async def rankings_editor_load(request: Request):
         body = await read_body(request, Purpose)
         purpose = body["purpose"]
@@ -123,6 +127,7 @@ def create_rankings_router(
         return JSONResponse({
             "ok": True,
             "purpose": purpose,
+            "version": digest([rankings_rows, lookup_rows, types_rows]),
             "kind": config["kind"],
             "item_singular": config["item_singular"],
             "item_plural": config["item_plural"],
@@ -131,7 +136,7 @@ def create_rankings_router(
             "swimmer_types": swimmer_types_out,
         }, headers=no_cache_headers)
 
-    @router.post("/api/rankings_editor/save")
+    @router.post("/api/rankings_editor/save", **operation("saveRankings", Success, RankingsSave))
     async def rankings_editor_save(request: Request):
         body = await read_body(request, RankingsSave)
         purpose = body["purpose"]
@@ -152,7 +157,7 @@ def create_rankings_router(
         try:
             lookup_headers, lookup_rows = read_csv_file(get_edit_source(lookup_path))
             retired = {row[item_id_col].strip() for row in lookup_rows if is_retired(row)}
-            if retired:
+            if retired or "version" in body:
                 _, current_rows = read_csv_file(get_edit_source(rankings_path))
             _, types_rows = read_csv_file(types_path)
         except Exception:
@@ -161,6 +166,11 @@ def create_rankings_router(
                 status_code=500,
                 headers=no_cache_headers,
             )
+        try:
+            if "version" in body:
+                require_current(body["version"], digest([current_rows, lookup_rows, types_rows]))
+        except StaleEdit as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409, headers=no_cache_headers)
         try:
             updated_lookup_rows, rows, lookup_updated = build_ranking_rows(
                 items, swimmer_types, lookup_headers, lookup_rows, types_rows, item_id_col, item_name_col,

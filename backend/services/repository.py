@@ -61,11 +61,11 @@ class SqliteRepository:
     def list_sessions_with_counts(self, *, connection=None) -> list[dict]:
         return db.list_sessions_with_counts(connection=connection)
 
-    def rename_session(self, session_id: int, new_label: str) -> Optional[dict]:
-        return db.rename_session(session_id, new_label)
+    def rename_session(self, session_id: int, new_label: str, expected: Optional[str] = None) -> Optional[dict]:
+        return db.rename_session(session_id, new_label, expected)
 
-    def delete_session(self, session_id: int) -> bool:
-        return db.delete_session(session_id)
+    def delete_session(self, session_id: int, expected: Optional[str] = None) -> bool:
+        return db.delete_session(session_id, expected)
 
     # -- Instructors ----------------------------------------------------------
 
@@ -77,9 +77,9 @@ class SqliteRepository:
 
     def update_instructor(
         self, instructor_id: str, fields: dict, *, updated_by: Optional[str] = None,
-        retired: dict[str, set[str]] | None = None,
+        retired: dict[str, set[str]] | None = None, **expected: Optional[str],
     ) -> Optional[dict]:
-        return db.update_instructor(instructor_id, fields, updated_by=updated_by, retired=retired)
+        return db.update_instructor(instructor_id, fields, updated_by=updated_by, retired=retired, **expected)
 
     def count_instructors(self) -> int:
         return db.count_instructors()

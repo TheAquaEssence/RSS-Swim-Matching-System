@@ -28,23 +28,24 @@ export function validated<T>(schema: z.ZodType<T>, value: unknown, kind: "invali
 }
 
 type Operation = {
-  method: "POST" | "GET";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
   media?: "application/json" | "multipart/form-data";
   files?: string[];
 };
 
 type Input = {
-  path?: Record<string, string>;
+  path?: Record<string, string | number>;
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: Record<string, unknown> | undefined;
 };
 
 function address(op: Operation, input: Input) {
   const path = op.path.replace(/\{(\w+)\}/g, (_, key: string) => {
-    const part = input.path?.[key];
-    if (!part || !/^[a-zA-Z0-9_-]+$/.test(part)) throw new WorkflowError("invalid");
-    return part;
+    // Saved IDs may hold spaces or punctuation. A separator or dot segment could reach another route.
+    const part = String(input.path?.[key] ?? "");
+    if (!part || /[/\\\0]|^\.{1,2}$/.test(part)) throw new WorkflowError("invalid");
+    return encodeURIComponent(part);
   });
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(input.query ?? {})) {

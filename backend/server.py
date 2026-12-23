@@ -34,6 +34,9 @@ from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
 from backend import api_contracts, assessment_store
+from backend import maintenance_contracts as maintenance
+from backend.api_contracts import Success, operation
+from backend.edit_versions import StaleEdit, digest, require_current
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
 from backend.xai_router import create_xai_router
 from backend.csv_import import (
@@ -763,9 +766,10 @@ class ReferenceItem(TypedDict):
 
 class ReferenceSave(Purpose):
     items: list[ReferenceItem]
+    version: NotRequired[NonBlank]
 
 
-@api_router.post("/api/reference_table/load")
+@api_router.post("/api/reference_table/load", **operation("loadReference", maintenance.ReferenceTable, Purpose))
 async def reference_table_load(request: Request):
     state = _services_from_request(request).state
     body = await read_body(request, Purpose)
@@ -797,6 +801,7 @@ async def reference_table_load(request: Request):
     return JSONResponse({
         "ok": True,
         "purpose": purpose,
+        "version": digest(rows),
         "item_singular": config["item_singular"],
         "item_plural": config["item_plural"],
         "path": str(path),
@@ -807,7 +812,7 @@ async def reference_table_load(request: Request):
     }, headers=NO_CACHE)
 
 
-@api_router.post("/api/reference_table/save")
+@api_router.post("/api/reference_table/save", **operation("saveReference", Success, ReferenceSave))
 async def reference_table_save(request: Request):
     state = _services_from_request(request).state
     body = await read_body(request, ReferenceSave)
@@ -831,6 +836,10 @@ async def reference_table_save(request: Request):
         original_headers, existing_rows = read_csv_file(source)
     except (OSError, ValueError, csv.Error):
         return JSONResponse({"ok": False, "error": "Failed to read reference table"}, status_code=500, headers=NO_CACHE)
+    try:
+        require_current(body.get("version"), digest(existing_rows))
+    except StaleEdit as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=409, headers=NO_CACHE)
 
     id_col = config["id_col"]
     protected = purpose in {"personality_colors", "instructor_styles"}
@@ -918,7 +927,8 @@ def get_profile(request: Request, profile_type: str, profile_id: str):
 
 # -- Latest generation result ------------------------------------------------
 
-@api_router.get("/api/latest_generation_result")
+@api_router.get("/api/latest_generation_result", **operation(
+    "latestResult", maintenance.PriorResult | maintenance.NoResult))
 def api_latest_generation_result(request: Request):
     last_job_dir = _services_from_request(request).state.last_job_dir
     if not last_job_dir:
@@ -941,6 +951,7 @@ def api_latest_generation_result(request: Request):
 
     result_payload = expose_result_files(result_payload, job_path)
     result_payload["has_result"] = True
+    result_payload["run"] = job_path.name
 
     prepared_settings_path = job_path / "prepared_settings.json"
     if prepared_settings_path.exists():
@@ -1020,13 +1031,15 @@ def _instructor_file_response(state: ApplicationState, edit: ProfileSave | None 
     return JSONResponse({**payload, "colors": colors, "styles": styles}, headers=NO_CACHE)
 
 
-@api_router.post("/api/instructor_style_color_editor/load")
+@api_router.post("/api/instructor_style_color_editor/load", **operation(
+    "loadSourceProfiles", maintenance.SourceProfiles, EditorLoad, required=False))
 async def api_instructor_style_color_editor_load(request: Request):
     await read_body(request, EditorLoad, allow_bodyless=True)
     return _instructor_file_response(_services_from_request(request).state)
 
 
-@api_router.post("/api/instructor_style_color_editor/save")
+@api_router.post("/api/instructor_style_color_editor/save", **operation(
+    "saveSourceProfiles", maintenance.SourceProfiles, ProfileSave))
 async def api_instructor_style_color_editor_save(request: Request):
     body = await read_body(request, ProfileSave)
     updates = body["updates"]

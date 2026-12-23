@@ -520,14 +520,16 @@ class Settings(TypedDict):
     source_readiness: Ready | Blocked
     use_db_instructors: bool
     deselected_session_ids: list[int]
+    last_selected_files: dict[str, str]
+    default_files: dict[str, str]
 
 
 _operations: dict[str, tuple] = {}
 
 
-def operation(name, result, body=None, *, multipart=False, required=True, files=()):
+def operation(name, result, body=None, *, multipart=False, required=True, files=(), error=ApiError):
     """Record the types alongside their routes. Defer schema work until OpenAPI is requested."""
-    _operations[name] = (result, body, multipart, required, files)
+    _operations[name] = (result, body, multipart, required, files, error)
     return {"operation_id": name, "openapi_extra": {"x-renderer": True}}
 
 
@@ -541,13 +543,19 @@ def document(application):
         spec = original()
         components = spec.setdefault("components", {}).setdefault("schemas", {})
 
+        def define(name, value):
+            # Contracts live in several modules and share one namespace here.
+            if components.setdefault(name, value) != value:
+                raise ValueError(f"Two wire types are named {name}")
+
         @cache
         def schema(model):
             value = TypeAdapter(model).json_schema(ref_template="#/components/schemas/{model}")
-            components.update(value.pop("$defs", {}))
+            for name, item in value.pop("$defs", {}).items():
+                define(name, item)
             if isinstance(model, type):
                 name = model.__name__
-                components[name] = value
+                define(name, value)
                 return {"$ref": "#/components/schemas/" + name}
             return value
 
@@ -558,7 +566,7 @@ def document(application):
             for route in path.values():
                 if not route.get("x-renderer"):
                     continue
-                result, body, multipart, required, files = _operations[route["operationId"]]
+                result, body, multipart, required, files, failure = _operations[route["operationId"]]
                 responses = route["responses"]
                 if body:
                     media = "multipart/form-data" if multipart else "application/json"
@@ -572,7 +580,7 @@ def document(application):
                 else:
                     responses["200"].update(content(result))
                 for code in ("400", "401", "404", "409", "429", "500"):
-                    error = ChoiceRequired if result is Generation and code == "409" else ApiError
+                    error = ChoiceRequired if result is Generation and code == "409" else failure
                     responses[code] = dict(content(error), description="Request failed")
         return spec
 

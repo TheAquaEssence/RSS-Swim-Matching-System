@@ -7,6 +7,7 @@ unconfirmed candidate links never reach this store.
 from datetime import datetime, timezone
 
 from backend import db
+from backend.edit_versions import StaleEdit
 
 ORIGINS = ("import", "manual", "linked", "restored")
 _FIELDS = "assessment_id, swimmer_id, swimmer_type_id, assessment_date, updated_at, updated_by, origin, active"
@@ -49,7 +50,7 @@ def save(entries: list[dict], *, updated_by=None, expected: dict[str, int | None
                 row = con.execute("SELECT max(assessment_id * active), max(assessment_id) FROM swimmer_assessments "
                                   "WHERE swimmer_id = ?", (sid,)).fetchone()
                 if (row[0] or row[1]) != expected.get(sid):
-                    raise ValueError("Saved assessments changed. Preview the file again.")
+                    raise StaleEdit("Saved assessments changed. Preview the file again.")
             con.execute("UPDATE swimmer_assessments SET active = 0 WHERE swimmer_id = ?", (sid,))
             con.execute(
                 "INSERT INTO swimmer_assessments (swimmer_id, swimmer_type_id, assessment_date, updated_at, "
@@ -58,18 +59,22 @@ def save(entries: list[dict], *, updated_by=None, expected: dict[str, int | None
     return len(entries)
 
 
-def restore(swimmer_id: str, assessment_id: int, *, updated_by=None) -> bool:
+def restore(swimmer_id: str, assessment_id: int, *, updated_by=None, expected: dict[str, int | None] | None = None) -> bool:
     """Reuse an earlier version as a new one, so the history stays complete."""
     chosen = next((row for row in versions(swimmer_id) if row["assessment_id"] == assessment_id), None)
     if chosen is None:
         return False
-    save([dict(chosen, origin="restored")], updated_by=updated_by)
+    save([dict(chosen, origin="restored")], updated_by=updated_by, expected=expected)
     return True
 
 
-def deactivate(swimmer_id: str) -> bool:
+def deactivate(swimmer_id: str, expected: int | None = None) -> bool:
     """Match as Unknown and keep every version for restoring."""
     with db._db_lock, db._connect() as con:
+        active = con.execute("SELECT assessment_id FROM swimmer_assessments WHERE swimmer_id = ? AND active = 1",
+                             (swimmer_id,)).fetchone()
+        if active and expected is not None and active[0] != expected:
+            raise StaleEdit
         return con.execute("UPDATE swimmer_assessments SET active = 0 WHERE swimmer_id = ? AND active = 1",
                            (swimmer_id,)).rowcount > 0
 

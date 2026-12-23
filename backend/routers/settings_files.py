@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from backend import api_contracts as api
+from backend import maintenance_contracts as wire
 from backend.jackrabbit_standalone import stage_companion
 from backend.request_validation import Purpose, RecordId, read_body
 from backend.services.source_readiness import source_readiness
@@ -66,7 +67,8 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
         )
         return JSONResponse(response_payload, headers=deps.NO_CACHE)
 
-    @router.post("/api/settings/use_db_instructors")
+    @router.post("/api/settings/use_db_instructors", **api.operation(
+        "useSavedInstructors", wire.InstructorSource, DatabaseToggle))
     async def save_use_db_instructors(request: Request):
         """Toggle whether the solver reads instructors from the app database."""
         body = await read_body(request, DatabaseToggle)
@@ -170,7 +172,7 @@ def create_settings_files_router(deps: SettingsFilesDependencies) -> APIRouter:
             if snapshot:
                 shutil.rmtree(snapshot[0].parent, ignore_errors=True)
 
-    @router.post("/api/reset_file")
+    @router.post("/api/reset_file", **api.operation("resetFile", api.Success, Purpose))
     async def reset_file(request: Request):
         body = await read_body(request, Purpose)
         purpose = body["purpose"]

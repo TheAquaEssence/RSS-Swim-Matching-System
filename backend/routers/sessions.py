@@ -9,6 +9,9 @@ from typing import TYPE_CHECKING, Any, Callable, NotRequired, TypedDict
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend import maintenance_contracts as wire
+from backend.api_contracts import Success, operation
+from backend.edit_versions import StaleEdit
 from backend.history_reduction import HistoryConflict
 from backend.request_validation import NonBlank, read_body
 
@@ -22,6 +25,7 @@ class HistoricalPairings(TypedDict):
 
 class RenameSession(TypedDict):
     label: NonBlank
+    version: NotRequired[NonBlank]
 
 
 class PairingsImport(TypedDict):
@@ -91,7 +95,7 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
 
     # -- Historical pairings DB --------------------------------------------
 
-    @router.get("/api/historical_pairings")
+    @router.get("/api/historical_pairings", **operation("exportHistory", None, files=("text/csv",)))
     def api_get_historical_pairings():
         """Return accumulated historical pairings as a CSV attachment."""
         csv_text = deps.repository.load_historical_pairings_csv()
@@ -99,32 +103,37 @@ def create_sessions_router(deps: SessionsDependencies) -> APIRouter:
         hdrs["Content-Disposition"] = 'attachment; filename="historical_pairings.csv"'
         return Response(content=csv_text, media_type="text/csv", headers=hdrs)
 
-    @router.get("/api/sessions")
+    @router.get("/api/sessions", **operation("listTerms", wire.SavedTerms))
     def api_list_sessions():
         """List all recorded sessions with pairing counts, newest first."""
         return JSONResponse({"ok": True, "sessions": deps.repository.list_sessions_with_counts()}, headers=deps.NO_CACHE)
 
-    @router.patch("/api/sessions/{session_id}")
+    @router.patch("/api/sessions/{session_id}", **operation("renameTerm", Success, RenameSession))
     async def api_rename_session(session_id: int, request: Request):
         """Rename a session. Body: {"label": "New name"}."""
         body = await read_body(request, RenameSession)
         label = body["label"].strip()
         try:
-            updated = deps.repository.rename_session(session_id, label)
+            updated = deps.repository.rename_session(session_id, label, body.get("version"))
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=409, headers=deps.NO_CACHE)
         if updated is None:
             return JSONResponse({"ok": False, "error": "Session not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True, "session": updated}, headers=deps.NO_CACHE)
 
-    @router.delete("/api/sessions/{session_id}")
-    def api_delete_session(session_id: int):
+    @router.delete("/api/sessions/{session_id}", **operation("deleteTerm", Success))
+    def api_delete_session(session_id: int, version: str | None = None):
         """Delete a session and its pairings."""
-        if not deps.repository.delete_session(session_id):
+        try:
+            deleted = deps.repository.delete_session(session_id, version)
+        except StaleEdit as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=409, headers=deps.NO_CACHE)
+        if not deleted:
             return JSONResponse({"ok": False, "error": "Session not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True}, headers=deps.NO_CACHE)
 
-    @router.post("/api/history/import")
+    @router.post("/api/history/import", **operation(
+        "importHistory", wire.HistoryUpdateResult, wire.HistoryUpload, multipart=True))
     async def import_counted_history(request: Request):
         """Store an explicitly chosen history CSV without selecting it for a run."""
         try:

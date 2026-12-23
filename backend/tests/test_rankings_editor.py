@@ -136,6 +136,8 @@ def test_load_returns_complete_frontend_contract(client, files):
 
     first = {"client_key": "existing-01", "id": "01", "name": "First", "rank": 1}
     second = {"client_key": "existing-2", "id": "2", "name": "Second", "rank": 2}
+    version = loaded.pop("version")
+    assert len(version) == 64 and version == _load(client, files)["version"]
     assert loaded == {
         "ok": True,
         "purpose": files.purpose,

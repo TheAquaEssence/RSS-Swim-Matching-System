@@ -15,6 +15,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend import assessment_store as store
+from backend import maintenance_contracts as wire
+from backend.api_contracts import operation
+from backend.edit_versions import StaleEdit, digest, require_current
 from backend.request_validation import NonBlank, RecordId, read_body
 from backend.services.assessments import WRITES, read_roster, reconcile
 from backend.services.review_actions import personality_types
@@ -34,14 +37,21 @@ class Decision(TypedDict):
 class Manual(TypedDict):
     swimmer_type_id: NonBlank
     assessment_date: str
+    # The version the operator saw. Null means none was saved. Omitted by older clients.
+    expected_assessment_id: NotRequired[RecordId | None]
 
 
 class Restore(TypedDict):
     assessment_id: RecordId
+    expected_assessment_id: NotRequired[RecordId | None]
 
 
 class Delete(TypedDict):
     confirm: str
+
+
+def _expected(swimmer_id, body):
+    return {swimmer_id: body["expected_assessment_id"]} if "expected_assessment_id" in body else None
 
 
 def create_assessments_router(services, resolve) -> APIRouter:
@@ -82,25 +92,29 @@ def create_assessments_router(services, resolve) -> APIRouter:
     def respond(action):
         try:
             return action()
+        except StaleEdit as exc:
+            return error(str(exc), 409)
         except (ValueError, csv.Error) as exc:
             return error(str(exc))
         except (OSError, sqlite3.Error):
             return error("Cannot read or save local assessments. Check local storage.", 409)
 
-    @router.get("")
+    @router.get("", **operation("listAssessments", wire.Assessments))
     def current():
         return respond(lambda: JSONResponse(listing(), headers=headers))
 
-    @router.post("/import")
+    @router.post("/import", **operation(
+        "importAssessments", wire.AssessmentImport, wire.AssessmentUpload, multipart=True))
     async def import_file(request: Request):
         """Preview a file, or save the same reconciled result when apply is set."""
-        async with request.form(max_files=1, max_fields=2) as form:
+        async with request.form(max_files=1, max_fields=3) as form:
             upload = form.get("file")
             if not isinstance(upload, UploadFile) or not upload.filename:
                 return error("Select an assessment file.")
             suffix = Path(upload.filename).suffix.lower()
             data = await upload.read(MAX_BYTES + 1)
             decisions, apply = str(form.get("decisions", "{}")), form.get("apply") == "1"
+            expected = form.get("version")
         if not data or len(data) > MAX_BYTES or suffix not in (".csv", ".xlsx"):
             return error("Choose a nonempty CSV or XLSX file up to 5 MB.")
         try:
@@ -114,19 +128,23 @@ def create_assessments_router(services, resolve) -> APIRouter:
                 path.write_bytes(data)
                 text = read_tabular_file_text(path)
             saved, names = store.latest(), types()
-            outcomes, entries = reconcile(text, roster(), saved, names, chosen)
+            known = roster()
+            version = digest([known, saved, names])
+            if apply and expected is not None:
+                require_current(str(expected), version)
+            outcomes, entries = reconcile(text, known, saved, names, chosen)
             if apply and entries:
-                expected = {e["swimmer_id"]: saved.get(e["swimmer_id"], {}).get("assessment_id") for e in entries}
-                store.save(entries, expected=expected)
+                current = {e["swimmer_id"]: saved.get(e["swimmer_id"], {}).get("assessment_id") for e in entries}
+                store.save(entries, expected=current)
             for item in outcomes:
                 for key in ("incoming", "saved"):
                     if key in item:
                         item[key] = names.get(item[key], item[key])
-            return JSONResponse(dict(outcomes=outcomes, saving=len(entries), applied=apply,
+            return JSONResponse(dict(outcomes=outcomes, saving=len(entries), applied=apply, version=version,
                                      lines=sum(o["status"] in WRITES for o in outcomes)), headers=headers)
         return await run_in_threadpool(respond, work)
 
-    @router.get("/{swimmer_id}")
+    @router.get("/{swimmer_id}", **operation("assessmentVersions", wire.AssessmentVersions))
     def history(swimmer_id: str):
         def work():
             names = types()
@@ -135,7 +153,7 @@ def create_assessments_router(services, resolve) -> APIRouter:
                 headers=headers)
         return respond(work)
 
-    @router.post("/{swimmer_id}")
+    @router.post("/{swimmer_id}", **operation("saveAssessment", wire.Assessments, Manual))
     async def update(swimmer_id: str, request: Request):
         body = await read_body(request, Manual)
 
@@ -149,29 +167,30 @@ def create_assessments_router(services, resolve) -> APIRouter:
             if body["assessment_date"] and (day is None or day > date.today()):
                 raise ValueError("Check the assessment date.")
             store.save([dict(swimmer_id=swimmer_id, swimmer_type_id=body["swimmer_type_id"],
-                             assessment_date=day.isoformat() if day else "", origin="manual")])
+                             assessment_date=day.isoformat() if day else "", origin="manual")],
+                       expected=_expected(swimmer_id, body))
             return JSONResponse(listing(), headers=headers)
         return await run_in_threadpool(respond, work)
 
-    @router.post("/{swimmer_id}/restore")
+    @router.post("/{swimmer_id}/restore", **operation("restoreAssessment", wire.Assessments, Restore))
     async def restore(swimmer_id: str, request: Request):
         body = await read_body(request, Restore)
 
         def work():
-            if not store.restore(swimmer_id, body["assessment_id"]):
+            if not store.restore(swimmer_id, body["assessment_id"], expected=_expected(swimmer_id, body)):
                 return error("Version not found.", 404)
             return JSONResponse(listing(), headers=headers)
         return await run_in_threadpool(respond, work)
 
-    @router.post("/{swimmer_id}/deactivate")
-    def deactivate(swimmer_id: str):
+    @router.post("/{swimmer_id}/deactivate", **operation("deactivateAssessment", wire.Assessments))
+    def deactivate(swimmer_id: str, assessment_id: int | None = None):
         def work():
-            if not store.deactivate(swimmer_id):
+            if not store.deactivate(swimmer_id, assessment_id):
                 return error("No active assessment.", 404)
             return JSONResponse(listing(), headers=headers)
         return respond(work)
 
-    @router.delete("/{swimmer_id}")
+    @router.delete("/{swimmer_id}", **operation("deleteAssessment", wire.Assessments, Delete))
     async def delete(swimmer_id: str, request: Request):
         body = await read_body(request, Delete)
 

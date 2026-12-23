@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from backend.edit_versions import StaleEdit, digest, require_current
 from backend.history_reduction import (
     HistoryConflict, enrollment_rows, excluded_rows, history_csv, history_records, link_problems, numbered_rows,
 )
@@ -729,11 +730,12 @@ def list_sessions_with_counts(*, connection=None) -> list[dict]:
         item = dict(row)
         origins = item.pop("origins")
         item["sources"] = sorted(origins.split(",")) if origins else []
+        item["version"] = digest([item["label"], item["pairing_count"]])
         result.append(item)
     return result
 
 
-def rename_session(session_id: int, new_label: str) -> Optional[dict]:
+def rename_session(session_id: int, new_label: str, expected: Optional[str] = None) -> Optional[dict]:
     """Rename a session. Returns the updated row, or None if it doesn't exist.
 
     Raises ValueError when the label is empty or already used by another
@@ -749,6 +751,8 @@ def rename_session(session_id: int, new_label: str) -> Optional[dict]:
         ).fetchone()
         if row is None:
             return None
+        if expected is not None:
+            require_current(expected, _term_version(con, session_id))
         clash = con.execute(
             "SELECT id FROM sessions WHERE label = ? AND id != ?", (label, session_id)
         ).fetchone()
@@ -762,7 +766,15 @@ def rename_session(session_id: int, new_label: str) -> Optional[dict]:
     return dict(updated)
 
 
-def delete_session(session_id: int) -> bool:
+def _term_version(con: sqlite3.Connection, session_id: int) -> str:
+    """Identify one term and its relationships as listed to the operator."""
+    return digest([
+        con.execute("SELECT label FROM sessions WHERE id = ?", (session_id,)).fetchone()[0],
+        con.execute("SELECT COUNT(*) FROM pairings WHERE session_id = ?", (session_id,)).fetchone()[0],
+    ])
+
+
+def delete_session(session_id: int, expected: Optional[str] = None) -> bool:
     """Delete a session and all of its pairings. Returns False if not found."""
     with _db_lock, _connect() as con:
         row = con.execute(
@@ -770,6 +782,8 @@ def delete_session(session_id: int) -> bool:
         ).fetchone()
         if row is None:
             return False
+        if expected is not None:
+            require_current(expected, _term_version(con, session_id))
         con.execute("DELETE FROM pairings WHERE session_id = ?", (session_id,))
         con.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         con.commit()
@@ -969,7 +983,9 @@ def preview_instructors_import(
       warnings   — parse warnings (skipped/duplicate rows, name interpretations)
     """
     rows, warnings = parse_instructors_csv_text(csv_text, color_lookup, style_lookup)
-    existing = {i["instructor_id"]: i for i in list_instructors()}
+    with _connect() as con:
+        version = _profiles_version(con)
+        existing = {i["instructor_id"]: i for i in _all_instructors(con)}
 
     new_rows: list[dict] = []
     changed: list[dict] = []
@@ -1031,6 +1047,7 @@ def preview_instructors_import(
         "missing_from_csv": missing_from_csv,
         "total_rows": len(rows),
         "warnings": warnings,
+        "version": version,
     }
 
 
@@ -1040,7 +1057,7 @@ def apply_instructors_import(
     color_lookup: Optional[dict] = None,
     style_lookup: Optional[dict] = None,
     imported_by: Optional[str] = None,
-    *, connection=None, retired: dict[str, set[str]] | None = None,
+    *, connection=None, retired: dict[str, set[str]] | None = None, expected: Optional[str] = None,
 ) -> dict:
     """
     Upsert only the accepted instructor rows from the CSV into the DB.
@@ -1055,11 +1072,13 @@ def apply_instructors_import(
     cannot mark a profile complete without all required values.
 
     Before writing, the previous state of every affected row is snapshotted
-    into instructor_import_history so the import can be undone.
+    into instructor_import_history so the import can be undone. ``expected``
+    is the version returned by the preview and stops an outdated apply.
     Returns {"created": n, "updated": n, "history_id": id}.
     """
     rows, _ = parse_instructors_csv_text(csv_text, color_lookup, style_lookup, strict_ids=True)
-    return _apply_instructor_rows(rows, accepted, imported_by, connection=connection, retired=retired)
+    return _apply_instructor_rows(
+        rows, accepted, imported_by, connection=connection, retired=retired, expected=expected)
 
 
 def _write_imported_instructor(con: sqlite3.Connection, values: dict) -> None:
@@ -1112,7 +1131,7 @@ def save_profile_fields(
 
 def _apply_instructor_rows(
     rows: list[dict], accepted: list, imported_by: Optional[str],
-    *, connection=None, retired: dict[str, set[str]] | None = None,
+    *, connection=None, retired: dict[str, set[str]] | None = None, expected: Optional[str] = None,
 ) -> dict:
     rows_by_id = {r["instructor_id"]: r for r in rows}
 
@@ -1134,6 +1153,8 @@ def _apply_instructor_rows(
     previous_rows: list[dict] = []
 
     with _import_connection(connection) as con:
+        if expected is not None:
+            require_current(expected, _profiles_version(con))
         existing_ids = {
             r["instructor_id"] for r in con.execute("SELECT instructor_id FROM instructors").fetchall()
         }
@@ -1253,6 +1274,16 @@ def import_instructors_csv(csv_path: Path, *, retired: dict[str, set[str]] | Non
     return result["created"] + result["updated"]
 
 
+def _all_instructors(con: sqlite3.Connection) -> list[dict]:
+    rows = con.execute("SELECT * FROM instructors ORDER BY last_name, first_name").fetchall()
+    return [_instructor_row_to_dict(row) for row in rows]
+
+
+def _profiles_version(con: sqlite3.Connection) -> str:
+    """Identify every saved profile, so a reviewed import applies only to what was compared."""
+    return digest([list(row) for row in con.execute("SELECT * FROM instructors ORDER BY instructor_id")])
+
+
 def list_instructors(needs_update_only: bool = False) -> list[dict]:
     """Return all instructors, optionally filtered to those needing a profile update."""
     with _connect() as con:
@@ -1261,9 +1292,7 @@ def list_instructors(needs_update_only: bool = False) -> list[dict]:
                 "SELECT * FROM instructors WHERE profile_source != 0 ORDER BY last_name, first_name"
             ).fetchall()
         else:
-            rows = con.execute(
-                "SELECT * FROM instructors ORDER BY last_name, first_name"
-            ).fetchall()
+            return _all_instructors(con)
     return [_instructor_row_to_dict(r) for r in rows]
 
 
@@ -1281,13 +1310,15 @@ def update_instructor(
     fields: dict[str, Any],
     updated_by: Optional[str] = None,
     *, retired: dict[str, set[str]] | None = None,
+    **expected: Optional[str],
 ) -> Optional[dict]:
     """
     Update editable fields on an instructor row.
     Automatically recalculates used_default_profile and profile_source from
     the merged traits and qualifications. A qualification of None is not set.
     updated_by records who made the change (None when no operator name was
-    provided).
+    provided). When ``expected`` is supplied, raise StaleEdit unless it is the
+    stored updated_at value.
     Returns the updated instructor dict, or None if not found.
     """
     # Filter to allowed fields only
@@ -1304,6 +1335,8 @@ def update_instructor(
         ).fetchone()
         if existing is None:
             return None
+        if "expected" in expected and existing["updated_at"] != expected["expected"]:
+            raise StaleEdit
 
         for field in _QUALIFICATIONS:
             if field in allowed and allowed[field] not in (0, 1):

@@ -9,8 +9,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import Field
 
+from backend import maintenance_contracts as wire
+from backend.api_contracts import operation
 from backend.instructor_source_schema import retired_trait_ids
 from core.reference_values import reference_label
+from backend.edit_versions import StaleEdit
 from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.pool_readiness import pool_readiness
 from backend.services.resource_provisioner import DEFAULT_RESOURCE_FILES
@@ -39,6 +42,8 @@ class EditableFields(TypedDict, total=False):
 class InstructorEdit(EditableFields, total=False):
     operator: str
     updated_by: str
+    # The saved state the operator edited. Omitted by older clients.
+    expected_updated_at: str | None
 
 
 class CsvPreview(TypedDict):
@@ -53,6 +58,7 @@ class AcceptedInstructor(TypedDict):
 class ApplyImport(CsvPreview):
     accepted_ids: Annotated[list[NonBlank | AcceptedInstructor], Field(min_length=1)]
     operator: NotRequired[str]
+    version: NotRequired[NonBlank]
 
 
 class UndoImport(TypedDict, total=False):
@@ -137,7 +143,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
             return deps.import_instructors(csv_text)
         return csv_text, []
 
-    @router.get("/api/instructors")
+    @router.get("/api/instructors", **operation("listInstructors", wire.InstructorList))
     def api_list_instructors(needs_update: bool = False):
         """
         List all instructors from the DB.
@@ -145,7 +151,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         """
         return JSONResponse({"ok": True, "instructors": deps.repository.list_instructors(needs_update_only=needs_update)}, headers=deps.NO_CACHE)
 
-    @router.get("/api/instructors/export")
+    @router.get("/api/instructors/export", **operation("exportInstructors", None, files=("text/csv",)))
     def api_export_instructors(needs_update: bool = False, q: str = ""):
         """
         Download instructors as a CSV in the solver-compatible format.
@@ -167,7 +173,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
             headers={**deps.NO_CACHE, "Content-Disposition": f"attachment; filename={filename}"},
         )
 
-    @router.get("/api/instructors/stats")
+    @router.get("/api/instructors/stats", **operation("instructorStats", wire.StaffingStats))
     def api_instructor_stats():
         """
         Staffing overview from the instructors DB: total/complete profile counts,
@@ -184,7 +190,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                     entry["name"] = (names or {}).get(entry["id"], str(entry["id"]))
         return JSONResponse({"ok": True, **stats}, headers=deps.NO_CACHE)
 
-    @router.get("/api/instructors/pool-readiness")
+    @router.get("/api/instructors/pool-readiness", **operation("poolReadiness", wire.PoolReadiness))
     def api_pool_readiness():
         with deps._settings_lock:
             settings = deps.settings
@@ -209,7 +215,7 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
             return JSONResponse({"ok": False, "error": "Not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True, "instructor": instructor}, headers=deps.NO_CACHE)
 
-    @router.patch("/api/instructors/{instructor_id}")
+    @router.patch("/api/instructors/{instructor_id}", **operation("updateInstructor", wire.InstructorSaved, InstructorEdit))
     async def api_update_instructor(instructor_id: str, request: Request):
         """
         Update editable fields on an instructor.
@@ -225,17 +231,22 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         # 'operator' is attribution metadata, not an editable field
         operator = deps._operator_name(fields.pop("operator", None))
         fields.pop("updated_by", None)
+        expected = {"expected": fields.pop("expected_updated_at")} if "expected_updated_at" in fields else {}
         try:
             updated = deps.repository.update_instructor(
                 instructor_id, fields, updated_by=operator, retired=retired_trait_ids(*deps.trait_options()),
+                **expected,
             )
+        except StaleEdit as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409, headers=deps.NO_CACHE)
         except ValueError as exc:
             raise InvalidRequest(str(exc)) from exc
         if updated is None:
             return JSONResponse({"ok": False, "error": "Instructor not found"}, status_code=404, headers=deps.NO_CACHE)
         return JSONResponse({"ok": True, "instructor": updated}, headers=deps.NO_CACHE)
 
-    @router.post("/api/instructors/import/preview")
+    @router.post("/api/instructors/import/preview", **operation(
+        "previewInstructorImport", wire.ProfileImport, wire.ProfileUpload, multipart=True))
     async def api_preview_instructors_import(request: Request):
         """
         Dry-run an instructors CSV import against the DB.
@@ -268,7 +279,8 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
         preview["warnings"] = convert_warnings + preview.get("warnings", [])
         return JSONResponse({"ok": True, "csv": csv_text, **preview}, headers=deps.NO_CACHE)
 
-    @router.post("/api/instructors/import/apply")
+    @router.post("/api/instructors/import/apply", **operation(
+        "applyInstructorImport", wire.ProfileImportResult, ApplyImport))
     async def api_apply_instructors_import(request: Request):
         """
         Apply a previously previewed instructors import.
@@ -294,7 +306,10 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
                 style_lookup=refs["style_lookup"],
                 imported_by=deps._operator_name(body.get("operator")),
                 retired=refs["retired"],
+                expected=body.get("version"),
             )
+        except StaleEdit as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=409, headers=deps.NO_CACHE)
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400, headers=deps.NO_CACHE)
         except Exception as e:
@@ -302,12 +317,12 @@ def create_instructors_router(deps: InstructorsDependencies) -> APIRouter:
 
         return JSONResponse({"ok": True, **result}, headers=deps.NO_CACHE)
 
-    @router.get("/api/instructors/import/last")
+    @router.get("/api/instructors/import/last", **operation("lastInstructorImport", wire.LastProfileImport))
     def api_last_instructor_import():
         """Return the most recent undoable instructor import, or null."""
         return JSONResponse({"ok": True, "last_import": deps.repository.last_instructor_import()}, headers=deps.NO_CACHE)
 
-    @router.post("/api/instructors/import/undo")
+    @router.post("/api/instructors/import/undo", **operation("undoInstructorImport", wire.ProfileUndo, UndoImport))
     async def api_undo_instructors_import(request: Request):
         """
         Revert an instructor import (default: the most recent one).
