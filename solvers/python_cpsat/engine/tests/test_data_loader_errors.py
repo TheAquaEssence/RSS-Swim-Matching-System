@@ -103,13 +103,12 @@ def data_dirs(tmp_path):
 @pytest.mark.parametrize(("level", "age", "error"), [
     ("4", "10", None),
     ("5", "10", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1"),
-    ("4", "10.5", "Data validation failed:\nPair 1 exceeds maximum age difference: 2.5 > 2"),
-    ("5", "10.5", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1\n"
-                 "Pair 1 exceeds maximum age difference: 2.5 > 2"),
-    ("5", "", "Row 3: age is required"),
+    ("4", "10.5", None),
+    ("5", "10.5", "Data validation failed:\nPair 1 exceeds maximum skill-level difference: 2 > 1"),
+    ("4", "", None),
     ("", "10.5", "Row 3: skill_level is required"),
     ("", "", "Row 3: skill_level is required"),
-], ids=["at-limit", "level", "age", "level-before-age", "missing-age", "missing-level", "both-missing"])
+], ids=["at-limit", "level", "age-is-review-only", "level-with-age", "missing-age", "missing-level", "both-missing"])
 def test_legacy_pair_data_validation(data_dirs, level, age, error):
     data_dir, _, generated = data_dirs
     swimmers_path = os.path.join(generated, "swimmers.csv")
@@ -210,7 +209,7 @@ class TestFailSafeInputValidation:
     def _csv(generated: str, name: str) -> str:
         return os.path.join(generated, f'{name}.csv')
 
-    def test_missing_instructor_qualifications_default_false(self, data_dirs):
+    def test_missing_instructor_qualifications_stay_unknown(self, data_dirs):
         data_dir, _, generated = data_dirs
         path = self._csv(generated, 'instructors')
         frame = pd.read_csv(path).drop(columns=[
@@ -226,9 +225,9 @@ class TestFailSafeInputValidation:
 
         instructor = loader.instructors[1]
         assert instructor.can_teach_NL is True
-        assert instructor.can_teach_babies is False
-        assert instructor.can_teach_adults is False
-        assert instructor.can_teach_adapted is False
+        assert instructor.can_teach_babies is None
+        assert instructor.can_teach_adults is None
+        assert instructor.can_teach_adapted is None
 
     def test_blank_reference_metadata_is_allowed(self, data_dirs):
         data_dir, source, _ = data_dirs
@@ -340,7 +339,6 @@ class TestFailSafeInputValidation:
         ('second_age', 'second_level', 'message'),
         [
             (8, 5, 'maximum skill-level difference'),
-            (11, 3, 'maximum age difference'),
         ],
     )
     def test_pair_hard_constraint_violations_are_rejected(

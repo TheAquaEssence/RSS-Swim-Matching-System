@@ -65,10 +65,10 @@ def run_child(optimizer, cases, repeats):
     familiar = {}
     record = slot_quality.record_quality
 
-    def capture(plan, scores, eligible, outcome):
+    def capture(plan, scores, kept, eligible, outcome):
         familiar.update(count=len(eligible.keys() & outcome.chosen.items()),
                         options=sorted((e, o["gap"]) for e, o in eligible.items()))
-        record(plan, scores, eligible, outcome)
+        record(plan, scores, kept, eligible, outcome)
 
     slot_quality.record_quality = flow_priorities.record_quality = capture
     solve(make_slot("ordinary", 3, 0), optimizer)  # Load native code outside the timings.

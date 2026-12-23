@@ -10,7 +10,7 @@ The model maximizes total compatibility score while respecting hard constraints:
 - HC-1: Capacity (each instructor teaches at most one entity)
 - HC-2: Adapted routing (special needs swimmers -> adapted-capable instructors)
 - HC-3: Age categories (babies -> baby-capable, adults -> adult-capable)
-- HC-4: Pair compatibility (RSS level difference <= 1, age difference <= 2)
+- HC-4: Pair compatibility (RSS level difference <= 1)
 """
 
 from typing import Dict, List, Tuple
@@ -18,14 +18,13 @@ from ortools.sat.python import cp_model
 
 from core.scoring import CompatibilityScorer
 
-from .config import CPSAT, NOTES_BOOSTS
+from .config import CPSAT
 from .data_loader import DataLoader, EntityId, Instructor, Swimmer
 from .hard_constraints import (
     individual_candidate_is_feasible as _individual_candidate_is_feasible,
     instructor_is_qualified,
     pair_candidate_is_feasible as _pair_candidate_is_feasible,
 )
-from .notes_parser import notes_exclude_instructor, parse_notes
 from .phase1_continuity import _separate_swimmers
 
 
@@ -382,16 +381,8 @@ def _compute_all_scores(
     style_lookup = data_loader.get_style_code
 
     for swimmer in individuals:
-        parsed_notes = parse_notes(swimmer.notes or '')
         for instructor in instructors:
             score = scorer.score_match_value(swimmer, instructor, style_lookup)
-
-            # Apply P3 notes boosts
-            instr_name = f"{instructor.first_name} {instructor.last_name}"
-            if instr_name in parsed_notes.get('always', []):
-                score += NOTES_BOOSTS['always_bonus']
-            elif instr_name in parsed_notes.get('prefer', []):
-                score += NOTES_BOOSTS['prefer_bonus']
 
             # Cap score at 100
             score = min(score, 100.0)
@@ -399,24 +390,13 @@ def _compute_all_scores(
             scores[('individual', swimmer.swimmer_id, instructor.instructor_id)] = score
 
     for swimmer1, swimmer2 in pairs:
-        parsed1 = parse_notes(swimmer1.notes or '')
-        parsed2 = parse_notes(swimmer2.notes or '')
         pair_key = _get_pair_key(swimmer1, swimmer2)
         for instructor in instructors:
             pair_score, s1_score, s2_score = scorer.score_pair_match(
                 swimmer1, swimmer2, instructor, style_lookup
             )
 
-            # Apply P3 notes boosts (max of both swimmers' boosts)
-            instr_name = f"{instructor.first_name} {instructor.last_name}"
-            boost = 0
-            for parsed in [parsed1, parsed2]:
-                if instr_name in parsed.get('always', []):
-                    boost = max(boost, NOTES_BOOSTS['always_bonus'])
-                elif instr_name in parsed.get('prefer', []):
-                    boost = max(boost, NOTES_BOOSTS['prefer_bonus'])
-
-            pair_score = min(pair_score + boost, 100.0)
+            pair_score = min(pair_score, 100.0)
 
             scores[('pair', pair_key, instructor.instructor_id)] = pair_score
             pair_details[(pair_key, instructor.instructor_id)] = (
@@ -512,21 +492,6 @@ def _build_model(
         for instructor in instructors:
             if not all(instructor_is_qualified(swimmer, instructor) for swimmer in (swimmer1, swimmer2)):
                 model.Add(y[(pair_key, instructor.instructor_id)] == 0)
-
-    # P3/HC: Notes exclusions (avoid/never) prevent assignment
-    for swimmer in individuals:
-        if swimmer.notes:
-            for instructor in instructors:
-                if notes_exclude_instructor(swimmer.notes, instructor.name):
-                    model.Add(x[(swimmer.swimmer_id, instructor.instructor_id)] == 0)
-
-    for swimmer1, swimmer2 in pairs:
-        member_notes = [notes for notes in (swimmer1.notes, swimmer2.notes) if notes]
-        if member_notes:
-            pair_key = _get_pair_key(swimmer1, swimmer2)
-            for instructor in instructors:
-                if any(notes_exclude_instructor(notes, instructor.name) for notes in member_notes):
-                    model.Add(y[(pair_key, instructor.instructor_id)] == 0)
 
     # Quality floor: do not force legal but poor compatibility assignments.
     for swimmer in individuals:

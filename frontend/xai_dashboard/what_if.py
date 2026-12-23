@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from core.instructor_profile import TRAITS
 from core.reference_values import reference_label
 from core.entity_ids import EntityId
 from core.roster_scope import InputValidationError
@@ -16,8 +17,7 @@ from core.scoring.config import SCORING_WEIGHTS
 from frontend.xai_dashboard.data_manager import match_swimmer_ids
 from core.swimmer_types import find_non_response_swimmer_type_id
 from solvers.python_cpsat.engine.booking_scores import combine
-from solvers.python_cpsat.engine.notes_parser import notes_exclude_instructor
-from solvers.python_cpsat.engine.qualifications import qualification_gaps
+from solvers.python_cpsat.engine.qualifications import PERMISSIONS, qualification_gaps
 
 
 _QUALIFICATION_BLOCKERS = {"adapted": "adapted", "baby": "babies", "adult": "adults"}
@@ -98,8 +98,7 @@ class WhatIfEngine:
         if any(not profile for profile in profiles):
             return {"score": None, "detail": {}, "profile_missing": True}
         members = [self.score_swimmer_instructor(profile, instructor, scorer) for profile in profiles]
-        result = combine([m["score"] for m in members], [p.get("notes") for p in profiles],
-                         instructor.get("name", ""))
+        result = combine([m["score"] for m in members])
         if len(members) == 1:
             return {**members[0], **result}
         aggregation = ("insufficient_information", "one_assessed_member", "harmonic_mean")[result["assessed_count"]]
@@ -134,7 +133,7 @@ class WhatIfEngine:
                 else "Available qualified replacement (compatibility comparison)"
             )
             alternatives.append(scores)
-        alternatives.sort(key=lambda item: item["score"] or 0, reverse=True)
+        alternatives.sort(key=lambda item: (item["score"] is not None, item["score"] or 0), reverse=True)
         return alternatives
 
     def score_swimmer_instructor(self, swimmer_profile: Dict, instructor_profile: Dict,
@@ -149,6 +148,8 @@ class WhatIfEngine:
         )
         if type_id == self._unknown:
             return {"score": None, "detail": {}}
+        if not all(instructor_profile.get(key) not in (None, "") for key in TRAITS):
+            return {"score": None, "detail": {}, "traits_missing": True}
         pc_id = _profile_reference_id(instructor_profile["primary_color_id"], self._color_labels, "colour", frozen=frozen)
         sc_id = _profile_reference_id(instructor_profile["secondary_color_id"], self._color_labels, "colour", frozen=frozen)
         ps_id = _profile_reference_id(instructor_profile["primary_style_id"], self._style_labels, "style", frozen=frozen)
@@ -288,24 +289,23 @@ class WhatIfEngine:
         """Check which hard constraints block this swimmer-instructor pair."""
         blocked = []
         if swimmer.get("missing_information") or any(
-            swimmer.get(key) is None for key in ("has_special_needs", "skill_level", "swimmer_type_id")
+            swimmer.get(key) is None for key in ("skill_level", "swimmer_type_id")
         ):
             blocked.append('missing swimmer information')
-        if any(instructor.get(key) is None for key in ('can_teach_babies', 'can_teach_adults', 'can_teach_adapted')):
-            blocked.append('missing instructor qualifications')
-        if notes_exclude_instructor(swimmer.get('notes') or '', instructor.get('name') or ''):
-            blocked.append('excluded by swimmer notes')
         age = swimmer.get("age")
         if not isinstance(age, (int, float)) or not math.isfinite(age):
             age = None
         gaps = qualification_gaps(
             age=age,
-            has_special_needs=swimmer.get("has_special_needs"),
+            age_needs=tuple(needs) if (needs := swimmer.get("age_needs")) else None,
+            has_special_needs=swimmer.get("has_special_needs") is not False,
             can_teach_babies=instructor.get("can_teach_babies"),
             can_teach_adults=instructor.get("can_teach_adults"),
             can_teach_adapted=instructor.get("can_teach_adapted"),
         )
-        blocked.extend(_QUALIFICATION_BLOCKERS[gap] for gap in gaps)
-        if age is None:
-            blocked.append('missing swimmer age')
+        blocked.extend(
+            _QUALIFICATION_BLOCKERS[gap] if instructor.get(PERMISSIONS[gap]) is not None
+            else f"{gap} teaching permission unknown"
+            for gap in gaps
+        )
         return blocked

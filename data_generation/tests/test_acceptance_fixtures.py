@@ -45,7 +45,7 @@ def test_raw_needs_capture_and_request_are_distinct(tmp_path):
     assert normalized["0105"]["swimmer_type_id"] == "8"
 
 
-@pytest.mark.parametrize(("field", "value"), [("age", "15.9"), ("skill_level", "2")])
+@pytest.mark.parametrize(("field", "value"), [("skill_level", "1"), ("skill_level", "2")])
 def test_reject_invalid_pair_even_if_unassigned(tmp_path, field, value):
     from data_generation.acceptance_fixtures import generate
     from data_generation.reconcile_fixed_roster import validate_source

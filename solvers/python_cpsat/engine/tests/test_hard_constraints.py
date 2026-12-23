@@ -29,7 +29,6 @@ def _swimmer(
         skill_level=skill_level,
         age=age,
         has_special_needs=special_needs,
-        notes="",
     )
 
 
@@ -159,9 +158,9 @@ def test_hc3_rejects_unqualified_age_routing(swimmer, instructor):
 @pytest.mark.parametrize(("age", "level", "reasons"), [
     (9.0, 2, []),
     (9.0, 3, ["skill-level difference exceeds 1"]),
-    (10.0, 2, ["age difference exceeds 2 years"]),
-    (10.0, 3, ["skill-level difference exceeds 1", "age difference exceeds 2 years"]),
-], ids=["at-limit", "level", "age", "level-before-age"])
+    (10.0, 2, []),
+    (10.0, 3, ["skill-level difference exceeds 1"]),
+], ids=["at-limit", "level", "age-is-review-only", "level-with-age"])
 def test_hc4_final_validation_preserves_pair_reasons(age, level, reasons):
     swimmers = [
         _swimmer(1, age=7.0, skill_level=1),
@@ -182,30 +181,41 @@ def test_hc4_final_validation_preserves_pair_reasons(age, level, reasons):
     ]
 
 
-@pytest.mark.parametrize(("field", "operand_type"), [("skill_level", "int"), ("age", "float")])
-def test_final_pair_validation_rejects_unresolved_dimensions(field, operand_type):
+def test_final_pair_validation_rejects_an_unresolved_level():
     match = {"type": "pair", "swimmer_1_id": 1, "swimmer_2_id": 2, "instructor_id": 10}
-    incomplete = replace(_swimmer(2), **{field: None})
+    incomplete = replace(_swimmer(2), skill_level=None)
 
-    with pytest.raises(TypeError) as rejected:
+    with pytest.raises(ValueError, match="levels must be known"):
         validate_hard_constraints([match], [_swimmer(1), incomplete], [_instructor(10)])
 
-    assert str(rejected.value) == f"unsupported operand type(s) for -: '{operand_type}' and 'NoneType'"
+
+@pytest.mark.parametrize("missing", ["babies", "adults"])
+def test_unknown_age_needs_both_age_qualifications(missing):
+    match = {"type": "pair", "swimmer_1_id": 1, "swimmer_2_id": 2, "instructor_id": 10}
+    swimmers = [_swimmer(1), replace(_swimmer(2), age=None)]
+    validate_hard_constraints([match], swimmers, [_instructor(10)])
+    with pytest.raises(HardConstraintViolationError, match="HC-3"):
+        validate_hard_constraints([match], swimmers, [_instructor(10, **{missing: False})])
+
+
+def test_series_age_needs_override_the_displayed_age():
+    match = {"type": "individual", "swimmer_id": 1, "instructor_id": 10}
+    turning_adult = replace(_swimmer(1, age=17.8), age_needs=(False, True))
+    with pytest.raises(HardConstraintViolationError, match="HC-3"):
+        validate_hard_constraints([match], [turning_adult], [_instructor(10, adults=False)])
 
 
 @pytest.mark.parametrize("workflow", [fixed_class_workflow, phase2_cpsat], ids=["fixed", "legacy"])
-@pytest.mark.parametrize(("age", "level", "notes", "adapted", "eligible"), [
-    (10.0, 4, "", True, True),
-    (10.0, 4, "prefer I10 Test", True, True),
-    (10.0, 4, "never i10 test", True, False),
-    (10.0, 4, "always I10 Test", False, False),
-    (10.5, 4, "", True, False),
-    (10.0, 5, "", True, False),
-], ids=["at-limit", "preference", "exclusion", "qualification", "age", "level"])
-def test_pair_candidate_requires_both_members_and_pair_gaps(workflow, age, level, notes, adapted, eligible):
+@pytest.mark.parametrize(("age", "level", "adapted", "eligible"), [
+    (10.0, 4, True, True),
+    (10.0, 4, False, False),
+    (10.5, 4, True, True),
+    (10.0, 5, True, False),
+], ids=["at-limit", "qualification", "age-is-review-only", "level"])
+def test_pair_candidate_requires_both_members_and_pair_gaps(workflow, age, level, adapted, eligible):
     instructor = _instructor(10, adapted=adapted)
     first = _swimmer(1)
-    second = replace(_swimmer(2, age=age, skill_level=level, special_needs=True), notes=notes)
+    second = _swimmer(2, age=age, skill_level=level, special_needs=True)
     assert workflow._pair_candidate_is_feasible(first, second, instructor) is eligible
     assert workflow._pair_candidate_is_feasible(second, first, instructor) is eligible
 

@@ -61,7 +61,7 @@ def test_python_cpsat_wrapper_logs_success_and_failure(tmp_path, monkeypatch):
         "test_python_cpsat_wrapper_logging",
     )
 
-    swimmer = SimpleNamespace(swimmer_id=1, name="Alice", skill_level=3, age=7.0, has_special_needs=False)
+    swimmer = SimpleNamespace(swimmer_id=1, name="Alice", skill_level=3, age=7.0, age_needs=None, has_special_needs=False)
     instructor = SimpleNamespace(
         instructor_id=10,
         name="Coach One",
@@ -71,6 +71,7 @@ def test_python_cpsat_wrapper_logs_success_and_failure(tmp_path, monkeypatch):
     )
     loader = SimpleNamespace(
         classes={},
+        swimmers={1: swimmer},
         historical_pairings=[],
         color_rankings={},
         style_rankings={},

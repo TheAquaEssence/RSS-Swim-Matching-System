@@ -12,9 +12,10 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
+from core.age import assess
 from core.reference_values import is_retired
 from core.entity_ids import EntityId as EntityId
-from core.roster_scope import InputValidationError, validate_csv_shape
+from core.roster_scope import InputValidationError, parse_days, validate_csv_shape
 from core.scoring.ranking_loader import RankingTable, load_rankings, reference_ids
 from core.swimmer_types import coerce_swimmer_type_id
 from .config import DATA_VALIDATION
@@ -53,8 +54,8 @@ _DAY_ABBR = {
 
 
 def _normalize_day(day_str: str) -> str:
-    """Expand abbreviated day ('Mon') to full name ('Monday')."""
-    return _DAY_ABBR.get(day_str.strip(), day_str.strip())
+    """Expand abbreviated days ('Mon, Wed') to full names in calendar order."""
+    return _DAY_ABBR.get(day_str.strip()) or ", ".join(parse_days(day_str)) or day_str.strip()
 
 
 def _normalize_time(time_str: str) -> str:
@@ -189,9 +190,11 @@ def _optional_text(value) -> str:
     return str(value).strip() if _has_value(value) else ''
 
 
-def adapted_precaution(row):
-    """Only an explicitly staged unknown may proceed under the qualification guard."""
-    return row.get("adapted_precaution") == "1" and not row.get("has_special_needs", "").strip()
+def lesson_ages(row, booking):
+    """Assess dated or imprecise ages across the lessons. A plain entered age stays exact."""
+    if not any(str(row.get(key) or "").strip() for key in ("dob", "age_precision")):
+        return None
+    return assess(row, booking)
 
 
 def _coerce_bool(
@@ -220,6 +223,25 @@ def _coerce_bool(
     raise InputValidationError(
         f"Row {row_number}: {field_name} must be one of true/false, yes/no, or 1/0"
     )
+
+
+def _optional_age(row, row_number):
+    """An unknown age stays unknown and needs both age qualifications."""
+    if not _has_value(row['age']):
+        return None
+    return _required_float(row['age'], 'age', row_number, minimum=DATA_VALIDATION['min_age'],
+                           maximum=DATA_VALIDATION['max_age'])
+
+
+def _optional_needs(row, row_number):
+    """An unknown requirement stays unknown and needs an adapted-qualified instructor."""
+    if not _has_value(row['has_special_needs']):
+        return None
+    return _coerce_bool(row['has_special_needs'], 'has_special_needs', row_number)
+
+
+def _optional_permission(row, field, row_number):
+    return _coerce_bool(row[field], field, row_number) if _has_value(row.get(field)) else None
 
 
 def _require_columns(df: pd.DataFrame, columns: set[str], description: str) -> None:
@@ -268,10 +290,11 @@ class Swimmer:
     last_name: str
     swimmer_type_id: str
     skill_level: int
-    age: float
+    age: float | None
     has_special_needs: bool | None
-    notes: str
     pair_id: Optional[int] = None
+    # Baby and adult needs across every lesson. None uses the exact age above.
+    age_needs: Optional[Tuple[bool, bool]] = None
 
     @property
     def name(self) -> str:
@@ -284,19 +307,20 @@ class Instructor:
     instructor_id: EntityId
     first_name: str
     last_name: str
-    primary_color_id: str
-    secondary_color_id: str
-    primary_style_id: str
-    secondary_style_id: str
+    # None means unknown. Unknown traits have no score and unknown permissions never qualify.
+    primary_color_id: str | None
+    secondary_color_id: str | None
+    primary_style_id: str | None
+    secondary_style_id: str | None
     is_team_captain: bool
     can_teach_NL: bool
-    can_teach_babies: bool
-    can_teach_adults: bool
-    can_teach_adapted: bool
+    can_teach_babies: bool | None
+    can_teach_adults: bool | None
+    can_teach_adapted: bool | None
 
     @property
     def name(self) -> str:
-        return f"{self.first_name} {self.last_name}"
+        return f"{self.first_name} {self.last_name}".strip() or str(self.instructor_id)
 
 
 @dataclass
@@ -549,27 +573,21 @@ class DataLoader:
         for row_number, (_, row) in enumerate(df.iterrows(), start=2):
             instructor = Instructor(
                 instructor_id=_required_id(row['instructor_id'], 'instructor_id', row_number),
-                first_name=_required_text(row['first_name'], 'first_name', row_number),
-                last_name=_required_text(row['last_name'], 'last_name', row_number),
-                primary_color_id=_required_text(row['primary_color_id'], 'primary_color_id', row_number),
-                secondary_color_id=_required_text(row['secondary_color_id'], 'secondary_color_id', row_number),
-                primary_style_id=_required_text(row['primary_style_id'], 'primary_style_id', row_number),
-                secondary_style_id=_required_text(row['secondary_style_id'], 'secondary_style_id', row_number),
+                first_name=_optional_text(row['first_name']),
+                last_name=_optional_text(row['last_name']),
+                primary_color_id=_optional_text(row['primary_color_id']) or None,
+                secondary_color_id=_optional_text(row['secondary_color_id']) or None,
+                primary_style_id=_optional_text(row['primary_style_id']) or None,
+                secondary_style_id=_optional_text(row['secondary_style_id']) or None,
                 is_team_captain=_coerce_bool(
                     row.get('is_team_captain'), 'is_team_captain', row_number, default=False
                 ),
                 can_teach_NL=_coerce_bool(
                     row.get('can_teach_NL'), 'can_teach_NL', row_number, default=True
                 ),
-                can_teach_babies=_coerce_bool(
-                    row.get('can_teach_babies'), 'can_teach_babies', row_number, default=False
-                ),
-                can_teach_adults=_coerce_bool(
-                    row.get('can_teach_adults'), 'can_teach_adults', row_number, default=False
-                ),
-                can_teach_adapted=_coerce_bool(
-                    row.get('can_teach_adapted'), 'can_teach_adapted', row_number, default=False
-                ),
+                can_teach_babies=_optional_permission(row, 'can_teach_babies', row_number),
+                can_teach_adults=_optional_permission(row, 'can_teach_adults', row_number),
+                can_teach_adapted=_optional_permission(row, 'can_teach_adapted', row_number),
             )
             self.instructors[instructor.instructor_id] = instructor
 
@@ -607,26 +625,27 @@ class DataLoader:
                     minimum=DATA_VALIDATION['min_skill_level'],
                     maximum=DATA_VALIDATION['max_skill_level'],
                 ),
-                age=_required_float(
-                    row['age'],
-                    'age',
-                    row_number,
-                    minimum=DATA_VALIDATION['min_age'],
-                    maximum=DATA_VALIDATION['max_age'],
-                ),
-                has_special_needs=None if adapted_precaution(row) else _coerce_bool(
-                    row['has_special_needs'], 'has_special_needs', row_number
-                ),
-                notes=(
-                    str(row.get('notes')).strip()
-                    if _has_value(row.get('notes'))
-                    else ''
-                ),
+                age=_optional_age(row, row_number),
+                has_special_needs=_optional_needs(row, row_number),
                 pair_id=_optional_positive_int(
                     row.get('pair_id'), 'pair_id', row_number
                 ),
             )
             self.swimmers[swimmer.swimmer_id] = swimmer
+        self._age_rows = {str(row['swimmer_id']).strip(): row for row in df.to_dict('records')}
+
+    def _apply_lesson_ages(self, bookings) -> None:
+        """Check age against every lesson date of each swimmer's own booking."""
+        for row in bookings.to_dict('records'):
+            for field in ('swimmer_1_id', 'swimmer_2_id'):
+                sid = str(row.get(field) or '').strip()
+                swimmer = self.swimmers.get(sid) if sid else None
+                source = self._age_rows.get(sid)
+                facts = lesson_ages(source, row) if source else None
+                if not swimmer or not facts:
+                    continue
+                swimmer.age_needs = (facts.needs_baby, facts.needs_adult)
+                swimmer.age = facts.shown
 
     def _load_classes(self) -> None:
         """Load class templates from CSV."""
@@ -686,6 +705,7 @@ class DataLoader:
             self.classes[class_key] = cls
             if resolution_flags:
                 self.class_resolution_flags[cls.class_id] = list(resolution_flags)
+        self._apply_lesson_ages(df)
 
     def _load_historical_pairings(self) -> None:
         """Load historical swimmer-instructor pairings."""
@@ -721,26 +741,15 @@ class DataLoader:
         errors = []
 
         for instructor in self.instructors.values():
-            if instructor.primary_color_id not in self.personality_colors:
-                errors.append(
-                    f"Instructor {instructor.instructor_id} has invalid primary_color_id: "
-                    f"{instructor.primary_color_id}"
-                )
-            if instructor.secondary_color_id not in self.personality_colors:
-                errors.append(
-                    f"Instructor {instructor.instructor_id} has invalid secondary_color_id: "
-                    f"{instructor.secondary_color_id}"
-                )
-            if instructor.primary_style_id not in self.instructor_styles:
-                errors.append(
-                    f"Instructor {instructor.instructor_id} has invalid primary_style_id: "
-                    f"{instructor.primary_style_id}"
-                )
-            if instructor.secondary_style_id not in self.instructor_styles:
-                errors.append(
-                    f"Instructor {instructor.instructor_id} has invalid secondary_style_id: "
-                    f"{instructor.secondary_style_id}"
-                )
+            for field, known in (
+                ("primary_color_id", self.personality_colors), ("secondary_color_id", self.personality_colors),
+                ("primary_style_id", self.instructor_styles), ("secondary_style_id", self.instructor_styles),
+            ):
+                value = getattr(instructor, field)
+                if value is None and self.uses_fixed_class_rosters():
+                    continue  # Reviewed as an incomplete profile, never guessed.
+                if value not in known:
+                    errors.append(f"Instructor {instructor.instructor_id} has invalid {field}: {value}")
 
         for swimmer in self.swimmers.values():
             if swimmer.swimmer_type_id not in self.swimmer_types:
@@ -748,7 +757,7 @@ class DataLoader:
                     f"Swimmer {swimmer.swimmer_id} has invalid swimmer_type_id: "
                     f"{swimmer.swimmer_type_id}"
                 )
-            if not math.isfinite(swimmer.age) or not (
+            if swimmer.age is not None and not (
                 DATA_VALIDATION['min_age'] <= swimmer.age <= DATA_VALIDATION['max_age']
             ):
                 errors.append(
@@ -776,15 +785,9 @@ class DataLoader:
                 continue
             swimmer_1, swimmer_2 = pair_members
             for gap in pair_gaps(swimmer_1, swimmer_2):
-                if gap.field == "skill_level":
-                    errors.append(
-                        f"Pair {pair_id} exceeds maximum skill-level difference: "
-                        f"{gap.difference} > {gap.limit}"
-                    )
-                    continue
                 errors.append(
-                    f"Pair {pair_id} exceeds maximum age difference: "
-                    f"{gap.difference:g} > {gap.limit}"
+                    f"Pair {pair_id} exceeds maximum skill-level difference: "
+                    f"{gap.difference} > {gap.limit}"
                 )
 
         for cls in self.classes.values():

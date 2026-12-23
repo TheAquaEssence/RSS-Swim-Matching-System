@@ -8,14 +8,15 @@ import re
 from dataclasses import dataclass, field as dataclass_field
 from pathlib import Path
 
+from core.instructor_profile import NAMES, PROFILE_FIELDS, clean, missing_fields
+from core.reference_values import reference_label
 from core.roster_scope import InputValidationError, validate_single_slot
 from core.scoring.ranking_loader import reference_ids
 
 from .config import DATA_VALIDATION
 
 from .data_loader import (
-    adapted_precaution,
-    DataLoader, _coerce_bool, _reject_duplicate_keys, _require_columns,
+    DataLoader, lesson_ages, _coerce_bool, _reject_duplicate_keys, _require_columns,
     _required_float, _required_id, _required_int,
 )
 from .pairing_rules import pair_gaps
@@ -28,6 +29,7 @@ class ReviewSwimmer:
     age: float | None = None
     skill_level: int | None = None
     has_special_needs: bool | None = None
+    age_needs: tuple[bool, bool] | None = None
 
 
 @dataclass
@@ -36,44 +38,27 @@ class PartialRoster:
     swimmers: list = dataclass_field(default_factory=list)
     diagnostics: dict = dataclass_field(default_factory=dict)
     groups: dict = dataclass_field(default_factory=dict)
-    excluded_instructors: list = dataclass_field(default_factory=list)
+    incomplete_instructors: list = dataclass_field(default_factory=list)
     # Private profile data stays separate from unassigned results and reports.
     review_rows: dict = dataclass_field(default_factory=dict, repr=False)
 
 
-_INSTRUCTOR_NAMES = ("first_name", "last_name")
-_TRAITS = ("primary_color_id", "secondary_color_id", "primary_style_id", "secondary_style_id")
-_QUALIFICATIONS = ("can_teach_babies", "can_teach_adults", "can_teach_adapted")
+def _trait_tables(colors, styles):
+    reader = DataLoader("")
+    for trait, path in (("color", colors), ("style", styles)):
+        frame = reader._read_csv(path, f"instructor {trait} reference")
+        _require_columns(frame, {f"{trait}_id"}, f"instructor {trait} reference")
+        yield trait, frame.to_dict("records")
 
 
 def instructor_trait_ids(colors, styles):
     """Use the selected tables for preview and the frozen tables for matching."""
-    reader = DataLoader("")
-    result = {}
-    for trait, path in (("color", colors), ("style", styles)):
-        key = f"{trait}_id"
-        frame = reader._read_csv(path, f"instructor {trait} reference")
-        _require_columns(frame, {key}, f"instructor {trait} reference")
-        result[trait] = reference_ids(frame.to_dict("records"), key)
-    return result
+    return {trait: reference_ids(rows, f"{trait}_id") for trait, rows in _trait_tables(colors, styles)}
 
 
-def missing_instructor_fields(row, trait_ids):
-    """Use the same completion checks for Keep and worker eligibility."""
-    missing = [f for f in _INSTRUCTOR_NAMES if not str(row.get(f) or "").strip()]
-    for field in _TRAITS:
-        value = str(row.get(field) or "").strip()
-        if value not in trait_ids[field.split("_")[1]]:
-            missing.append(field)
-    for field in _QUALIFICATIONS:
-        try:
-            _coerce_bool(row.get(field), field, 0)
-        except ValueError:
-            missing.append(field)
-    if (str(row.get("profile_source", "")).strip() not in {"", "0"}
-            or str(row.get("used_default_profile", "")).strip().lower() not in {"", "0", "false", "no", "n"}):
-        missing.append("profile_completion")
-    return missing
+def instructor_trait_names(colors, styles):
+    return {trait: {row[f"{trait}_id"].strip(): reference_label(row, f"{trait}_name") for row in rows}
+            for trait, rows in _trait_tables(colors, styles)}
 
 
 def validate_membership(classes):
@@ -109,7 +94,7 @@ def validate_membership(classes):
     return membership
 
 
-def _review_swimmer(sid, row, number):
+def _review_swimmer(sid, row, number, booking=None):
     name = " ".join(row.get(f, "").strip() for f in ("first_name", "last_name")).strip()
     age = row.get("age", "").strip()
     level = row.get("skill_level", "").strip()
@@ -117,23 +102,22 @@ def _review_swimmer(sid, row, number):
     # Do not round fractional values into an RSS level through float conversion.
     if level and not re.fullmatch(r"[0-9]+(?:\.0+)?", level):
         raise InputValidationError(f"Swimmers row {number}: skill_level must be a whole RSS level")
+    supplied = _required_float(age, "age", number, minimum=DATA_VALIDATION["min_age"],
+                               maximum=DATA_VALIDATION["max_age"]) if age else None
+    facts = lesson_ages(row, booking)
     return ReviewSwimmer(
-        sid, name or sid,
-        _required_float(age, "age", number, minimum=DATA_VALIDATION["min_age"],
-                        maximum=DATA_VALIDATION["max_age"]) if age else None,
+        sid, name or sid, facts.shown if facts else supplied,
         _required_int(level, "skill_level", number, minimum=DATA_VALIDATION["min_skill_level"],
                       maximum=DATA_VALIDATION["max_skill_level"]) if level else None,
         _coerce_bool(needs, "has_special_needs", number) if needs else None,
+        (facts.needs_baby, facts.needs_adult) if facts else None,
     )
 
 
 def pair_problem(cid, first, second):
     # A missing field cannot hide a known violation of another constraint.
     for gap in pair_gaps(first, second, allow_missing=True):
-        label = "RSS level" if gap.field == "skill_level" else "age in years"
-        return (
-            f"Class {cid}: the difference in {label} between booked swimmers must be at most {gap.limit}"
-        )
+        return f"Class {cid}: the difference in RSS level between booked swimmers must be at most {gap.limit}"
 
 
 def _missing_information(reason, fields):
@@ -169,28 +153,26 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
             _required_id(value, key, number)
     swimmer_fields = ['first_name', 'last_name', 'age', 'skill_level', 'has_special_needs']
     _require_columns(swimmers, set(swimmer_fields), 'swimmers')
-    _require_columns(instructors, {*_INSTRUCTOR_NAMES, *_TRAITS, *_QUALIFICATIONS}, 'instructors')
+    # Unknown age and adapted needs restrict staffing instead of holding a booking.
+    required_fields = ['first_name', 'last_name', 'skill_level']
+    _require_columns(instructors, {*NAMES, *PROFILE_FIELDS}, 'instructors')
     by_id = {r['swimmer_id'].strip(): r for r in swimmers.to_dict('records')}
-    profiles = {sid: _review_swimmer(sid, row, number)
+    booked_in = {str(row.get(key, '')).strip(): row for row in classes.to_dict('records')
+                 for key in ('swimmer_1_id', 'swimmer_2_id')}
+    profiles = {sid: _review_swimmer(sid, row, number, booked_in.get(sid))
                 for number, (sid, row) in enumerate(by_id.items(), 2)}
-    missing = {sid: [f for f in swimmer_fields if not str(row[f]).strip()]
+    missing = {sid: [f for f in required_fields if not str(row[f]).strip()]
                for sid, row in by_id.items()}
     for sid, fields in missing.items():
-        if "has_special_needs" in fields and adapted_precaution(by_id[sid]):
-            fields.remove("has_special_needs")
         if "skill_level" in fields and by_id[sid].get("level_review"):
             fields.append(by_id[sid]["level_review"])
     trait_ids = instructor_trait_ids(*reference_paths)
-    usable_instructors = []
-    for row in instructors.to_dict('records'):
-        fields = missing_instructor_fields(row, trait_ids)
-        if fields:
-            result.excluded_instructors.append({
-                'instructor_id': row['instructor_id'], 'missing_fields': fields,
-                'flag_codes': ['missing_required_information'],
-            })
-        else:
-            usable_instructors.append(row['instructor_id'])
+    for index, row in instructors.iterrows():
+        # Everyone in the pool stays available. Only confirmed values count.
+        for name, value in clean(row, trait_ids).items():
+            instructors.loc[index, name] = value
+        if fields := missing_fields(row, trait_ids):
+            result.incomplete_instructors.append({'instructor_id': row['instructor_id'], 'missing_fields': fields})
 
     blocked = set()
     for index, row in classes.iterrows():
@@ -221,14 +203,10 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
                 result.diagnostics[sid] = diagnostic
             for f in ('swimmer_1_id', 'swimmer_2_id'):
                 classes.loc[index, f] = ''
-        elif not usable_instructors:
+        elif instructors.empty:
             # Retain membership for strict pair validation, even with no staff.
-            if instructors.empty:
-                reason = "No available instructors. Select an instructor pool for this slot."
-                fields = {"class": ["available_instructors"]}
-            else:
-                reason = "No supplied instructor has a complete profile. Review the missing instructor fields."
-                fields = {item["instructor_id"]: item["missing_fields"] for item in result.excluded_instructors}
+            reason = "No available instructors. Select an instructor pool for this slot."
+            fields = {"class": ["available_instructors"]}
             diagnostic = {"class_id": cid, **_missing_information(reason, fields)}
             result.groups[cid] = {"ids": ids, **diagnostic}
             for sid in ids:
@@ -239,18 +217,17 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
             result.diagnostics[sid] = _missing_information(
                 "Missing information: registered class membership", {sid: ["registered_class"]},
             )
-    review_fields = ['swimmer_id', *swimmer_fields, 'swimmer_type_id', 'notes', 'special_needs_details']
+    review_fields = ['swimmer_id', *swimmer_fields, 'swimmer_type_id', 'special_needs_details']
     for sid in sorted(blocked):
         result.swimmers.append(profiles.get(sid) or ReviewSwimmer(sid, sid))
         if sid in by_id:
             result.review_rows[sid] = {key: by_id[sid].get(key, '') for key in review_fields}
 
     swimmers = swimmers[swimmers['swimmer_id'].isin(membership - blocked)].copy()
-    instructors = instructors[instructors['instructor_id'].isin(usable_instructors)].copy()
     # Fixed membership replaces legacy pair_id. Keep optional fields available
     # to the profile exporter without inventing survey answers or capabilities.
     swimmers['pair_id'] = ''
-    for frame, fields in ((swimmers, ('notes', 'swimmer_type_id')),
+    for frame, fields in ((swimmers, ('swimmer_type_id',)),
                           (instructors, ('is_team_captain', 'can_teach_NL'))):
         for field_name in fields:
             if field_name not in frame:

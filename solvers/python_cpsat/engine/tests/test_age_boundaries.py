@@ -19,7 +19,7 @@ def _make_swimmer(sid=1, age=10.0, special_needs=False):
     return Swimmer(
         swimmer_id=sid, first_name=f"S{sid}", last_name="Test",
         swimmer_type_id=1, skill_level=3, age=age,
-        has_special_needs=special_needs, notes="", pair_id=None,
+        has_special_needs=special_needs, pair_id=None,
     )
 
 

@@ -11,8 +11,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from core.roster_scope import parse_days
+
 from .data_loader import Class, EntityId, Instructor, Swimmer
-from .notes_parser import notes_exclude_instructor
 from .pairing_rules import pair_gaps
 from .qualifications import Qualification, qualification_gaps
 
@@ -46,6 +47,7 @@ def instructor_qualification_gaps(
 ) -> tuple[Qualification, ...]:
     return qualification_gaps(
         age=swimmer.age,
+        age_needs=swimmer.age_needs,
         has_special_needs=swimmer.has_special_needs is not False,
         can_teach_babies=instructor.can_teach_babies,
         can_teach_adults=instructor.can_teach_adults,
@@ -74,11 +76,7 @@ def pair_constraint_violations(
     swimmer2: Swimmer,
 ) -> tuple[str, ...]:
     """Return HC-4 reasons that make two swimmers an illegal pair."""
-    return tuple(
-        f"skill-level difference exceeds {gap.limit}" if gap.field == "skill_level"
-        else f"age difference exceeds {gap.limit} years"
-        for gap in pair_gaps(swimmer1, swimmer2)
-    )
+    return tuple(f"skill-level difference exceeds {gap.limit}" for gap in pair_gaps(swimmer1, swimmer2))
 
 
 def pair_satisfies_constraints(swimmer1: Swimmer, swimmer2: Swimmer) -> bool:
@@ -86,12 +84,8 @@ def pair_satisfies_constraints(swimmer1: Swimmer, swimmer2: Swimmer) -> bool:
     return not pair_constraint_violations(swimmer1, swimmer2)
 
 
-def swimmer_excludes_instructor(swimmer: Swimmer, instructor: Instructor) -> bool:
-    return bool(swimmer.notes) and notes_exclude_instructor(swimmer.notes, instructor.name)
-
-
 def individual_candidate_is_feasible(swimmer: Swimmer, instructor: Instructor) -> bool:
-    return instructor_is_qualified(swimmer, instructor) and not swimmer_excludes_instructor(swimmer, instructor)
+    return instructor_is_qualified(swimmer, instructor)
 
 
 def pair_candidate_is_feasible(swimmer1: Swimmer, swimmer2: Swimmer, instructor: Instructor) -> bool:
@@ -168,12 +162,15 @@ def collect_hard_constraint_violations(
                 match_index,
             ))
         else:
-            capacity_key = _instructor_capacity_key(
+            # A recurring booking occupies its instructor on every listed weekday.
+            capacity_keys = _instructor_capacity_keys(
                 instructor_id,
                 match.get("class_id"),
                 class_lookup,
             )
-            previous_match = seen_instructor_slots.get(capacity_key)
+            previous_match = next(
+                (seen_instructor_slots[k] for k in capacity_keys if k in seen_instructor_slots), None
+            )
             if previous_match is not None:
                 violations.append(HardConstraintViolation(
                     "HC-1",
@@ -181,8 +178,8 @@ def collect_hard_constraint_violations(
                     f"{previous_match} and {match_index}",
                     match_index,
                 ))
-            else:
-                seen_instructor_slots[capacity_key] = match_index
+            for capacity_key in capacity_keys:
+                seen_instructor_slots.setdefault(capacity_key, match_index)
 
             for swimmer in resolved_swimmers:
                 for code in instructor_qualification_violations(swimmer, instructor):
@@ -285,21 +282,19 @@ def _class_lookup(
     return lookup
 
 
-def _instructor_capacity_key(
+def _instructor_capacity_keys(
     instructor_id: EntityId,
     class_id: EntityId | None,
     class_lookup: Mapping[object, Class],
-) -> tuple[Any, ...]:
+) -> list[tuple[Any, ...]]:
     class_obj = (
         class_lookup.get((class_id, instructor_id)) or class_lookup.get(class_id)
         if class_id is not None
         else None
     )
     if class_obj is None:
-        return (instructor_id, "unscheduled")
-    return (
-        instructor_id,
-        class_obj.day_of_week,
-        class_obj.start_time,
-        class_obj.end_time,
-    )
+        return [(instructor_id, "unscheduled")]
+    return [
+        (instructor_id, day, class_obj.start_time, class_obj.end_time)
+        for day in parse_days(class_obj.day_of_week) or (class_obj.day_of_week,)
+    ]

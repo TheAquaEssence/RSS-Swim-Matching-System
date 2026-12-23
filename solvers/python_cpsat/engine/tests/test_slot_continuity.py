@@ -109,17 +109,15 @@ def test_an_additional_claim_wins_after_an_equal_prefix():
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("reason", ["unavailable", "locked", "exclusion", "qualification"])
+@pytest.mark.parametrize("reason", ["unavailable", "locked", "qualification"])
 def test_partial_claim_never_bypasses_other_partner_or_lock(reverse, reason):
     returning, partner = _make_swimmer("01"), _make_swimmer("02")
     staff = [_make_instructor("A"), _make_instructor("B")]
     if reason in ("unavailable", "locked"):
         staff.pop(0)
-    elif reason == "qualification":
+    else:
         partner.has_special_needs = True
         staff[0].can_teach_adapted = False
-    else:
-        partner.notes = "never IA Test"
     members = [partner, returning] if reverse else [returning, partner]
     booking = Class("01", "Mon", "16:00", "16:30", None, *(s.swimmer_id for s in members))
     pairs = [(booking, *members)]
@@ -130,7 +128,7 @@ def test_partial_claim_never_bypasses_other_partner_or_lock(reverse, reason):
     assert not plan.ranks
     assert matches[0]["instructor_id"] == "B"
     expected = {"locked": "continuity_locked", "unavailable": "continuity_unavailable",
-                "exclusion": "continuity_excluded", "qualification": "continuity_blocked_by_adapted_capability"}
+                "qualification": "continuity_blocked_by_adapted_capability"}
     assert expected[reason] in plan.flags["02" if reason == "qualification" else "01"]
 
 

@@ -18,7 +18,8 @@ from .claim_plan import (
 from .config import CPSAT
 from .slot_flow import FlowSolver, Slot, value
 from .slot_quality import (
-    AVERAGE_LIMIT, SCALE, QualityOutcome, familiar_options, kept_scores, record_quality,
+    AVERAGE_LIMIT, SCALE, QualityOutcome, comparable_scores, familiar_options, kept_scores,
+    record_quality,
 )
 
 DRAW_BATCH = 16  # Powers of two per flow, well inside the cost range.
@@ -131,20 +132,20 @@ class FlowPriorities:
 
     def _optimize_quality(self, slot, kept):
         scores, plan, flow = self.scores, self.plan, self.flow
-        fixed, constant = kept_scores(kept)
+        fixed, _ = kept_scores(kept)
+        compared, assessed = comparable_scores(scores)
         staffed = {self.bookings[n] for n in np.flatnonzero(slot.required)}
-        active = [e for e in scores if e[0] in staffed and scores[e][1]]
+        active = [e for e in compared if e[0] in staffed]
         if not active:
             # No numerical decision. Canonical order resolves ties.
             return set(self._assignment(self._match(slot, np.zeros(self.shape, dtype=np.int64))).items())
-        assessed = {e[0]: len(scores[e][1]) for e in active}
-        count = len(fixed) + sum(assessed.values())
-        total = self._weights({e: scores[e][0] * assessed[e[0]] for e in active})
+        count = len(fixed) + sum(n for cid, n in assessed.items() if cid in staffed)
+        total = self._weights({e: compared[e][0] * assessed[e[0]] for e in active})
         cap = min(fixed, default=100 * SCALE)
         # Unassessed bookings never restrict the weakest score.
         weakest = np.full(self.shape, 100 * SCALE, dtype=np.int64)
         for edge in active:
-            weakest[self.row[edge[0]], self.column[edge[1]]] = min(scores[edge][1])
+            weakest[self.row[edge[0]], self.column[edge[1]]] = compared[edge][1]
 
         def lowest(match):
             rows = np.flatnonzero(match >= 0)
@@ -170,16 +171,19 @@ class FlowPriorities:
                 reached, balanced = middle, match
         minimum = floors[reached]
         slot = slot.only(weakest >= minimum)
-        fair_total = value(balanced, total)
 
         # Probe the full feasible set after fairness, without fixing the balanced
         # example or allowing a preference on one booking to shift another's limit.
         eligible = {}
         current = self._assignment(balanced)
-        for cid in sorted({e[0] for e in active if e in plan.familiar and e not in plan.ranks}):
+        for cid in sorted({e[0] for e in active
+                           if e in plan.familiar and e not in plan.ranks and scores[e][1]}):
             totals, possible = flow.forced(slot, total, balanced, self.row[cid])
             within = {self.staff[i] for i in np.flatnonzero(possible & (totals >= bound))}
-            choices = [e for e in active if e[0] == cid]
+            # Only measured scores can support a compatibility gap.
+            choices = [e for e in active if e[0] == cid and scores[e][1]]
+            if not any(e[1] in within for e in choices):
+                continue
             top = max(scores[e][0] for e in choices if e[1] in within)
             # Prefer the previous assignment as the comparator when it ties for best.
             alternative = current[cid] if scores[cid, current[cid]][0] == top else min(
@@ -190,9 +194,8 @@ class FlowPriorities:
             preferred = self._weights(dict.fromkeys(eligible, 1)).astype(bool)
             chosen = flow.best_with_most(slot, total, preferred, bound, balanced)
         assignment = self._assignment(chosen)
-        record_quality(plan, scores, eligible, QualityOutcome(
-            count, maximum + constant, original_minimum, minimum, fair_total + constant,
-            value(chosen, total) + constant, self._assignment(original), current, assignment))
+        record_quality(plan, scores, kept, eligible, QualityOutcome(
+            self._assignment(original), current, assignment, minimum > original_minimum))
         return set(assignment.items())
 
 

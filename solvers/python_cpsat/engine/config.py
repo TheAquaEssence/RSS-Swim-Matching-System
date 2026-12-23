@@ -74,7 +74,6 @@ AGE_THRESHOLDS = {
 
 PAIRING_CONSTRAINTS = {
     'max_level_diff': 1,    # Max RSS level difference for pairs
-    'max_age_diff': 2,      # Max age difference (years) for pairs
 }
 
 
@@ -87,14 +86,4 @@ DATA_VALIDATION = {
     'max_age': 100.0,
     'min_skill_level': 1,
     'max_skill_level': 12,
-}
-
-
-# =============================================================================
-# NOTES KEYWORD BOOSTS (P3 — applied in Phase 2 CP-SAT scoring)
-# =============================================================================
-
-NOTES_BOOSTS = {
-    'prefer_bonus': 15,   # Moderate boost for "prefer [name]"
-    'always_bonus': 40,   # Strong boost for "always [name]" (approaches continuity)
 }

@@ -24,8 +24,9 @@ the [manual](../USER_MANUAL.md) for staff actions.
   [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 - Block malformed files, duplicate membership and mixed slots.
 - **Hold an invalid pair together.** **HC-4** allows at most one
-  RSS level and two years of age difference. A known violation prevents assignment of that pair
-  even when another field is missing. Other eligible bookings can proceed. See
+  RSS level of difference. A known violation prevents assignment of that pair
+  even when another field is missing. Other eligible bookings can proceed.
+  An age gap over two years raises a warning and does not hold the pair. See
   [roster validation](../backend/tests/test_roster_validation.py).
 - **Missing information: only that booking waits.** The affected booking stays
   visible and unassigned. For example, if the second swimmer lacks a current RSS level,
@@ -34,10 +35,13 @@ the [manual](../USER_MANUAL.md) for staff actions.
   [roster validation](../backend/tests/test_roster_validation.py).
 - An unknown survey type uses the configured Non-Response ranking and raises
   `non_response_swimmer_type`. See [type normalization](../core/swimmer_types.py).
-  Unknown adapted needs require review. Keep descriptive needs separate from
-  instructor requests. Use **Edit swimmers** and rerun to apply corrections.
-- Only the supplied pool is available. Incomplete instructor profiles cannot
-  receive assignments. See [profile decisions](decisions.md#slot-availability-and-saved-profiles)
+  **Unknown needs restrict staffing.** Without a usable age, the booking needs
+  both baby and adult qualifications. Without a confirmed adapted answer, it
+  needs an adapted-qualified instructor. Neither classifies the swimmer.
+  Use **Edit swimmers** and rerun to apply corrections.
+- Only the supplied pool is available. Saved and supplied profiles merge field
+  by field. An unknown qualification rules an instructor out only for bookings
+  that need it. Missing colors or styles leave a match unscored. See [profile decisions](decisions.md#slot-availability-and-saved-profiles)
   and the [reference ranking checks](../core/scoring/tests/test_ranking_loader.py).
 
 ## Verification status
@@ -54,7 +58,7 @@ the [manual](../USER_MANUAL.md) for staff actions.
 In every phase, **HC-1** limits each instructor and each group to one assignment.
 **HC-2** requires adapted qualification for any swimmer needing adapted teaching.
 **HC-3** requires baby qualification below 2.5 years and adult qualification
-from age 18. Check both members. Notes, history and scores cannot waive these
+from age 18. Check both members. History and scores cannot waive these
 rules. The [fixed workflow](../solvers/python_cpsat/engine/fixed_class_workflow.py)
 checks the combined proposal before success.
 
@@ -78,21 +82,18 @@ checks the combined proposal before success.
    individual score. Then prefer familiar instructors within five points
    of the best feasible score for that booking. The limits never stack.
    The default assignment floor is zero.
-   Legal matches strictly below 50 after bonuses get `compatibility_below_50`.
+   Legal matches strictly below 50 get `compatibility_below_50`.
    Exactly 50 does not trigger the flag.
 
-## Requests and scores
+## Notes and scores
 
-Use full names and separate clauses with semicolons. `avoid`, `no` and
-`never` exclude the instructor for the whole booking, ignoring case.
-`prefer` and `always` use exact names. The strongest applicable bonus across
-assessed members applies once, capped at 100. Exclusions apply to both members. An `always` request cannot force
-an assignment. See the [parser](../solvers/python_cpsat/engine/notes_parser.py)
-and [request tests](../solvers/python_cpsat/engine/tests/test_notes_integration.py).
+General notes never affect Keep, eligibility, scores, flags or alternatives.
+Earlier versions read requests from them. Staff can record a restriction by
+choosing the instructor for a booking during review.
 
 Each job snapshots its selected reference files for matching and explainability.
 [Alternative comparisons](../backend/tests/test_matching_trust.py) check both
-members, exclusions and occupancy without changing the proposal.
+members and occupancy without changing the proposal.
 
 ## Review and exports
 
@@ -117,19 +118,18 @@ bookings against saved results, response and exports, including recovery.
 For fixed rosters, each entry in `unassigned_groups` includes `class_id`, its
 ordered member `ids`, and the shared `reason_code`, `reason` and
 `reason_details`. The same reason fields appear on each member's `unassigned`
-entry. The details use string IDs and omit request and needs text.
+entry. The details use string IDs and omit needs text.
 
 | Code | What the run established |
 | --- | --- |
 | `missing_required_information` | Required booking information or a usable pool is missing. The `missing_information` map identifies the missing fields. |
-| `qualification_failure` | No usable instructor meets the whole booking's qualifications. `requirements` lists gaps by qualification and swimmer. |
-| `request_exclusion` | Blocking requests rule out every qualified instructor. `blocking_swimmer_ids` identifies swimmers whose requests block qualified instructors. |
+| `qualification_failure` | No usable instructor meets the whole booking's qualifications. `requirements` lists gaps by qualification and swimmer. `unverified_instructors` lists people whose unknown permission, once confirmed, could staff the booking. |
 | `capacity_shortage` | At least one instructor is eligible and the entire usable pool is occupied. |
 | `competing_assignment` | Some of the usable pool is idle and every eligible instructor has another booking. `competing_assignments` lists the class IDs and the existing match types (`pre-assigned`, `continuity`, or `compatibility`). |
 | `below_min_auto_assign_score` | The run's configured score floor prevents each idle eligible instructor from being auto-assigned. |
 | `unassigned_with_eligible_instructor` | At least one idle instructor meets the booking requirements and score floor. The result provides no proven blocker. |
 
 Diagnosis uses the selected usable pool and completed assignments. It checks
-qualifications before exclusions and occupancy. It preserves specific
+qualifications before occupancy. It preserves specific
 missing-field reasons from validation. Recovery can still display older results
 with only a reason string. A successful proposal may contain zero assignments.

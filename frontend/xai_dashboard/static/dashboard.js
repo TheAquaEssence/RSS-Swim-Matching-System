@@ -1016,7 +1016,6 @@ function buildBreakdownTable(breakdown, labels) {
     }
     rows.push(['DIA Instructor', breakdown.is_dia ? 'Yes' : 'No']);
   }
-  if (breakdown.request_bonus) rows.push(['Request bonus', '+' + breakdown.request_bonus.toFixed(1)]);
 
   rows.forEach(([label, value]) => {
     const tr = document.createElement('tr');
@@ -1232,7 +1231,6 @@ function buildCombinedPills(allScores) {
       <span class="pill-instructor">${escapeHtml(s.instructor_name || '?')}</span>
       <span class="pill-score ${cls}">${val}</span>
       <span class="pill-label">out of 100</span>
-      ${s.request_bonus ? `<span class="alt-reason">Includes +${s.request_bonus.toFixed(1)} request bonus</span>` : ''}
       ${badge}
     </div>`;
   });

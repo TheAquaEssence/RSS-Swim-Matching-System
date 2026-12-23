@@ -126,10 +126,10 @@ def test_api_match_detail_includes_profiles(client):
     assert data["match"]["swimmer_name"] == "Alice"
 
 
-def test_legacy_scoring_is_flagged_when_request_caps_both_totals(client, sample_job_dir):
+def test_legacy_scoring_is_flagged_when_a_saved_total_was_capped(client, sample_job_dir):
     profile_path = sample_job_dir / "profiles.json"
     profiles = json.loads(profile_path.read_text(encoding="utf-8"))
-    profiles["swimmers"]["1"].update(swimmer_type_id=1, notes="prefer Coach A")
+    profiles["swimmers"]["1"].update(swimmer_type_id=1)
     profiles["instructors"]["10"].update(
         primary_color_id=1, secondary_color_id=1, primary_style_id=1, secondary_style_id=5,
     )
@@ -142,9 +142,9 @@ def test_legacy_scoring_is_flagged_when_request_caps_both_totals(client, sample_
 
     detail = client.get("/xai/api/match/0").json()
     assert detail["legacy_scoring"] is True
-    assert detail["match"]["compatibility_score"] == detail["breakdown"]["score"] == 100
+    assert detail["match"]["compatibility_score"] == 100
     assert detail["breakdown"]["color_score"] == 100
-    assert detail["breakdown"]["base_score"] == 96.16
+    assert detail["breakdown"]["score"] == 96.16
 
 
 @pytest.mark.parametrize(("expected_result", "color_id", "other_color_id", "stored_color_id"), [
@@ -307,7 +307,7 @@ def fixed_pair_job(sample_job_dir):
     return result_path, profile_path
 
 
-def test_pair_comparisons_use_production_aggregation_and_bonus(client, fixed_pair_job):
+def test_pair_comparisons_use_production_aggregation_without_notes(client, fixed_pair_job):
     before = [path.read_bytes() for path in fixed_pair_job]
     rankings = RankingLoader(SOURCE_DIR).load_all()
     scorer = CompatibilityScorer(*rankings)
@@ -316,15 +316,14 @@ def test_pair_comparisons_use_production_aggregation_and_bonus(client, fixed_pai
     args = ("2", "1", "1", "2", "1", "3", "NR")
     base, first, second = scorer.score_pair(*args)
     assert first != second
-    expected = base + 15
-    expected_tuned = tuned.score_pair(*args)[0] + 15
+    expected = base
+    expected_tuned = tuned.score_pair(*args)[0]
     detail = client.get("/xai/api/match/0").json()
     assert "swimmers" not in detail
     assert detail["swimmer"]["swimmer_id"] == "001"
     breakdown = detail["breakdown"]
     assert [member["score"] for member in breakdown["member_scores"]] == [first, second]
-    assert breakdown["base_score"] == base
-    assert breakdown["request_bonus"] == 15
+    assert not {"request_bonus", "base_score"} & breakdown.keys()
     assert breakdown["score"] == expected
     assert client.get("/xai/api/match/0/alternatives").json()["current"]["score"] == expected
     comparison = client.post("/xai/api/what-if/tune", json={"weights": weights}).json()["results"][0]
@@ -356,7 +355,7 @@ def test_relax_preserves_other_blockers_and_fixed_booking(client, fixed_pair_job
     assert affected["instructor_id"] == 11
     assert affected["eligible"] is False
     assert affected["aggregation"] == "harmonic_mean"
-    remaining = {"excluded by swimmer notes", "adults", "instructor already assigned to another group"}
+    remaining = {"adults", "instructor already assigned to another group"}
     if missing_name:
         remaining.add("missing swimmer information")
     assert set(affected["blocked_by"]) == remaining | {"adapted"}

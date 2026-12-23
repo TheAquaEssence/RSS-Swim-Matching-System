@@ -40,15 +40,16 @@ def parse_days(text):
 
 
 def slot_key(row):
-    """Validate a class and return its normalized weekday and minute bounds."""
-    days = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+    """Validate a class and return its normalized weekdays and minute bounds.
+
+    Several weekdays share one text value because one fixed booking repeats on each.
+    """
     cid = str(row.get('class_id', '')).strip()
     if not cid.isascii() or not cid.isdigit():
         raise InputValidationError("Supply a numeric class_id for every booked group")
-    day_text = str(row.get('day_of_week', '')).strip().casefold()
-    day = next((d for d in days if day_text in (d.casefold(), d[:3].casefold())), None)
-    if day is None:
-        raise InputValidationError(f'Class {cid}: supply one valid day of week')
+    day = ", ".join(parse_days(row.get('day_of_week')))
+    if not day:
+        raise InputValidationError(f'Class {cid}: supply a valid day of week')
     times = []
     for field in ('start_time', 'end_time'):
         value = str(row.get(field, '')).strip().upper()
@@ -68,10 +69,14 @@ def slot_key(row):
 
 
 def validate_single_slot(rows):
+    """Every booking must compete at the same time on at least one common weekday."""
     slots = {slot_key(row) for row in rows}
     if not slots:
         raise InputValidationError("Supply at least one booked class in a single 30-minute slot")
-    if len(slots) > 1:
+    days = [set(parse_days(day)) for day, _, _ in slots]
+    if len({times[1:] for times in slots}) > 1 or any(
+        a.isdisjoint(b) for i, a in enumerate(days) for b in days[i + 1:]
+    ):
         descriptions = [f'{day} {start // 60:02d}:{start % 60:02d}–{end // 60:02d}:{end % 60:02d}'
                         for day, start, end in sorted(slots)]
         raise InputValidationError(

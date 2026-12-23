@@ -20,7 +20,6 @@ from .hard_constraints import (
     individual_candidate_is_feasible as _individual_candidate_is_feasible,
     pair_candidate_is_feasible as _pair_candidate_is_feasible,
     pair_satisfies_constraints,
-    swimmer_excludes_instructor as _notes_block_instructor,
 )
 from .booking_scores import score_members
 from .flow_priorities import solve_flow_priorities
@@ -129,9 +128,6 @@ def continuity_pass_fixed_rosters(
                 plan.flag(sid, "continuity_locked" if iid in locked else "continuity_unavailable")
                 continue
             instructor = pool[iid]
-            if any(_notes_block_instructor(s, instructor) for s in members):
-                plan.flag(sid, "continuity_excluded")
-                continue
             blocked = False
             for partner in members:
                 allowed, flags = _continuity_hc_check(partner, instructor)
@@ -509,8 +505,6 @@ def validate_fixed_matches(matches: List[Dict], loader: DataLoader) -> None:
                   else [match["swimmer_1_id"], match["swimmer_2_id"]])
         if actual != expected:
             raise RuntimeError("Fixed assignment changed booked swimmers")
-        if any(_notes_block_instructor(loader.swimmers[sid], loader.instructors[iid]) for sid in expected):
-            raise RuntimeError("Fixed assignment violates a swimmer exclusion")
     for booking in loader.classes.values():
         if booking.instructor_id is not None and assigned.get(booking.class_id) != booking.instructor_id:
             raise RuntimeError("Fixed assignment changed a kept instructor")
