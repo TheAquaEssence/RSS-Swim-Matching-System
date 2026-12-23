@@ -32,6 +32,12 @@ class Staging:
     pending: list[dict] = field(default_factory=list)
     links: list[dict] = field(default_factory=list)
     unscheduled: set[str] = field(default_factory=set)
+    # The shared workflow reviews recurring times and adjustments after parsing.
+    schedule_warnings: dict[str, str] = field(default_factory=dict)
+
+    def warn_schedule(self, cid, text):
+        self.schedule_warnings[text] = cid
+        self.warnings.append(text)
 
     @property
     def unready(self):
@@ -223,7 +229,7 @@ def _stage_classes(stage, files, rows, links):
         if any(f.status == "failed" for f in (item.start_date, item.end_date, item.registration_opens)):
             stage.warnings.append(f"Class {cid} — verify invalid or ambiguous date.")
         if len(item.schedule.meetings) != 1 or not item.schedule.meetings[0].verified:
-            stage.warnings.append(f"Class {cid} — verify ambiguous or derived schedule.")
+            stage.warn_schedule(cid, f"Class {cid} — verify ambiguous or derived schedule.")
         roster = item.roster
         if roster.status not in ("complete", "empty"):
             stage.held[cid] = f"roster {roster.status.replace('_', ' ')}"
@@ -288,7 +294,11 @@ def _stage_classes(stage, files, rows, links):
             row.update(instructor_id="", Instructors="")
         (ready if verified else stage.pending).append(row)
     for cid, reason in sorted(stage.unready.items()):
-        stage.warnings.append(f"Class {cid} held for review — {reason}.")
+        text = f"Class {cid} held for review — {reason}."
+        if cid in stage.held:
+            stage.warnings.append(text)
+        else:
+            stage.warn_schedule(cid, text)
     if CLASSES_FILE in files:
         _replace(files, CLASSES_FILE, [r for r in ready if r["Class ID"] not in excluded])
     if PAIRINGS_FILE in files:

@@ -25,6 +25,7 @@ HOLDS = {
     "multiple": "multiple unfinished RSS levels",
     "completed": "completed RSS only",
     "non_rss": "non-RSS evidence",
+    "no_parent": "no parent skill records",
     "conflict": "current RSS conflicts with booking",
     "pair": "RSS evidence could change pair eligibility",
 }
@@ -119,6 +120,9 @@ def resolve(evidence, class_id, class_name):
             return provisional("booked_completed") if booked else Level(None, "completed", hold="completed")
         if records:
             return Level(None, "other", hold="non_rss")
+        # A complete history can contain only subskills, which pack_skills omits.
+        if evidence["capture"] != "empty":
+            return Level(None, "no_parent", hold="no_parent")
         return provisional("booked_empty") if booked else Level(None, "empty", hold="unconfirmed")
     if len(active) == 1:
         level, = active

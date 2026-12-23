@@ -238,3 +238,26 @@ def test_staff_can_clear_an_unknown_requirement(client):  # noqa: F811
     after = apply(client, base, propose(client, base, "regenerate", scope))
     assert after[0]["results"]["000201"]["instructor"]
     assert not texts(after[0]["results"]["000201"], "support/")
+
+
+def test_import_summary_counts_held_bookings_and_each_unresolved_member(client):  # noqa: F811
+    bundle = people(v3([dict(name="Lesson", members=["000101", "000102"], size=2),
+                        dict(members=["000103"]), dict(members=["000104"]), dict(members=["000105"])]),
+                    s101=dict(skills=[]), s102=dict(skills=[skill(2, attained=True)]),
+                    s103=dict(skills=[skill(4, subskill="Synthetic")]),
+                    s104=dict(skills=[skill(i, class_id="000203") for i in (3, 4)]),
+                    s105=dict(skills=[]))
+    base, slots = run(client, bundle)
+    slot, = slots
+    assert slot["held"] == 3 and slot["assigned_groups"] == 1
+    assert slot["rss"]["000105"]["source"] == "booked_empty"
+    assert slot["rss"]["000103"]["source"] == "no_parent"
+    summary = client.get(base + "/import-summary").json()
+    item, = [item for group in summary["groups"] for item in group["items"] if item["code"] == "level_hold"]
+    assert item["count"] == 3
+    assert item["breakdown"]["bookings"] == {"empty + nonempty": 1, "nonempty": 2}
+    assert sum(item["breakdown"]["members"].values()) == 4
+    for reason in ("verified empty history", "completed RSS only", "no parent skill records",
+                   "multiple unfinished levels linked to booking"):
+        assert "1 " + reason in item["assumption"]
+    assert "00010" not in item["assumption"]

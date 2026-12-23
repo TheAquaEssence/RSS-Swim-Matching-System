@@ -180,3 +180,52 @@ def test_import_leaves_the_exporter_file_and_saved_profiles_alone(client, tmp_pa
     before = path.read_bytes()
     run(client, path.read_text(encoding="utf-8"), pool(ALL, ALL))
     assert path.read_bytes() == before and not db.list_instructors() and not db.list_sessions()
+
+
+def test_post_run_comparison_uses_withheld_references_and_both_partners(client, tmp_path):  # noqa: F811
+    from data_generation.compare_reassign import compare_reassign
+
+    bundle = people(v3([dict(members=["000101", "000102"], size=2), dict(members=["000103"])]),
+                    s102=dict(disabilities="captured"))
+    slot, = run(client, bundle, pool((), ALL, ALL), history=HEADER + "000101,00301,Fall,3\n")
+    job, = [f.parent for f in tmp_path.rglob("classes_eligible.csv")]
+    before = (job / "result.json").read_bytes()
+    assert slot["results"]["000201"]["instructor"] == "00301"
+    pair = ["000102", "000101"]
+    counts = compare_reassign(job, {"000201": (pair, "00300"), "000202": (["000101"], "00301")})
+    assert counts["different"] == counts["requires_adapted"] == counts["chosen_familiar"] == 1
+    assert counts["excluded_missing_or_changed"] == 1
+    assert compare_reassign(job, {"000201": (pair, "00301")}) == {"same": 1}
+    assert compare_reassign(job, {"000201": (pair, "00302")})["unscored"] == 1
+    assert compare_reassign(job, {"000201": (pair, "00999")})["outside_pool"] == 1
+    assert (job / "result.json").read_bytes() == before
+
+
+def test_measured_tie_and_reassign_independence(client, tmp_path):  # noqa: F811
+    from backend.tests.test_assessments import sheet, upload
+    from backend.tests.test_slot_selection import preview
+    from data_generation.compare_reassign import compare_reassign
+
+    empty = v3([{}, {}])
+    staff = pool(ALL, ALL)
+    preview(client, empty, staff)
+    assert upload(client, sheet("000101,,,,1,2026-01-01", "000102,,,,1,2026-01-01"), apply=True)["applied"]
+    first, = run(client, empty, staff)
+    job, = [f.parent for f in tmp_path.rglob("classes_eligible.csv")]
+    reference = first["results"]["000202"]["instructor"]
+    assert compare_reassign(job, {"000201": (["000101"], reference)}) == {
+        "different": 1, "equal_score": 1, "reference_occupied": 1, "no_counted_history": 1, "equivalent_swap": 1,
+    }
+
+    def assign(rows):
+        rows[1][2] = reference
+
+    changed = json.loads(edit(empty, CLASSES_FILE, assign))
+    item = changed["evidence"]["classes"][0]
+    item["instructors"].update(status="captured", ids=[reference])
+    item["exported_instructor_ids"] = [reference]
+    second, = run(client, json.dumps(changed), staff)
+    assert second["existing"] and not first["existing"]
+    assert {k: b["instructor"] for k, b in first["results"].items()} == {
+        k: b["instructor"] for k, b in second["results"].items()
+    }

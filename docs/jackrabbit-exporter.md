@@ -113,8 +113,24 @@ requirement stays unknown and restricts matching to adapted-qualified staff.
 The existing v1 and unversioned blank-field review holds remain in place.
 Disabilities contains status and a reason category only.
 
-Phase 8A does not choose a current skill from candidates, calculate age at
-lesson dates, award purchased-type priority or suggest missing members.
+For a verified empty skill grid, `records_expected` must be zero in both
+the bundle and the student companion. A null count cannot verify an empty
+history. Re-export from a corrected reader if this check fails.
+
+In shared slot review, [staging](../backend/jackrabbit_staging.py) preserves
+capture status and packs parent records separately from the first displayed
+CSV skill. [Level resolution](../core/rss_level.py) uses the booked class ID,
+candidate states and explicit class levels. A complete history containing
+only subskills cannot establish an empty grid. [Review](../backend/services/swimmer_review.py)
+applies confirmations and checks possible pair outcomes before
+[roster validation](../solvers/python_cpsat/engine/partial_roster.py) holds
+the entire booking if either member lacks a level or the pair exceeds HC-4.
+The import summary's `level_hold.breakdown` contains only counts. Its
+booking buckets describe unresolved members only. A pair with both an empty
+and a nonempty unresolved history counts once under `empty + nonempty`.
+The member counts can exceed the booking count. Unsupported categories,
+unverified schedules and known pair-limit failures are separate checks.
+
 [Issue 146](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/146)
 still covers the broader correction, review, alternative-assignment and
 general-note changes. Keep v3 output disabled pending coordinated rollout.

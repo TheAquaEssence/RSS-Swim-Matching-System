@@ -46,6 +46,9 @@ def prepare_week(bundle_path, availability_path, profiles_path, monday, root, hi
         pool = {iid for iid, row in profiles.items() if available_for_slot(row)}
         reports = []
         found, notices, scope = detect_slots(bundle, pool, adjustments, categories)
+        if bundle.staging:
+            resolved = {cid for cid, schedule in scope.schedules.items() if not schedule.problem}
+            warnings = [w for w in warnings if bundle.staging.schedule_warnings.get(w) not in resolved]
         warnings.extend(notices)
         if summary is not None:
             summary.extend(scope.summary())

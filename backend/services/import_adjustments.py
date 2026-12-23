@@ -26,6 +26,7 @@ class Time(TypedDict):
 
 class Adjustment(TypedDict):
     version: str
+    uniform: NotRequired[list[str]]
     times: NotRequired[dict[str, Time | None]]
     placements: NotRequired[dict[str, list[str]]]
     categories: NotRequired[list[str]]
@@ -37,6 +38,8 @@ class Adjustment(TypedDict):
 def merge(existing, body, staff_review=(), swimmers=None):
     """A null time returns that booking to its source value."""
     merged = {key: dict(existing.get(key, {})) for key in ("times", "placements")}
+    uniform = set(existing.get("uniform", [])) | set(body.get("uniform", []))
+    merged["uniform"] = sorted(uniform - body.get("times", {}).keys())
     merged["profiles"] = {iid: dict(fields) for iid, fields in existing.get("profiles", {}).items()}
     for cid, value in body.get("times", {}).items():
         if value is None:
