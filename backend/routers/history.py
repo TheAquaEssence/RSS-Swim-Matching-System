@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
-from backend.history_reduction import HistoryConflict, history_csv
+from backend.history_reduction import HistoryConflict, excluded_rows, history_csv
 from backend.request_validation import RecordId, read_body
 from backend.routers.sessions import read_decisions
 from backend.services.run_history import Edit, coverage, merge_edits, relationships
@@ -61,7 +61,8 @@ def create_history_router(services, resolve) -> APIRouter:
             return error(str(exc))
         except (OSError, sqlite3.Error):
             return error("Cannot read history. Check the file and database, then try again.")
-        return JSONResponse({"ok": True, "outcomes": outcomes, "csv": text if not isinstance(upload, UploadFile) else ""},
+        return JSONResponse({"ok": True, "outcomes": outcomes, "notices": excluded_rows(text),
+                             "csv": text if not isinstance(upload, UploadFile) else ""},
                             headers=headers)
 
     @router.post("/relationships")

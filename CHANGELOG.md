@@ -5,6 +5,9 @@ All notable user-visible changes are recorded here. Versioning follows
 
 ## Unreleased
 
+- Keep confirmed teaching history when an archived enrollment link names another
+  term or instructor. Links stay listed for review and add no lessons.
+- List the reason, count and row numbers for invalid history and pairings rows.
 - Match fixed slots with minimum-cost flow in place of CP-SAT. The priority
   order is unchanged. When several instructors are exactly equal under every
   rule, the suggested instructor can differ from earlier versions.

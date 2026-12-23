@@ -11,6 +11,14 @@
 This file records current decisions transferred from dated audits and plans.
 Change a decision here only with an explicit reviewed rationale.
 
+## Confirmed history outranks enrollment links — 23 December 2026
+
+The owner approved this clarification. Unverified enrollment links stay stored
+and visible for review. They give no lesson credit or familiarity and never
+invalidate a swimmer's confirmed history, whatever term or instructor they name.
+Conflicts between confirmed records keep their existing rules. See
+[Decision 33](matching-spec.md#decision-33--shared-teaching-history).
+
 ## Phase 8 data decisions — 22 December 2026
 
 The [matching specification](matching-spec.md) records the approved

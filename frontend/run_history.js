@@ -173,6 +173,7 @@ window.HistoryTools = (() => {
       if (saving) actions.append(button("Save " + saving + " to saved history", "Save the reviewed history", () => guard(save)));
       actions.append(button("Close without saving", "Close the history update without saving", () => container.replaceChildren()));
       container.replaceChildren(node("p", "Nothing is saved yet." + (open ? " Undecided values keep the saved count." : "")),
+        ...(data.notices || []).map(text => node("p", text)),
         outcomes(data.outcomes, (ids, choice) => { for (const id of ids) decisions[id] = choice; guard(show); }), actions);
     }
     async function save() {
