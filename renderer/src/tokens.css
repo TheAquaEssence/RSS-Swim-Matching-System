@@ -1,0 +1,136 @@
+/* Shared design tokens. light-dark() follows the OS until data-theme is set. */
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/vendor/fonts/inter/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/vendor/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font-ui: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --text-small: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-section: 1rem;
+  --text-panel: 1.125rem;
+  --text-page: 1.375rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --page-gutter: 1.5rem;
+  --control-height: 2.125rem;
+  --radius-control: 0.4375rem;
+  --radius-surface: 0.625rem;
+
+  --nav: light-dark(#0c3c46, #081418);
+  --nav-ink: light-dark(#ffffff, #e7f1f1);
+  --nav-muted: light-dark(#bad3d7, #a6bcc0);
+  --nav-current: light-dark(#1d5662, #1a3a41);
+  --page: light-dark(#eef3f4, #0f1d21);
+  --surface: light-dark(#ffffff, #16282d);
+  --surface-muted: light-dark(#f4f8f8, #1c3136);
+  --line: light-dark(#dae3e5, #2a4248);
+  --control-line: light-dark(#7d9297, #7d989e);
+  --ink: light-dark(#10282e, #e7f1f1);
+  --muted: light-dark(#4a6067, #a6bcc0);
+  --accent: light-dark(#0a6270, #74d0d9);
+  --primary: light-dark(#0a6270, #127684);
+  --primary-hover: light-dark(#074e5a, #0e626e);
+  --primary-ink: #ffffff;
+  --selected: light-dark(#dff0f1, #1c434a);
+  --warning: light-dark(#7c4100, #f6c473);
+  --warning-surface: light-dark(#fff0d6, #3a2d15);
+  --danger: light-dark(#9e1f29, #ffa59c);
+  --danger-surface: light-dark(#fde9e8, #42201f);
+  --focus: light-dark(#0b4fb3, #a9ccff);
+  --backdrop: light-dark(rgb(8 30 36 / 50%), rgb(0 0 0 / 62%));
+  --overlay-shadow: 0 0.75rem 2.5rem rgb(4 20 26 / 28%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: var(--text-body) / 1.45 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--page);
+}
+
+:where(h1, h2, h3, p, ul, ol, dl, dd, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(ul, ol) {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.35;
+  font-weight: 650;
+}
+
+h1 {
+  font-size: var(--text-page);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: var(--text-section);
+}
+
+h3 {
+  font-size: var(--text-body);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+code {
+  font-family: var(--font-mono);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
