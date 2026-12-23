@@ -288,9 +288,11 @@ test("results that arrive during matching keep the open booking and add no polli
   expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Ari Alder");
   // One read for each set of finished slots. Progress alone asks for the state of the run.
   expect(server.calls.filter(path => path.endsWith("/review-evidence"))).toHaveLength(2);
+  // Completion advances the revision. Keep the booking open and load its new evidence.
+  data.evidence.slots[0]!.bookings["0101"]![0]!.name = "Ari Updated";
   server.set({ phase: "finished" });
   await waitFor(() => expect(main().textContent).not.toContain("Matching continues"), { timeout: 3000 });
-  expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Ari Alder");
+  await waitFor(() => expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Ari Updated"));
 });
 
 test("later work can add actions with the reason they are unavailable", async () => {
@@ -318,4 +320,44 @@ test("names slots by weekday and adds the term only when it is needed", () => {
   expect(names({}, { weekday: "Tuesday", weekdays: ["Tuesday"], finalized: true })).toEqual([["Monday", "2 unassigned"], ["Tuesday", "Finalized"]]);
   expect(names({ stale: true }, { term: "Spring", held: 1 })).toEqual([["Monday, Winter", "Outdated"], ["Monday, Spring", "1 held, 1 unassigned"]]);
   expect([0, 7, 31, 36, 60].map(ageText)).toEqual(["0 m", "7 m", "2 y 7 m", "3 y", "5 y"]);
+});
+
+test("a mismatched evidence version cannot label a current booking", async () => {
+  const data = example();
+  const server = serve(data);
+  server.handlers[`${WEEK}/review-evidence`] = () => ({ ...data.evidence, version: token(2) });
+  await start(server);
+  await shows("Swimmers are listed by ID");
+  expect(main().textContent).not.toContain("Ari Alder");
+  expect(summary().Compatibility).toBe("76.7%");
+});
+
+test("a held booking stays visible with its remedy but does not count as a staffing shortage", async () => {
+  const data = example();
+  const first = data.slots[0]!;
+  if (!first.exported) throw new Error("Expected a reviewed slot");
+  first.held = 1;
+  const reason = "Held for review. Check the booked pair.";
+  first.held_rosters = { "0103": { ids: ["003"], reason } };
+  first.results["0103"] = booking([], {
+    ...open("pair_limits", 0, [], reason),
+    issues: [issue("unassigned", "block", reason + " Verify membership.")],
+  });
+  await start(serve(data));
+  expect(views()).toEqual(["All bookings 5", "Needs attention 3", "Unassigned 1"]);
+  press(/^Cam Cedar/);
+  expect(panel().textContent).toContain("Held for review. Check the booked pair. Verify membership.");
+});
+
+test("fairness explains the service's minimum, average and displaced alternative", async () => {
+  const data = example();
+  const first = data.slots[0]!;
+  if (!first.exported) throw new Error("Expected a reviewed slot");
+  first.results["0101"]!.decisions = [{
+    code: "fairness", original_minimum: 45, minimum: 58, maximum_average: 71.5, average: 70,
+    alternative_instructor_id: "008", alternative_score: 80,
+  }];
+  await start(serve(data));
+  press(/^Ari Alder/);
+  expect(panel().textContent).toContain("Raised the lowest score in this slot from 45% to 58%. The slot average went from 71.5% to 70%. The alternative was Bea, 80%.");
 });
