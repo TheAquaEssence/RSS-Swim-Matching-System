@@ -6,7 +6,7 @@ import re
 from xml.sax.saxutils import escape
 
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
 
 from backend.services.booking_review import expected_bookings
 from backend.services.report_evidence import (
@@ -19,6 +19,7 @@ from backend.services.report_evidence import (
 from backend.services.review_actions import corrected_students
 from backend.services.slot_review import rows
 from backend.services.weekly_matching import slot_folder
+from core import age
 from core.roster_scope import parse_days
 
 SCHEDULE = (
@@ -48,6 +49,12 @@ TITLES = {
     "unassigned": "Unassigned bookings",
 }
 
+OUTCOMES = {
+    "draft": "Draft",
+    "incomplete": "Finalized · Incomplete",
+    "finalized": "Finalized",
+}
+
 
 def name(row):
     return " ".join((row.get("first_name", ""), row.get("last_name", ""))).strip()
@@ -55,6 +62,16 @@ def name(row):
 
 def number(value):
     return value if re.fullmatch(r"\d{1,3}(?:\.\d+)?", value or "") else ""
+
+
+def shown_age(student, booking):
+    """Use the age that Review shows: from the birth date on the first lesson, otherwise as recorded."""
+    facts = age.assess(student, booking)
+    if facts.source != "dob":
+        return number(student.get("age"))
+    months = int(facts.shown * 12 + 0.07)
+    # Staff qualifications change at two and a half, so young children keep a decimal.
+    return str(months // 12) if months >= 36 or months % 12 == 0 else f"{months * 10 // 12 / 10}"
 
 
 def booking_type(value, ids):
@@ -105,7 +122,8 @@ def slot_rows(root, slot, instructor, selected):
         entry = bookings.get(cid, {})
         invalid = cid in slot.get("invalid", {})
         iid = "" if invalid else entry.get("instructor", "")
-        if instructor is not None and iid != instructor:
+        blocked = any(i["level"] == "block" for i in entry.get("issues", ()))
+        if instructor is not None and (iid != instructor or cid in held or blocked):
             continue
         state = slot.get("review_state", "Draft · Incomplete")
         status = "Assigned" if iid else "Unassigned"
@@ -116,7 +134,7 @@ def slot_rows(root, slot, instructor, selected):
                 "unsupported": "Unsupported",
             }.get(slot["status"], "Pending")
             state = "Draft · Incomplete"
-        elif invalid or cid in held or any(i["level"] == "block" for i in entry["issues"]):
+        elif invalid or cid in held or blocked:
             status = "Held"
         if (
             slot.get("choices", {}).get(cid) == "keep"
@@ -128,6 +146,9 @@ def slot_rows(root, slot, instructor, selected):
             state = "Draft · Outdated"
         if slot["assigned_groups"] < slot["bookings"] and "Incomplete" not in state:
             state += " · Incomplete"
+        if instructor is not None:
+            # Open bookings elsewhere in the slot are not this instructor's business.
+            state = state.replace(" · Incomplete", "")
         row = dict(
             date=slot["date"]
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", slot["date"])
@@ -152,7 +173,7 @@ def slot_rows(root, slot, instructor, selected):
             prefix = f"swimmer_{n}_"
             row[prefix + "id"] = sid
             row[prefix + "name"] = name(student)
-            row[prefix + "age"] = number(student.get("age"))
+            row[prefix + "age"] = shown_age(student, classes.get(cid, {}))
         yield row, entry
 
 
@@ -191,6 +212,33 @@ def project(root, slots, kind, instructor=None, grouped=False, scope=None):
     return fields, [{key: str(row.get(key, "")) for key in fields} for row in records]
 
 
+def outcome(records):
+    """Say whether a report is a draft, or final with bookings still open."""
+    states = [row["review_state"] for row in records]
+    if not all(state.startswith("Finalized") for state in states):
+        return "draft"
+    return "incomplete" if any("Incomplete" in state for state in states) else "finalized"
+
+
+def summary(records):
+    """Count the same rows that the files contain."""
+    counts = dict(bookings=len(records), assigned=0, unassigned=0, held=0, unmatched=0)
+    for row in records:
+        counts[{"Assigned": "assigned", "Unassigned": "unassigned", "Held": "held"}.get(row["status"], "unmatched")] += 1
+    counts["draft"] = sum(not row["review_state"].startswith("Finalized") for row in records)
+    return counts
+
+
+def heading(row, grouped):
+    """Name the section of a row. Files and the preview use the same one."""
+    if not grouped:
+        return " ".join(row[k] for k in ("date", "weekday", "start"))
+    teacher = row["instructor_name"]
+    if row.get("instructor_id"):
+        teacher += " (" + row["instructor_id"] + ")"
+    return teacher or "Without an instructor"
+
+
 def csv_bytes(fields, records):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
@@ -203,10 +251,11 @@ def csv_bytes(fields, records):
     return output.getvalue().encode("utf-8")
 
 
-def pdf_bytes(kind, records, grouped):
+def pdf_bytes(kind, records, grouped, person=""):
     output = io.BytesIO()
     styles = getSampleStyleSheet()
-    title = TITLES[kind]
+    title = TITLES[kind] + (" for " + person if person else "")
+    state = OUTCOMES[outcome(records)] if records else ""
     doc = SimpleDocTemplate(
         output,
         title=title,
@@ -216,26 +265,27 @@ def pdf_bytes(kind, records, grouped):
         bottomMargin=40,
     )
     story = [
-        Paragraph(title, styles["Title"]),
+        Paragraph(escape(title), styles["Title"]),
         Paragraph(
             "1 booking" if len(records) == 1 else f"{len(records)} bookings",
             styles["Normal"],
         ),
+        *([Paragraph(state, styles["Normal"])] if state else []),
+        Spacer(1, 8),
     ]
-    previous = None
+    sections: list[tuple[str, list]] = []
     for row in records:
         when = " ".join(row[k] for k in ("date", "weekday", "start"))
         teacher = row["instructor_name"]
         if row.get("instructor_id"):
             teacher += " (" + row["instructor_id"] + ")"
-        heading = (teacher or "Without an instructor") if grouped else when
-        if heading != previous:
-            story.append(Paragraph(escape(heading), styles["Heading2"]))
-            previous = heading
+        section = heading(row, grouped)
+        if not sections or sections[-1][0] != section:
+            sections.append((section, []))
         label = [
             when if grouped else teacher,
             row.get("class_id"),
-            row["booking_type"],
+            "Type unknown" if row["booking_type"] == "Unknown" else row["booking_type"],
             row["status"],
             row["review_state"],
             row.get("lock_origin"),
@@ -264,12 +314,24 @@ def pdf_bytes(kind, records, grouped):
                         styles["Normal"],
                     )
                 )
-        story.append(KeepTogether([*block, Spacer(1, 8)]))
+        sections[-1][1].append([block])
+    # The page frame has its own 6-point padding on both sides.
+    width = doc.width - 12
+    for section, blocks in sections:
+        # The heading row repeats on every page. A booking moves whole unless it is longer than a page.
+        story.append(Table(
+            [[Paragraph(escape(section), styles["Heading2"])], *blocks],
+            colWidths=[width], repeatRows=1, splitInRow=1,
+            style=[("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                   ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                   ("VALIGN", (0, 0), (-1, -1), "TOP")],
+        ))
 
     def footer(canvas, document):
         canvas.saveState()
         canvas.setFont("Helvetica", 9)
-        canvas.drawString(36, 22, title)
+        # Each printed page says what it is, also when it is read alone.
+        canvas.drawString(36, 22, TITLES[kind] + (" · " + state if state else ""))
         canvas.drawRightString(document.pagesize[0] - 36, 22, f"Page {document.page}")
         canvas.restoreState()
 

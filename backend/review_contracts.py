@@ -79,3 +79,30 @@ class InstructorOptions(TypedDict):
     slot: Count
     booking: Key
     instructors: list[InstructorOption]
+
+
+class ReportCounts(TypedDict):
+    bookings: Count
+    assigned: Count
+    unassigned: Count
+    held: Count
+    # Pending, failed, blocked and unsupported bookings.
+    unmatched: Count
+    # Bookings in slots that are not finalized.
+    draft: Count
+
+
+class ReportRow(TypedDict):
+    # The heading above this row in the PDF.
+    section: str
+    # Every column of the CSV, before the spreadsheet formula guard.
+    values: dict[str, str]
+
+
+class ReportPreview(TypedDict):
+    version: Version
+    slots: list[Count]
+    fields: list[str]
+    counts: ReportCounts
+    outcome: Literal["draft", "incomplete", "finalized"]
+    rows: list[ReportRow]

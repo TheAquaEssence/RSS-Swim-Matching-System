@@ -666,7 +666,8 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 if running:
                     state.finish_generation()
 
-    def reviewed_download(batch, kind, extension, indices, grouped=False, instructor=None, scope=None):
+    def reviewed_records(batch, kind, indices, grouped=False, instructor=None, scope=None):
+        """Project the rows that both files and the preview use, or refuse."""
         report = batch["report"]
         if (report["phase"] in ("running", "stopping") or
                 report.get("source_job") and report["source_job"] != Path(state.last_job_dir or "").name):
@@ -677,58 +678,95 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             slots = [s for s in report["slots"] if s["index"] in indices]
             if not slots or len(slots) != len(indices):
                 return error("Choose current slots.", 409)
-            fields, records = review_reports.project(batch["root"], slots, kind, instructor, grouped, scope)
-            if extension == "pdf":
-                content = review_reports.pdf_bytes(kind, records, grouped)
-                mime = "application/pdf"
-            else:
-                content = review_reports.csv_bytes(fields, records)
-                mime = "text/csv"
+            return review_reports.project(batch["root"], slots, kind, instructor, grouped, scope)
         except (ValueError, KeyError, OSError, csv.Error, sqlite3.Error):
             return error("Could not verify the reviewed roster. Preview the inputs again.", 409)
+
+    def reviewed_download(batch, kind, extension, indices, grouped=False, instructor=None, scope=None):
+        found = reviewed_records(batch, kind, indices, grouped, instructor, scope)
+        if isinstance(found, Response):
+            return found
+        fields, records = found
+        if extension == "pdf":
+            person = records[0]["instructor_name"] if instructor is not None and records else ""
+            content = review_reports.pdf_bytes(kind, records, grouped, person)
+            mime = "application/pdf"
+        else:
+            content = review_reports.csv_bytes(fields, records)
+            mime = "text/csv"
         audience = "individual" if instructor is not None else "management"
         name = f"{audience}-{kind}.{extension}"
         return Response(content, media_type=mime,
                         headers={**headers, "Content-Disposition": f'attachment; filename="{name}"'})
 
-    @router.get("/{batch_id}/reports/{kind}.{extension}", **api.operation("downloadReport", None, files=("text/csv", "application/pdf")))
+    def report_scope(batch_id, kind, version, slots, layout, audience, instructor, finalized, selection):
+        """Resolve one report request against the displayed review, or refuse it."""
+        batch = workspace(batch_id)
+        report = batch.get("report", {})
+        if (report.get("id") != batch_id or not report.get("shared")
+                or report.get("version") != version):
+            return error("Review changed. Refresh the selection.", 409)
+        if kind not in review_reports.TITLES:
+            return error("Unknown report.", 404)
+        if layout not in ("time", "instructor") or (kind != "assignment" and layout != "time"):
+            return error("Choose an assignment layout.")
+        iid = None
+        if audience == "individual":
+            if (kind != "assignment" or instructor is None or not 0 <= instructor < len(report["pool"])):
+                return error("Choose one instructor for an assignment schedule.")
+            iid = report["pool"][instructor]
+        elif audience != "management" or instructor is not None:
+            return error("Choose the report audience.")
+        indices = set(range(len(report["slots"])))
+        scope = None
+        if selection is not None:
+            confirmed_version, token, scope = batch.get("export", (None, None, None))
+            if not scope or confirmed_version != version or token != selection or slots != "all":
+                return error("Preview the export selection again.", 409)
+            indices = set(scope)
+        elif slots != "all":
+            if not re.fullmatch(r"[0-9]{1,6}(?:,[0-9]{1,6})*", slots):
+                return error("Choose current slots.")
+            selected = {int(i) for i in slots.split(",")}
+            if not selected <= indices:
+                return error("Choose current slots.")
+            indices = selected
+        if finalized:
+            indices &= {s["index"] for s in report["slots"] if s.get("finalized") and not s.get("stale")}
+        return batch, indices, layout == "instructor", iid, scope
+
+    @router.get("/{batch_id}/reports/{kind}.{extension}", **api.operation("downloadReport", None, files=("text/csv", "application/pdf"), diagnostics=True))
     def report_file(batch_id: str, kind: api.ReportKind, extension: api.Extension, version: str,
                     slots: str = "all", layout: api.Layout = "time", audience: api.Audience = "management",
                     instructor: int | None = None, finalized: bool = False, selection: str | None = None):
         with lock:
-            batch = workspace(batch_id)
-            report = batch.get("report", {})
-            if (report.get("id") != batch_id or not report.get("shared")
-                    or report.get("version") != version):
-                return error("Review changed. Refresh the selection.", 409)
-            if kind not in review_reports.TITLES or extension not in ("csv", "pdf"):
+            found = report_scope(batch_id, kind, version, slots, layout, audience, instructor, finalized, selection)
+            if isinstance(found, Response):
+                return found
+            if extension not in ("csv", "pdf"):
                 return error("Unknown report.", 404)
-            if layout not in ("time", "instructor") or (kind != "assignment" and layout != "time"):
-                return error("Choose an assignment layout.")
-            iid = None
-            if audience == "individual":
-                if (kind != "assignment" or instructor is None or not 0 <= instructor < len(report["pool"])):
-                    return error("Choose one instructor for an assignment schedule.")
-                iid = report["pool"][instructor]
-            elif audience != "management" or instructor is not None:
-                return error("Choose the report audience.")
-            indices = set(range(len(report["slots"])))
-            scope = None
-            if selection is not None:
-                confirmed_version, token, scope = batch.get("export", (None, None, None))
-                if not scope or confirmed_version != version or token != selection or slots != "all":
-                    return error("Preview the export selection again.", 409)
-                indices = set(scope)
-            elif slots != "all":
-                if not re.fullmatch(r"[0-9]{1,6}(?:,[0-9]{1,6})*", slots):
-                    return error("Choose current slots.")
-                selected = {int(i) for i in slots.split(",")}
-                if not selected <= indices:
-                    return error("Choose current slots.")
-                indices = selected
-            if finalized:
-                indices &= {s["index"] for s in report["slots"] if s.get("finalized") and not s.get("stale")}
-            return reviewed_download(batch, kind, extension, indices, layout == "instructor", iid, scope)
+            batch, indices, grouped, iid, scope = found
+            return reviewed_download(batch, kind, extension, indices, grouped, iid, scope)
+
+    @router.get("/{batch_id}/report-preview/{kind}", **api.operation("previewReport", reviewed.ReportPreview, diagnostics=True))
+    def report_preview(batch_id: str, kind: api.ReportKind, version: str,
+                       slots: str = "all", layout: api.Layout = "time", audience: api.Audience = "management",
+                       instructor: int | None = None, finalized: bool = False, selection: str | None = None):
+        """List exactly the rows that both file formats would contain. Changes nothing."""
+        with lock:
+            found = report_scope(batch_id, kind, version, slots, layout, audience, instructor, finalized, selection)
+            if isinstance(found, Response):
+                return found
+            batch, indices, grouped, iid, scope = found
+            projected = reviewed_records(batch, kind, indices, grouped, iid, scope)
+            if isinstance(projected, Response):
+                return projected
+            fields, records = projected
+            return JSONResponse(dict(
+                version=version, slots=sorted(indices), fields=fields, counts=review_reports.summary(records),
+                outcome=review_reports.outcome(records),
+                rows=[dict(section=review_reports.heading(row, grouped), values=row) for row in records],
+            ), headers=headers)
 
     @router.get("/{batch_id}/{item}.csv", **api.operation("downloadWeek", None, files=("text/csv",)))
     def download(batch_id: str, item: str):
