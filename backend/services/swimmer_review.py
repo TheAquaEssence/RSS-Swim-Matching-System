@@ -5,30 +5,10 @@ import io
 
 from backend.csv_import import SWIMMERS_INTERNAL_HEADERS
 from core import age
-from core.rss_level import LEVELS, Level, booked_level, describe, resolve, resolve_booking, unpack
 
-# Level choices are local to one booking, so they never reach the source files.
+# Keep the staged columns compatible with earlier exports.
 REVIEW_HEADERS = [*SWIMMERS_INTERNAL_HEADERS, "level_review", "level_source", "level_options"]
 SUPPORT_FIELDS = {"special_needs": "Special Needs", "disabilities": "Disabilities"}
-
-
-def current_level(records):
-    """Read the level staff confirmed. Other statuses never supply one."""
-    if not records:
-        return "", "current RSS unconfirmed"
-    if any(r["status"] == "failed" for r in records):
-        return "", "RSS capture incomplete"
-    active = {r["level"] for r in records if r["status"] == "current"}
-    if len(active) > 1:
-        return "", "multiple unfinished RSS levels"
-    if not active:
-        if any(r["status"] == "completed" for r in records):
-            return "", "completed RSS only"
-        return "", "non-RSS evidence"
-    level = active.pop()
-    if level not in LEVELS:
-        raise ValueError("Confirm an RSS level from 1 to 12.")
-    return str(level), ""
 
 
 def correct_field(student, field, value):
@@ -44,21 +24,9 @@ def members_of(booking):
     return [sid for key in ("swimmer_1_id", "swimmer_2_id") if (sid := (booking.get(key) or "").strip())]
 
 
-def _level(student, booking, records):
-    if records:
-        value, problem = current_level(records)
-        if problem:
-            return Level(None, "staff", hold=problem)
-        return Level(int(value), "confirmed", (int(value),))
-    return resolve(unpack(student.get("rss_evidence")), booking["class_id"], booking.get("class_name", ""))
-
-
 def review_students(students, classes, corrections=None, levels=None, *, confirmed=False):
-    """Apply staff corrections, then choose levels with both partners in view.
-
-    A week saved before levels carried a source keeps the levels staff confirmed then.
-    """
-    corrections, levels = corrections or {}, levels or {}
+    """Apply corrections, ignoring legacy skill fields."""
+    corrections = corrections or {}
     by_id = {}
     for student in students:
         row = {key: student.get(key) or "" for key in REVIEW_HEADERS}
@@ -67,51 +35,8 @@ def review_students(students, classes, corrections=None, levels=None, *, confirm
             if field not in ("history", "skill_level"):
                 correct_field(row, field, value)
         by_id[sid] = row
-    for booking in classes:
-        found = {}
-        for sid in members_of(booking):
-            if sid in by_id:
-                records = levels.get(sid, [])
-                saved = by_id[sid]["skill_level"]
-                if confirmed and saved and not by_id[sid]["level_source"] and not by_id[sid]["rss_evidence"]:
-                    records = [dict(status="current", level=int(saved))]
-                if "skill_level" in corrections.get(sid, {}):
-                    records = [dict(status="current", level=int(corrections[sid]["skill_level"]))]
-                found[sid] = _level(by_id[sid], booking, records)
-        for sid, item in resolve_booking(found).items():
-            by_id[sid].update(
-                skill_level="" if item.level is None else str(item.level),
-                level_review=item.review if item.source != "staff" else item.hold,
-                level_source=item.source, level_options=item.options,
-            )
+        row.update(skill_level="", level_source="", level_review="", level_options="", rss_evidence="")
     return list(by_id.values())
-
-
-def level_facts(students):
-    """What staff see beside each level choice."""
-    return {
-        row["swimmer_id"]: dict(
-            level=row["skill_level"], source=row["level_source"], options=row["level_options"],
-            text=describe(row["level_source"], row["skill_level"], row["level_options"]) or row["level_review"],
-        )
-        for row in students if row.get("level_source")
-    }
-
-
-def resolve_source_levels(swimmers_csv, classes_csv):
-    """Use the same evidence for a single selected slot. Reviewed files are left alone."""
-    students = list(csv.DictReader(io.StringIO(swimmers_csv.lstrip("\ufeff"), newline="")))
-    if not any(row.get("rss_evidence") for row in students) or any(row.get("level_source") for row in students):
-        return None
-    confirmed = {row["swimmer_id"]: row for row in students if not row.get("rss_evidence")}
-    classes = list(csv.DictReader(io.StringIO(classes_csv.lstrip("\ufeff"), newline="")))
-    output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=REVIEW_HEADERS)
-    writer.writeheader()
-    levels = {sid: [dict(status="current", level=int(row["skill_level"]))]
-              for sid, row in confirmed.items() if row.get("skill_level")}
-    writer.writerows(review_students(students, classes, levels=levels))
-    return output.getvalue()
 
 
 def _support(row):
@@ -171,12 +96,6 @@ def member_issues(booking, students):
                               [row.get("dob"), row.get("age"), item.needs_baby, item.needs_adult]))
         if support := _support(row):
             found.append((f"support/{sid}", f"{sid} · {support[1]}", [support[0], row.get("support_evidence")]))
-        level, source = row.get("skill_level", ""), row.get("level_source", "")
-        if level and (text := describe(source, level, row.get("level_options", ""))):
-            found.append((f"level/{sid}", f"{sid} · {text}", [level, source, row.get("level_options")]))
-        elif level and source == "confirmed" and booked_level(booking.get("class_name")) not in (None, int(level)):
-            found.append((f"level/{sid}", f"{sid} · Staff confirmed RSS {level}. The class name states another level.",
-                          [level, source]))
     if len(facts) == 2:
         gap = age.pair_gap(*facts)
         if gap:

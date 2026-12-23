@@ -16,7 +16,7 @@ from backend.services.source_readiness import preview_swimmers, readiness_direct
 from solvers.python_cpsat.engine.data_loader import DataLoader, _coerce_bool
 
 
-REQUIRED_FIELDS = {'swimmer_id', 'first_name', 'last_name', 'age', 'skill_level', 'has_special_needs'}
+REQUIRED_FIELDS = {'swimmer_id', 'first_name', 'last_name', 'age', 'has_special_needs'}
 OPTIONAL_TEXT = ('special_needs_details',)
 OPTIONAL_FIELDS = ('swimmer_type_id', 'dob', *OPTIONAL_TEXT)
 EDITABLE = (REQUIRED_FIELDS - {'swimmer_id'}).union(OPTIONAL_FIELDS)
@@ -107,16 +107,12 @@ def create_swimmers_router(services, save_settings):
                                 raise ValueError('Age must be between 0 and 100')
                         if field == 'dob' and value and parse_day(value) is None:
                             raise ValueError('Enter the date of birth as YYYY-MM-DD')
-                        if field == 'skill_level' and value and (not value.isascii() or not value.isdigit() or not 1 <= int(value) <= 12):
-                            raise ValueError('RSS level must be an integer from 1 to 12, or unknown')
                         if field == 'has_special_needs' and value not in ('', '0', '1'):
                             raise ValueError('Requires adapted teaching must be unknown, yes or no')
                         if field == 'swimmer_type_id' and value not in {o['id'] for o in options}:
                             raise ValueError('Select a swimmer type from the reference list')
                         row: dict[str, str] = {}
                         correct_field(row, field, value)
-                        if field == 'skill_level':
-                            row['rss_evidence'] = ''
                         for name, corrected in row.items():
                             if name not in frame:
                                 frame[name] = ''

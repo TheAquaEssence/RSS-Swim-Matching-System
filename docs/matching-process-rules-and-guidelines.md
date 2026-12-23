@@ -1,5 +1,13 @@
 # Matching rules for one slot
 
+> **23 December 2026 · Owner decision pending manager review.** The
+> [current matching specification](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+> supersedes earlier RSS requirements. Skip skill capture and level
+> checks. Keep fixed private and semi-private swim lessons together, review
+> age gaps over two years and check both swimmers’ teaching requirements.
+> [Identify RSS](matching-spec.md#identifying-rss-bookings) from CAT 1 or,
+> when blank, the class title. Review conflicting or missing evidence per booking.
+
 The [product contract](product-contract.md) governs requirements. See the
 [glossary](../GLOSSARY.md) for booking, assignment and history terms and
 the [manual](../USER_MANUAL.md) for staff actions.
@@ -23,16 +31,15 @@ the [manual](../USER_MANUAL.md) for staff actions.
   inputs. Real exporter verification remains open in
   [#18](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/18).
 - Block malformed files, duplicate membership and mixed slots.
-- **Hold an invalid pair together.** **HC-4** allows at most one
-  RSS level of difference. A known violation prevents assignment of that pair
-  even when another field is missing. Other eligible bookings can proceed.
-  An age gap over two years raises a warning and does not hold the pair. See
-  [roster validation](../backend/tests/test_roster_validation.py).
-- **Missing information: only that booking waits.** The affected booking stays
-  visible and unassigned. For example, if the second swimmer lacks a current RSS level,
-  both stay together without an instructor while another complete booking can
-  proceed. See [partial runs](../backend/tests/test_partial_run.py) and
-  [roster validation](../backend/tests/test_roster_validation.py).
+- **Keep booked pairs together.** Ignore swimmer levels, including missing
+  levels and differences within a pair. An age gap over two years raises a
+  warning and does not hold the pair. Check teaching requirements for both
+  swimmers. See [roster validation](../backend/tests/test_roster_validation.py).
+- **Review program evidence per booking.** If CAT 1 conflicts with an RSS
+  title, or both fields lack program evidence, verify that booking before
+  matching it. Other eligible bookings can proceed. A confirmation applies
+  only to that booking in this import. See
+  [booking scope](../backend/tests/test_booking_scope.py).
 - An unknown survey type uses the configured Non-Response ranking and raises
   `non_response_swimmer_type`. See [type normalization](../core/swimmer_types.py).
   **Unknown needs restrict staffing.** Without a usable age, the booking needs

@@ -7,7 +7,7 @@ from backend.jackrabbit_bundle import CLASSES_FILE, FILE_HEADERS
 from backend.jackrabbit_roster import scope_links
 from backend.services.booking_scope import converted_rows, scope_bookings, show
 from backend.weekly_pilot import DAYS, PilotSlot
-from core.program import is_rss
+from core.program import PROGRAM_MESSAGES, PROGRAM_REVIEW
 
 
 def enrollment_groups(links):
@@ -39,12 +39,11 @@ class Booked:
                 and all(self.first[day] == other.first[day] for day in shared))
 
 
-def _booked(cid, rows, schedule, categories):
+def _booked(cid, rows, schedule, issue):
     row = rows[0]
     item = Booked(cid, rows, schedule, last=row["end_date"], term=row["session"])
-    if not is_rss(row["cat_1"], categories):
-        item.problem = "Unsupported or unknown program. Verify the RSS category."
-        item.kind = "category"
+    if issue:
+        item.problem, item.kind = PROGRAM_MESSAGES[issue], issue
     elif schedule.problem:
         item.problem, item.kind = schedule.problem, "time"
     try:
@@ -84,8 +83,8 @@ def _slots(items):
         yield from exact.values()
 
 
-def detect_slots(bundle, pool, adjustments=None, categories=()):
-    scope = scope_bookings(bundle, adjustments, categories)
+def detect_slots(bundle, pool, adjustments=None):
+    scope = scope_bookings(bundle, adjustments)
     rows, warnings = converted_rows(scope, FILE_HEADERS[CLASSES_FILE], bundle.staging is not None)
     grouped = defaultdict(list)
     for row in rows:
@@ -96,7 +95,7 @@ def detect_slots(bundle, pool, adjustments=None, categories=()):
     for cid, members in grouped.items():
         if len({(r["start_date"], r["end_date"], r["session"], r["cat_1"]) for r in members}) > 1:
             raise ValueError("Conflicting registration periods or times for one class.")
-        booked.append(_booked(cid, members, scope.schedules[cid], categories))
+        booked.append(_booked(cid, members, scope.schedules[cid], scope.program_issues.get(cid)))
     groups = [*_slots([b for b in booked if not b.problem]), *([b] for b in booked if b.problem)]
 
     def order(group):
@@ -128,8 +127,9 @@ def detect_slots(bundle, pool, adjustments=None, categories=()):
         if first.problem:
             meta["blocked_members"] = {**enrollment_groups(members),
                                        **{cid: linked[cid] for cid in ids if cid in held}}
-            meta.update(status="unsupported" if first.kind == "category" else "blocked", problem=first.kind,
-                        category=first.rows[0]["cat_1"].strip() if first.kind == "category" else "",
+            meta.update(status="unsupported" if first.kind in ("category", "capacity") else "blocked", problem=first.kind,
+                        lesson=first.cid if first.kind in PROGRAM_REVIEW else "",
+                        category=first.rows[0]["cat_1"].strip() if first.kind in PROGRAM_MESSAGES else "",
                         held_rosters={cid: dict(ids=linked[cid], reason=held[cid]) for cid in ids if cid in held},
                         classes=len(ids), bookings=len(meta["blocked_members"]),
                         enrolled=len({sid for m in meta["blocked_members"].values() for sid in m}),

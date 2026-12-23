@@ -24,7 +24,7 @@ The booked swimmers on each class row define the group; a swimmer file's legacy
 `pair_id` does not change it.
 Fixed-roster runs match complete groups while leaving groups with missing
 required information intact and unassigned, with specific review reasons.
-A gap over one RSS level holds the pair together for correction. An age gap over
+Swimmer levels do not affect matching pending manager review. An age gap over
 two years is a warning. Synthetic tests cover
 [partial runs](backend/tests/test_partial_run.py) and
 [pair rejection](backend/tests/test_roster_validation.py). Verification with a
@@ -77,7 +77,7 @@ The solver never relaxes these hard constraints:
 - instructor capacity;
 - adapted-capability routing;
 - baby and adult qualification routing;
-- paired-swimmer age and RSS-level compatibility.
+- age-gap warnings for fixed pairs and individual teaching qualifications.
 
 See [Architecture](docs/architecture.md) and
 [Matching Rules](docs/matching-process-rules-and-guidelines.md) for the full

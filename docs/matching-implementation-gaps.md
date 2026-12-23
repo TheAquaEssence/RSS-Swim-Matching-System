@@ -1,5 +1,13 @@
 # Matching implementation gap analysis
 
+> **23 December 2026 · Owner decision pending manager review.** The
+> [current matching specification](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+> supersedes earlier RSS requirements below. Skip skill capture and level
+> checks. Keep fixed private and semi-private swim lessons together, review
+> age gaps over two years and check both swimmers’ teaching requirements.
+> [Identify RSS](matching-spec.md#identifying-rss-bookings) from CAT 1 or,
+> when blank, the class title. Review conflicting or missing evidence per booking.
+
 ## Desktop evidence and limits
 
 The [owner decisions](matching-spec.md) define the target. The [field
@@ -46,7 +54,7 @@ the optimization algorithm cannot recover fields lost before matching.
 |---|---|---|
 | One retry pass per export | Exporter `content.js` reports failures during capture. Its `utils/csv_builder.js` blocks a bundle on failed membership. | No export-wide collection and reconciliation. [Retry once](matching-spec.md#one-retry-pass-per-export) after initial capture. Demonstrate one pass for multiple failed cells, shared reads, no retry for verified blanks, no cross-export leakage and no loss of successful cells. Failed membership must never appear as an empty class. |
 | Evidence transfer | [Bundle validation](../backend/jackrabbit_bundle.py) enforces exact v1/v2 headers. V2 adds independent statuses for Notes and Special Needs. | Neither contract carries complete skill candidates, independent Disabilities status, retry results or per-field provenance for derived schedule and size. Coordinate exporter and desktop changes without silently changing existing formats. Older files cannot attest to successful reads. |
-| RSS level | Exporter selects the first skill on page one. [Slot review](../backend/services/slot_review.py) checks active levels against the class label. | Preserve all parent candidates, class links, attainment and capture completeness. Exercise the [decision table](matching-spec.md#decision-29--identify-the-current-rss-level) for linked, multiple, empty, completed, conflicting and failed reads. Preserve provisional labels. Require confirmation when a conflict can change pair eligibility. |
+| RSS program | [Slot review](../backend/services/slot_selection.py) applies the [program rule](matching-spec.md#identifying-rss-bookings) to each booking. | Check title fallback and conflicts separately from legacy swimmer levels, which matching ignores. |
 | Roster and scope | [Roster assembly](../backend/jackrabbit_roster.py) separates archived links. [Multi-slot detection](../backend/services/slot_selection.py) rejects outside active links. | Filter by selected string IDs, summarize exclusions and separate malformed links. After a failed roster retry, suggest placements for explicit confirmation only. Keep affected groups visible and let independent bookings proceed. |
 | Purchased type | [Conversion](../backend/csv_import.py) carries size without deriving booking_type. The [solver](../solvers/python_cpsat/engine/fixed_class_workflow.py) checks an explicit private type. | Verify Size 1 and 2 through claims and reports, including a solo swimmer in a semi-private class. Unknown size after retry must flag without private priority. Zero with verified empty roster is excluded. Never award priority from a label-derived ratio alone. |
 | Recurrence and program | [Slot validation](../core/roster_scope.py) accepts one weekday and 30 minutes. Category checks use a small fixed set of labels. | Recognize saved RSS aliases, match one recurring booking once and check all applicable dates and overlaps. Show source and adjusted times, allow correction and require acknowledgement before finalizing an automatic adjustment. |
@@ -55,7 +63,7 @@ the optimization algorithm cannot recover fields lost before matching.
 
 | Area | Current evidence | Gap and observable acceptance check |
 |---|---|---|
-| Age and pair validity | [Student conversion](../backend/csv_import.py) retains age without DOB. [Pair rules](../solvers/python_cpsat/engine/pairing_rules.py) still reject gaps above two years. | Use DOB across lesson dates, preserve precision and combine all required permissions. Missing age after retry requires both age capabilities. An existing semi-private age gap over two years gets a warning. A gap over one RSS level still holds the pair. |
+| Age and pair validity | [Age checks](../core/age.py) account for age precision and lesson dates. | Combine teaching requirements for both members. Missing age requires both age capabilities. An age gap over two years raises a warning. |
 | Adapted status | Only one descriptive field reaches the v2 check. [Partial roster](../solvers/python_cpsat/engine/partial_roster.py) holds an unknown requirement. | Verify both fields independently. Either populated field requires adapted capability. With incomplete evidence and neither affirmative, restrict the instructor pool without classifying the swimmer. Test a verified blank alongside a failed read. |
 | Notes and assignment checks | [Keep](../backend/services/assignment_choice.py), [eligibility](../solvers/python_cpsat/engine/hard_constraints.py) and [fixed assignments](../solvers/python_cpsat/engine/fixed_class_workflow.py) still consult notes. | Verify identical Keep, scoring, alternatives, flags, regeneration and validation with blank, preference and exclusion text. Preserve independent structured restrictions. For inconsistent instructor IDs use Classes, flag the conflict and reassign when outside the supplied pool. |
 | Instructor profiles | [Pool preparation](../backend/services/instructor_pool.py) selects saved or supplied profiles. Incomplete profiles can be excluded wholesale. | Merge by Staff ID and field, retain data against blanks, preserve explicit No and restrict disputed permissions. Unknown permissions block only affected bookings. Incomplete traits yield no compatibility score or priority change. |

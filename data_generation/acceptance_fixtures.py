@@ -153,7 +153,7 @@ def generate(root: Path, seed: int = 11, *, unassigned_case: str | None = None) 
         _swimmer("0106", "004", 7, 2, notes="avoid Coach I0201"),
         _swimmer("0107", "005", 9, 4),
         _swimmer("0108", "005", "", 4),
-        _swimmer("0109", "006", 10, ""),
+        dict(_swimmer("0109", "006", 10, ""), first_name=""),
         _swimmer("0110", "007", 6, 3, needs=""),
         _swimmer("0111", "008", 16, 4),
         _swimmer("0112", "008", 18, 5),

@@ -46,7 +46,7 @@ def test_raw_needs_capture_and_request_are_distinct(tmp_path):
 
 
 @pytest.mark.parametrize(("field", "value"), [("skill_level", "1"), ("skill_level", "2")])
-def test_reject_invalid_pair_even_if_unassigned(tmp_path, field, value):
+def test_legacy_levels_do_not_invalidate_pairs(tmp_path, field, value):
     from data_generation.acceptance_fixtures import generate
     from data_generation.reconcile_fixed_roster import validate_source
 
@@ -60,8 +60,7 @@ def test_reject_invalid_pair_even_if_unassigned(tmp_path, field, value):
         writer = csv.DictWriter(handle, fieldnames=rows[0])
         writer.writeheader()
         writer.writerows(rows)
-    with pytest.raises(ValueError, match="pair"):
-        validate_source(root)
+    validate_source(root)
 
 
 def test_pdf_reason_split_across_pages_is_reconciled(tmp_path):

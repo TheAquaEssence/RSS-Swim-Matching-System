@@ -152,19 +152,21 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             bundle = parse_jackrabbit_bundle(await uploaded.read(MAX_BUNDLE_BYTES + 1))
             operator = deps.operator_name(form.get("operator"))
 
-            classes_csv, class_warnings = deps.import_classes(bundle.files[CLASSES_FILE])
+            stage = bundle.staging
+            classes_csv, class_warnings = deps.import_classes(
+                bundle.files[CLASSES_FILE], held=stage.held if stage else None,
+            )
             swimmers_csv, swimmer_warnings = deps.import_students(
                 bundle.files[STUDENTS_FILE], verified_capture_statuses=bundle.format_version >= 2,
                 **(bundle.staging.import_options if bundle.staging else {}),
             )
-            stage = bundle.staging
             if stage and not next(csv.DictReader(io.StringIO(classes_csv)), None):
                 # Every class is held outside a verified slot. Never replace working inputs.
                 staged = new_import_directory(deps.app_data_root)
                 stage.save(staged)
                 staged = None
                 return JSONResponse({"ok": True, "review_only": True, "format_version": 3,
-                                     "retry_summary": stage.summary, "warnings": list(bundle.warnings) + swimmer_warnings,
+                                     "retry_summary": stage.summary, "warnings": list(bundle.warnings) + class_warnings + swimmer_warnings,
                                      "held_classes": len(stage.unready)}, headers=deps.no_cache_headers)
             _require_converted_rows(CLASSES_FILE, classes_csv)
             _require_converted_rows(STUDENTS_FILE, swimmers_csv)

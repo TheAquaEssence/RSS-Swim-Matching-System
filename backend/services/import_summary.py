@@ -4,13 +4,12 @@ Every sentence here is fixed text. Source notes and names never enter the summar
 """
 
 import json
-from collections import Counter
 
 from backend.services.review_actions import corrected_students
 from backend.services.slot_review import rows
-from backend.services.swimmer_review import member_issues, members_of
+from backend.services.swimmer_review import member_issues
 from backend.services.weekly_matching import slot_folder
-from core.rss_level import HOLDS, booked_level, unpack
+from core.program import PROGRAM_MESSAGES
 
 GROUPS = {
     "recovered": "Recovered by the exporter",
@@ -22,22 +21,23 @@ GROUPS = {
 }
 # code: group, title, source, assumption, action
 RULES = {
-    "category": ("resolve", "Unknown program category", "Class category", "Held out of matching.",
-                 "Confirm the category if it names Ready Set Swim."),
+    "capacity": ("excluded", "Unsupported class size", "Purchased size", "Excluded from matching.",
+                 "Only private or semi-private swim lessons are supported."),
+    "lesson": ("resolve", "RSS program unknown", "CAT 1 and class title", "Held for review.",
+               "Verify this booking before confirming RSS."),
+    "conflict": ("resolve", "CAT 1 conflicts with RSS title", "CAT 1 and class title", "Held for review.",
+                 "Check the program for this booking before confirming RSS."),
+    "category": ("excluded", "Other programs", "CAT 1", "Excluded from RSS matching.", ""),
     "schedule": ("resolve", "Lesson time not verified", "Class schedule", "Held. No time was guessed.",
                  "Confirm the weekdays and start time on the slot."),
     "membership": ("resolve", "Enrollment not verified", "Class roster and enrollment links",
                    "Held. Suggestions are never applied automatically.", "Confirm the existing placement or correct the source."),
-    "level_hold": ("resolve", "Current RSS level unresolved", "Skill records", "Held until a level is confirmed.",
-                   "Confirm the current RSS level."),
     "overlap": ("resolve", "Overlapping slots", "Class schedule", "Only one of the overlapping slots can be selected.",
                 "Review the slot selection."),
     "keep_conflict": ("resolve", "Existing assignment not eligible", "Class instructor", "Keep is blocked for this booking.",
                       "Choose Reassign or verify the instructor's profile."),
     "time_adjusted": ("acknowledge", "Lesson time adjusted", "Class schedule", "Matching assumes a 30-minute lesson.",
                       "Check the original and used times, then acknowledge."),
-    "level": ("optional", "Provisional RSS level", "Skill records", "The best supported level is used.",
-              "Confirm the level if it looks wrong."),
     "support": ("optional", "Adapted requirement", "Special Needs and Disabilities capture",
                 "Adapted-qualified staff only.", "Confirm the requirement with verified evidence."),
     "age": ("optional", "Age evidence incomplete", "Date of birth and supplied age",
@@ -54,58 +54,20 @@ RULES = {
 READS = {
     "Special Needs": "Adapted-qualified staff only.", "Disabilities": "Adapted-qualified staff only.",
     "DOB and Age": "Every qualification the possible age needs is required.",
-    "Skill Level": "Other level evidence is used if it is reliable.",
     "Size": "Booking type unknown. No private priority.", "Enrollment": "Held until the placement is confirmed.",
     "instructor_id": "No existing assignment is assumed.", "Class history": "No lesson count is assumed.",
 }
-CORRECTED = {"age": "Age corrected", "dob": "Date of birth corrected", "skill_level": "RSS level corrected",
+CORRECTED = {"age": "Age corrected", "dob": "Date of birth corrected",
              "swimmer_type_id": "Personality assessment corrected", "has_special_needs": "Adapted requirement confirmed",
              "history": "Teaching history corrected"}
 
 
-def _level_reason(student, booking, evidence):
-    """Fixed labels only. A complete grid does not guarantee a current level."""
-    source = student["level_source"]
-    reason = student["level_review"]
-    if reason == HOLDS["pair"]:
-        return "conflict affecting pair eligibility"
-    if source == "empty":
-        return "verified empty history"
-    if source == "unverified":
-        return "no verified skill evidence"
-    if source == "failed" and evidence and evidence["capture"] == "complete":
-        return "unreadable parent level or attainment status"
-    if source == "candidates" and evidence:
-        records = evidence["records"]
-        linked = {level for level, state, cid in records
-                  if level and state in ("started", "unstarted") and cid == booking["class_id"]}
-        if len(linked) > 1:
-            return "multiple unfinished levels linked to booking"
-        if not any(state == "started" for _, state, _ in records):
-            return "unstarted candidates only"
-        if booked_level(booking["class_name"]):
-            return "booked level outside active candidates"
-        return "multiple active levels without a unique booked level"
-    return reason if reason in HOLDS.values() else "current level unconfirmed"
-
-
-def _count_levels(counts, missing, booking):
-    """Count one capture combination per booking and one reason per missing member."""
-    captures = set()
-    for student in missing:
-        evidence = unpack(student.get("rss_evidence"))
-        capture = evidence["capture"] if evidence else None
-        captures.add({"complete": "nonempty", "empty": "empty"}.get(capture, "unverified"))
-        counts["members"][_level_reason(student, booking, evidence)] += 1
-    counts["bookings"][" + ".join(sorted(captures))] += 1
-
-
-def _codes(root, slot, level_counts):
+def _codes(root, slot):
     """List each concern as (code, booking)."""
     for cid in slot.get("held_rosters", {}):
         yield "membership", cid
     for cid, entry in slot.get("schedules", {}).items():
-        if slot.get("category"):
+        if slot.get("problem") in PROGRAM_MESSAGES:
             continue
         if entry["problem"]:
             yield "schedule", cid
@@ -114,8 +76,8 @@ def _codes(root, slot, level_counts):
         elif len(entry["applied"]["days"]) > 1:
             yield "days", cid
     booked = {cid: ids for cid, ids in slot.get("membership", slot.get("blocked_members", {})).items() if ids}
-    if slot.get("category"):
-        yield from (("category", cid) for cid in booked)
+    if slot.get("problem") in PROGRAM_MESSAGES:
+        yield from ((slot["problem"], cid) for cid in booked)
         return
     if slot.get("overlaps"):
         yield from (("overlap", cid) for cid in booked)
@@ -130,15 +92,10 @@ def _codes(root, slot, level_counts):
         return
     folder = slot_folder(root, slot)
     students = corrected_students(folder, slot)
-    unresolved = {s["swimmer_id"]: s for s in students if not s["skill_level"]}
     for row in rows(folder / "classes.csv"):
         cid = row["class_id"]
         if cid not in booked:
             continue
-        missing = [unresolved[sid] for sid in members_of(row) if sid in unresolved]
-        if missing:
-            _count_levels(level_counts, missing, row)
-            yield "level_hold", cid
         yield from ((code.split("/")[0], cid) for code, _, _ in member_issues(row, students))
 
 
@@ -150,15 +107,13 @@ def _changes(report, adjustments):
     def at(ids):
         return [[places[cid], cid] for cid in ids if cid in places]
 
+    yield "RSS program confirmed for this import", at(adjustments.get("lessons", {}))
     yield "Lesson time confirmed", at(adjustments.get("times", {}))
     yield "Shared weekday start confirmed", at(adjustments.get("uniform", []))
     yield "Placement confirmed", at(adjustments.get("placements", {}))
     yield "Teaching history changed for this run", [
         [slot["index"], cid] for slot in report["slots"] for cid, ids in slot.get("membership", {}).items()
         if set(ids) & {e["swimmer_id"] for e in report.get("history_edits", [])}]
-    yield "RSS level confirmed", [
-        [slot["index"], cid] for slot in report["slots"] for cid, ids in slot.get("membership", {}).items()
-        if any(slot.get("options", {}).get("levels", {}).get(sid) for sid in ids)]
     for field, title in CORRECTED.items():
         yield title, [[slot["index"], cid] for slot in report["slots"] for cid, ids in slot.get("membership", {}).items()
                       if any(field in slot.get("corrections", {}).get(sid, {}) for sid in ids)]
@@ -175,6 +130,8 @@ def _retry(root, report):
                    count=recovered, source="Exporter retry", assumption="", action="", bookings=[])
     failed: dict[str, list] = {}
     for item in retry["unresolved"]:
+        if item["field"] == "Skill Level":
+            continue
         failed.setdefault("Past enrollment" if item["field"].startswith("Past enrollment") else item["field"], []).append(item)
     for field, items in sorted(failed.items()):
         ids = {item["record_id"] for item in items}
@@ -198,22 +155,13 @@ def groups(root, report, adjustments):
         found["excluded"].append(dict(code=entry["code"], title=entry["text"][0].upper() + entry["text"][1:],
                                       count=entry["count"], source="", assumption="", action="", bookings=[]))
     affected: dict[str, list] = {}
-    level_counts = {"bookings": Counter(), "members": Counter()}
     for slot in report["slots"]:
-        for code, cid in dict.fromkeys(_codes(root, slot, level_counts)):
+        for code, cid in dict.fromkeys(_codes(root, slot)):
             affected.setdefault(code, []).append([slot["index"], cid])
     for code, (group, title, source, assumption, action) in RULES.items():
         if code in affected:
             item = dict(code=code, title=title, count=len(affected[code]), source=source,
                         assumption=assumption, action=action, bookings=affected[code])
-            if code == "level_hold":
-                item["breakdown"] = level_counts
-                captures, reasons = (
-                    ", ".join(f"{count} {label}" for label, count in sorted(section.items()))
-                    for section in (level_counts["bookings"], level_counts["members"])
-                )
-                item["assumption"] += (f" Skill histories of unresolved members by booking — {captures}."
-                                       f" Reasons by member — {reasons}.")
             found[group].append(item)
     for title, bookings in _changes(report, adjustments):
         if bookings:

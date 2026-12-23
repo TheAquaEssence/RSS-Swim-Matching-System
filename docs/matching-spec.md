@@ -1,6 +1,6 @@
 # Aqua Essence matching specification
 
-Consolidated target · Phase 8 decisions through 22 December 2026
+Consolidated target · Phase 8 decisions through 23 December 2026
 
 Use this specification for the agreed build. The [product contract](product-contract.md)
 and [matching rules](matching-process-rules-and-guidelines.md) describe the
@@ -27,10 +27,10 @@ results. Built-in assignment comparison and saving unfinished matching
 reviews for later resumption are deferred. Existing storage, recovery and
 retention guarantees remain in force.
 
-Matching currently supports Ready Set Swim (RSS) only. Keep unsupported
-programs visible in the import review with a clear reason. Do not assign
-them an RSS equivalent or send them to the solver. Continue processing
-supported bookings and enforce all age and qualification rules.
+Match fixed private and semi-private Ready Set Swim (RSS) bookings.
+Identify the program using Jackrabbit class metadata. Do not infer or
+require a swimmer’s level. Keep unsupported formats and other programs
+outside the run, even if they meet at the same time.
 
 ## Inputs and slots
 
@@ -78,7 +78,7 @@ Keep, generation, overrides, regeneration and combined validation.
   and adult capability from age 18. Check both partners. A failed capture
   of required information is unknown. Preserve the [input rules](product-contract.md#subsequent-owner-clarification-integration-changes)
   for verified Special Needs text and keep request notes separate.
-- Pairs must be within one RSS level. For an existing fixed semi-private
+- For an existing fixed semi-private
   booking, an age difference greater than two years is an authorized
   exception (owner decision, 22 December 2026). Keep the swimmers together
   and flag the booking in its slot for staff review. The gap alone must
@@ -97,9 +97,8 @@ Keep, generation, overrides, regeneration and combined validation.
 
 ### Acceptance example
 
-For an existing semi-private booking with swimmers aged two and five at
-the same RSS level, show the age-gap warning and require a baby-qualified
-instructor. A gap of two RSS levels still holds the pair. This decision
+For an existing semi-private booking with swimmers aged two and five,
+show the age-gap warning and require a baby-qualified instructor. This decision
 supersedes the age hold in the initial flow build.
 
 With five eligible instructors and three, five and six individual bookings
@@ -116,7 +115,7 @@ the desktop app never contacts Jackrabbit. A standalone CSV is one export.
 For a bundle, collect failures across its selected files in one pass.
 
 1. Finish the initial capture. Collect eligible failures by file, stable
-   record ID and field, including incomplete roster and skill reads. Do
+   record ID and field, including incomplete roster and support reads. Do
    not retry inline or prompt staff for each cell. Preserve successful
    values and verified blanks. Exclude deferred notes and missing external
    assessments. A missing or invalid purchased size is explicitly retryable.
@@ -140,15 +139,32 @@ remaining failure needs a fallback. Do not retry a successful blank
 Special Needs field or convert a failed read into a blank. Explicitly
 rerunning a failed solver slot is a separate operation under Decision 26.
 
-### Recognizing RSS categories
+### Identifying RSS bookings
 
-Compare the full Cat 1 label with verified RSS names after normalizing
-capitalization, punctuation and spacing. Preserve the original label for
-review. If an unfamiliar variation appears, ask staff to confirm the
-category once before including its classes. Remember the confirmed name
-locally for subsequent imports. A label containing RSS alongside other
-words does not qualify by substring alone. Continue processing recognized
-categories while others await confirmation.
+Owner decision, 23 December 2026. Check whether Jackrabbit **CAT 1**
+contains RSS or Ready Set Swim anywhere, ignoring case, spacing and
+punctuation. Additional text before or after the name is allowed. No
+semester pattern is required. Keep session dates from the schedule.
+When CAT 1 is blank, look for RSS as a distinct word or the
+phrase Ready Set Swim in the class title. Never read a number as a skill
+level. A title with no program name does not contradict a recognized CAT 1.
+
+| CAT 1 | Class title | Decision |
+| --- | --- | --- |
+| RSS | Beginner Swimming | Include |
+| RSS spring 26/winter 27 | Beginner Swimming | Include |
+| Ready Set Swim | RSS 4 Wednesday | Include |
+| Blank | RSS 5 Saturday | Include |
+| Water Fitness | Water Fitness Monday | Exclude |
+| Water Fitness | RSS 3 Monday | Review conflict |
+| Blank | Beginner Swimming | Review missing evidence |
+
+In Slot matching, hold ambiguous bookings out until staff confirm RSS for
+that booking in this import. Show CAT 1 and the title together. Never carry
+confirmation to another class or import. Direct imports and dated weeks
+skip uncertain bookings with a warning. Use Slot matching to review them.
+A program confirmation cannot override size, roster, timing or teaching
+requirements. Exclude classes with purchased size above two.
 
 ### Booking type and size
 
@@ -342,80 +358,17 @@ Staff can finalize without acknowledging it. Recheck the assigned
 instructor after any change. Separate unassigned or eligibility issues
 retain their own finalization rules.
 
-### Decision 29 · Identify the current RSS level
+### Decision 29 · Suspend swimmer levels pending manager review
 
-Use the level the swimmer is learning for this booking. Compare distinct
-active parent RSS levels for this swimmer, retaining each record's class
-link. Select a single active level when the booking evidence agrees.
+Owner decision, 23 December 2026. Do not fetch skill histories or use levels
+for import readiness, review, Keep, continuity, assignment, workload or
+reports. Accept old columns and evidence without deriving levels from them.
+A missing, disputed or widely different level does not hold a fixed booking.
+Check both swimmers independently for all required teaching qualifications.
 
-When several levels are unfinished, give precedence to the currently
-booked class. Match the swimmer's skill records to the booking by Class ID.
-If exactly one distinct active level is linked to that class, use it for
-this booking. Duplicate entries for that level count once. Do not carry
-the choice into another booking. Never infer the next level from completion,
-row order, the highest number or the latest start date alone.
-
-If several levels are unfinished and none links to the booked Class ID,
-check the booked class name after verifying complete skill capture. When
-the name identifies exactly one RSS level among the unfinished candidates
-and names no other level, use it provisionally and continue matching.
-Flag the booking in its slot for review. Show the selected level, the
-class-name source and the other candidates so staff can confirm or correct
-the choice. Keep the provisional choice local to this booking.
-
-If a complete capture confirms the swimmer has no skill records and the
-booked class name identifies exactly one RSS level from 1 to 12, use that
-level provisionally for this booking and continue matching. Flag the slot
-for review and explain that the class name is the only source. For example,
-show “Provisional RSS 4 from booked class. No skill records found.”
-Staff can confirm or correct the level. A blank export cell alone does
-not establish that the swimmer has no records.
-
-If complete capture shows only attained RSS levels, use the single RSS
-level explicitly named in the booked class provisionally for this booking.
-Continue matching and flag the choice for review. For example, show
-“Provisional RSS 5 from booked class. All recorded RSS levels are complete.”
-Never calculate the next level from the highest completed level. If the
-class names no RSS level or more than one, hold for confirmation.
-
-When a single active RSS level conflicts with the single level explicitly
-named in the booked class, use the booked level provisionally after complete
-capture. Flag both levels and their sources for review. For example, an
-active RSS 4 and a booked RSS 6 yield provisional RSS 6 for this booking.
-
-For a semi-private booking, compare the possible levels for both swimmers.
-If the conflict could change whether the pair is within one RSS level,
-require confirmation before assignment. In the example above, a partner at
-RSS 4 requires confirmation, while a partner at RSS 5 passes either way.
-If every interpretation exceeds one level, hold the pair under the RSS rule.
-
-If skill capture fails or is incomplete, include it in the export retry
-pass. If the retry fails and the booked class explicitly names exactly
-one RSS level from 1 to 12, use it provisionally for this booking and
-continue matching. Show **Data capture failed** with the provisional level
-and its source. Never treat a failed read as a verified empty history.
-Apply the same semi-private eligibility checks to any known conflict.
-If the class names no level or several levels, require staff confirmation.
-
-Keep provisional RSS levels, their sources and any capture warnings visible
-for optional review. When mandatory checks pass, staff can finalize without
-acknowledging these flags. Finalization does not confirm a provisional level
-or carry it into another booking. A conflict that could change semi-private
-eligibility still requires confirmation before assignment.
-
-If no level can be identified or multiple candidates remain unresolved,
-hold the affected booking and
-continue with valid bookings. Show the candidate levels, statuses and
-reason for review. Offer source review and manual confirmation or entry
-under Decisions 27 and 28. Keep non-RSS programs separate without
-inventing an RSS equivalent.
-
-For example, with RSS 5 and 6 both unfinished, choose RSS 5 when only
-RSS 5 links to the booked class and there is no conflicting evidence.
-If both levels link to it, require confirmation. If neither links and the
-booked class name specifies only RSS 5, use RSS 5 provisionally and flag it.
-If the name specifies RSS 5 and 6, hold the booking for confirmation.
-See the [field verification](jackrabbit-field-verification.md) for capture limits.
+Ask the aquatics manager whether levels govern registration, instructor
+eligibility or reporting, and which record and exception process apply.
+Reintroduction requires a separate decision.
 
 ### Decision 32 · Keep or Reassign with selective overrides
 
@@ -1016,7 +969,6 @@ Flag conflicting existing values and never overwrite them silently.
 | --- | --- |
 | Date of birth or personality type | All occurrences |
 | Adapted teaching requirement | All relevant occurrences |
-| Current RSS level | Relevant bookings confirmed by staff |
 | Independently confirmed instructor restriction | Current booking or explicitly selected bookings |
 | Teaching history | Relevant history for this review |
 | Booking membership or rescheduling | Require correction at the source |
@@ -1026,11 +978,6 @@ Mark manual corrections visibly. Keep them local to the review unless
 explicitly saved through an approved persistence workflow. Never write
 back to Jackrabbit. Revalidate affected records, recalculate affected
 slots and preserve valid locks under Decisions 21, 23 and 26.
-
-For example, if two bookings lack a level and a third records RSS 4,
-preview all three when staff propose RSS 5. Filling only missing values
-updates the first two and preserves RSS 4 on the third. Cancelling leaves
-all three unchanged.
 
 ### Decision 28 · Validate immediately and regenerate on request
 
@@ -1119,7 +1066,6 @@ and label them clearly as drafts.
 | Automatic duration correction | Acknowledge the displayed adjustment or correct and revalidate the time |
 | Unassigned booking, shortage draw without a common term, continuity dispute or compatibility below 50% | Resolve or explicitly acknowledge |
 | Failed adapted-needs capture with an adapted-qualified instructor assigned and all other mandatory checks passed | Optional review, no acknowledgement required |
-| Provisional RSS level, including a fallback after failed capture, with all mandatory checks passed | Optional review, no acknowledgement required |
 | Compatibility from 50% to below 70%, or missing personality assessment | Suggest review |
 | Familiarity preference or fairness adjustment applied | Explain the decision |
 
@@ -1186,7 +1132,7 @@ only that instructor's assigned bookings, with no unassigned section or
 other instructors' schedules. Apply the same restrictions to CSV and PDF.
 
 Both audiences receive swimmer and instructor names, day and time, booking
-type and each swimmer's RSS level and age or age category. Include swimmer
+type and each swimmer's age or age category. Include swimmer
 and instructor IDs only in management reports. Keep teaching accommodations
 out of exports until the aquatics manager confirms which details each audience may
 receive. Then include only approved teaching instructions.

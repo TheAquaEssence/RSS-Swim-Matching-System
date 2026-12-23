@@ -10,7 +10,6 @@ The model maximizes total compatibility score while respecting hard constraints:
 - HC-1: Capacity (each instructor teaches at most one entity)
 - HC-2: Adapted routing (special needs swimmers -> adapted-capable instructors)
 - HC-3: Age categories (babies -> baby-capable, adults -> adult-capable)
-- HC-4: Pair compatibility (RSS level difference <= 1)
 """
 
 from typing import Dict, List, Tuple

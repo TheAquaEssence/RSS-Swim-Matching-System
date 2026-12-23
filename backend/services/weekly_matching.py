@@ -19,7 +19,7 @@ from backend.weekly_pilot import availability, csv_text, weekly_slots
 
 
 def prepare_week(bundle_path, availability_path, profiles_path, monday, root, history_path=None,
-                 adjustments=None, categories=(), summary=None, assessments=None):
+                 adjustments=None, summary=None, assessments=None):
     with bundle_path.open("rb") as source:
         bundle = parse_jackrabbit_bundle(source.read(MAX_BUNDLE_BYTES + 1))
     warnings = list(bundle.warnings)
@@ -48,7 +48,7 @@ def prepare_week(bundle_path, availability_path, profiles_path, monday, root, hi
             enumerate(bundle.staging.links, 2) if bundle.staging else numbered_rows(links))[1])
         pool = {iid for iid, row in profiles.items() if available_for_slot(row)}
         reports = []
-        found, notices, scope = detect_slots(bundle, pool, adjustments, categories)
+        found, notices, scope = detect_slots(bundle, pool, adjustments)
         if bundle.staging:
             resolved = {cid for cid, schedule in scope.schedules.items() if not schedule.problem}
             warnings = [w for w in warnings if bundle.staging.schedule_warnings.get(w) not in resolved]

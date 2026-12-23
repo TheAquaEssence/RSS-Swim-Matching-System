@@ -8,7 +8,7 @@ from solvers.python_cpsat.engine.data_loader import (
     DataLoader, _optional_permission, _require_columns, _required_id,
 )
 from solvers.python_cpsat.engine.partial_roster import (
-    _review_swimmer, instructor_trait_ids, pair_problem,
+    _review_swimmer, instructor_trait_ids,
 )
 from solvers.python_cpsat.engine.qualifications import PERMISSIONS, qualification_gaps
 
@@ -42,13 +42,11 @@ def keep_validator(swimmers_path, instructors_path, reference_paths):
         ids = [row.get(k, '').strip() for k in ('swimmer_1_id', 'swimmer_2_id') if row.get(k, '').strip()]
         if not ids:
             raise InputValidationError('Keeping an assignment requires explicit swimmer group membership')
-        members = []
         for sid in ids:
             swimmer_row, swimmer = swimmers.get(sid, (None, None))
-            if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name', 'skill_level')):
+            if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name')):
                 raise InputValidationError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
             member = _review_swimmer(sid, swimmer, swimmer_row, row)
-            members.append(member)
             if gaps := qualification_gaps(
                 age=member.age,
                 age_needs=member.age_needs,
@@ -60,9 +58,6 @@ def keep_validator(swimmers_path, instructors_path, reference_paths):
                     f'Cannot keep instructor {iid} for swimmer {sid}: '
                     + (f'permission unknown for {", ".join(unknown)}. Confirm it or choose Reassign'
                        if unknown == list(gaps) else 'required teaching qualification is missing'))
-
-        if len(members) == 2 and (problem := pair_problem(row["class_id"], *members)):
-            raise InputValidationError(problem)
 
     return check
 

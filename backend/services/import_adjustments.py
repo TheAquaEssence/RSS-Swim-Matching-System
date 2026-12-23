@@ -15,7 +15,7 @@ from core.roster_scope import DAYS
 
 KEPT = ("results", "stale", "finalized", "changes", "invalid", "review_state", "score_summary", "decisions",
         "held", "shortage", "other_unassigned", "assigned_groups", "exported", "messages", "status",
-        "previous_status", "choices", "conflicts", "options", "corrections", "level_issues",
+        "previous_status", "choices", "conflicts", "options", "corrections",
         "export_version", "review_changes")
 
 
@@ -29,7 +29,7 @@ class Adjustment(TypedDict):
     uniform: NotRequired[list[str]]
     times: NotRequired[dict[str, Time | None]]
     placements: NotRequired[dict[str, list[str]]]
-    categories: NotRequired[list[str]]
+    lessons: NotRequired[list[str]]
     profiles: NotRequired[dict[str, dict[str, Literal["stored", "incoming"] | None]]]
     save_profiles: NotRequired[bool]
     history: NotRequired[list[Edit]]
@@ -38,6 +38,7 @@ class Adjustment(TypedDict):
 def merge(existing, body, staff_review=(), swimmers=None):
     """A null time returns that booking to its source value."""
     merged = {key: dict(existing.get(key, {})) for key in ("times", "placements")}
+    merged["lessons"] = sorted(set(existing.get("lessons", [])) | set(body.get("lessons", [])))
     uniform = set(existing.get("uniform", [])) | set(body.get("uniform", []))
     merged["uniform"] = sorted(uniform - body.get("times", {}).keys())
     merged["profiles"] = {iid: dict(fields) for iid, fields in existing.get("profiles", {}).items()}

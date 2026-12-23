@@ -213,7 +213,7 @@
             <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Instructor capacity</strong><small>One class of 1–2 swimmers per slot</small></div></li>
             <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Adapted routing</strong><small>Qualified instructors are required</small></div></li>
             <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Age routing</strong><small>Baby and adult qualifications apply</small></div></li>
-            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Maximum 1 level and 2 years apart</small></div></li>
+            <li><span class="safeguard-check" aria-hidden="true">✓</span><div><strong>Pair compatibility</strong><small>Fixed pairs stay together. Age gaps over two years are flagged.</small></div></li>
           </ul>
           </details>
         </aside>
@@ -292,7 +292,7 @@
           <details id="weekWarnings" hidden><summary></summary><ul></ul></details>
           <div id="slotChoices" hidden>
             <p id="poolList"></p>
-            <p>Confirm current RSS levels against the source. An exported label alone is unverified. Unconfirmed bookings stay together for review. Reassign can select the same instructor again.</p>
+            <p>Select only private and semi-private swim lessons. Reassign can select the same instructor again.</p>
             <div id="slotControls"></div>
             <button class="button button-secondary" id="previewChoices" type="button">Preview selection and locks</button>
             <label id="poolApproval" hidden><input type="checkbox" id="confirmPool"><span id="poolText"></span></label>
@@ -448,7 +448,6 @@
                 <th scope="col">Class ID</th>
                 <th scope="col">Slot</th>
                 <th scope="col">Swimmer</th>
-                <th scope="col" class="results-number">RSS level</th>
                 <th scope="col" class="results-number">Age</th>
                 <th scope="col">Requires adapted teaching</th>
                 <th scope="col">Reason</th>

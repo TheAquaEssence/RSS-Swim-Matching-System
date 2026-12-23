@@ -1,5 +1,13 @@
 # Jackrabbit Exporter Integration
 
+> **23 December 2026 · Owner decision pending manager review.** The
+> [current matching specification](matching-spec.md#decision-29--suspend-swimmer-levels-pending-manager-review)
+> supersedes earlier RSS requirements below. Skip skill capture and level
+> checks. Keep fixed private and semi-private swim lessons together, review
+> age gaps over two years and check both swimmers’ teaching requirements.
+> [Identify RSS](matching-spec.md#identifying-rss-bookings) from CAT 1 or,
+> when blank, the class title. Review conflicting or missing evidence per booking.
+
 The Jackrabbit Exporter browser extension is maintained as a separately
 versioned project:
 
@@ -105,7 +113,7 @@ evidence snapshot. Other valid bookings can proceed.
 Only listed size 1 or 2 reaches the matching input. Unknown size triggers
 review and carries no private preference. Retry missing purchased size in
 the exporter where possible. A class-name ratio supplies no purchase evidence.
-The snapshot retains all skill candidates, independent support statuses,
+The snapshot retains any supplied legacy skills, independent support statuses,
 age precision and the supplied reference date. Export time cannot supply
 an age reference date. Only two verified support blanks clear the requirement.
 Either positive requires adapted qualification. In v2 and v3 an unresolved
@@ -113,23 +121,16 @@ requirement stays unknown and restricts matching to adapted-qualified staff.
 The existing v1 and unversioned blank-field review holds remain in place.
 Disabilities contains status and a reason category only.
 
-For a verified empty skill grid, `records_expected` must be zero in both
-the bundle and the student companion. A null count cannot verify an empty
-history. Re-export from a corrected reader if this check fails.
+New exports leave the Skill Level column blank. The v3 builder marks skills
+as not captured. Older v3 skill records are validated for compatibility,
+including a zero expected count for verified empty histories. Matching
+ignores these records and any numeric level in a title.
 
-In shared slot review, [staging](../backend/jackrabbit_staging.py) preserves
-capture status and packs parent records separately from the first displayed
-CSV skill. [Level resolution](../core/rss_level.py) uses the booked class ID,
-candidate states and explicit class levels. A complete history containing
-only subskills cannot establish an empty grid. [Review](../backend/services/swimmer_review.py)
-applies confirmations and checks possible pair outcomes before
-[roster validation](../solvers/python_cpsat/engine/partial_roster.py) holds
-the entire booking if either member lacks a level or the pair exceeds HC-4.
-The import summary's `level_hold.breakdown` contains only counts. Its
-booking buckets describe unresolved members only. A pair with both an empty
-and a nonempty unresolved history counts once under `empty + nonempty`.
-The member counts can exceed the booking count. Unsupported categories,
-unverified schedules and known pair-limit failures are separate checks.
+[Slot matching](matching-spec.md#identifying-rss-bookings) checks CAT 1
+and uses the class title when CAT 1 is blank. Review a conflict or missing
+program evidence for each booking in the current import. Direct imports skip
+those rows with a warning. If no usable classes remain in a v3 bundle or
+classes companion, review the warnings before changing the working selection.
 
 [Issue 146](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/146)
 still covers the broader correction, review, alternative-assignment and
@@ -199,7 +200,7 @@ or screenshots for troubleshooting.
    instructors count once. Archived rows must never create bookings.
    Stop if a class or member is missing, duplicated or moved. Review
    empty classes separately. Do not split an oversized group.
-4. Verify ages, current RSS levels and adapted needs against the
+4. Verify the program, ages and adapted needs against the
    source. Check both members of each pair. Resolve unknowns and confirm
    qualifications. Choose only the confirmed available instructor IDs for
    the slot. Verify the history source and session selection.
@@ -225,9 +226,8 @@ active RSS classes by weekday, time and applicable registration period.
 The date shown is the first matching weekday within that period. Confirm
 exceptions locally. A date range does not prove a lesson took place.
 
-Use an ID list for saved profiles or a complete profile CSV. Verify levels
-individually against the source. Versions 1 and 2 cannot identify which
-skill is current. Review the [file handoff](phase-one-handoff.md) for limits.
+Use an ID list for saved profiles or a complete profile CSV. Verify the
+program and availability for every selected slot. Review the [file handoff](phase-one-handoff.md) for limits.
 Override the default by slot or booking and preview the locks. Release
 conflicting Keeps before confirming availability. Retained results in the
 same workspace block overlapping slots. Changing inputs starts a new review.

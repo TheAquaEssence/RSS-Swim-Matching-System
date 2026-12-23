@@ -6,7 +6,7 @@ from core.flags import expand_flag_codes
 HELD = {"missing_required_information", "pair_limits"}
 ACTIONS = {
     "missing_required_information": "Complete the missing profile fields and regenerate.",
-    "pair_limits": "Verify both RSS levels. Correct membership at the source.",
+    "pair_limits": "Verify the source booking and current membership.",
     "qualification_failure": "Supply a qualified instructor in a new import.",
     "capacity_shortage": "Preview a swap or supply more qualified staff.",
     "competing_assignment": "Inspect competing bookings and preview a swap.",

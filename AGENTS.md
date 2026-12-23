@@ -21,7 +21,7 @@ Never regroup, move bookings or schedule shifts. Offer Keep/Reassign
 for existing assignments. [HC-1–4](docs/product-contract.md#safety-and-input-validation)
 apply across Keep, continuity and new matches. One group per instructor and vice
 versa. Check both members for adapted, baby (under 2.5) and adult (18+) needs.
-Hold pairs over one RSS level apart. Warn, without holding, when they are over
+Ignore swimmer levels, including differences within a fixed pair. Warn, without holding, when they are over
 two years apart. Ignore general notes. Scores cannot override these limits. Validate the combined result. Preserve string
 IDs with leading zeroes and show unassigned bookings through export.
 

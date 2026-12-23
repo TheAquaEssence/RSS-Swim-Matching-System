@@ -158,7 +158,7 @@ def test_header_only_staff_is_supplemented_from_class_identity_without_invented_
         [[
             "00077", "Synthetic Class", "00009", "Taylor Example", "Tue",
             "05:00 PM", "05:30 PM", "Pool", "Active", "Synthetic Session",
-            "1/1/2026", "2/1/2026", "", "1", "2",
+            "1/1/2026", "2/1/2026", "RSS", "1", "2",
         ]],
     )
     files[STAFF_FILE] = _csv_text(STAFF_FILE)
