@@ -10,6 +10,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { _electron: electron } = require("playwright-core");
+const { inspectLayout } = require("./layout_inspection.cjs");
 
 const FIXTURE = path.resolve(__dirname, "../../.dist/renderer-fixture/assets");
 const shots = process.argv[2] && path.resolve(process.argv[2]);
@@ -19,68 +20,6 @@ const box = (locator) => locator.evaluate((element) => {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
 });
-
-// Text that is cut off, controls outside the window or behind something else, and low contrast.
-function inspectLayout() {
-  const problems = [];
-  const visible = (element) => element.checkVisibility({ visibilityProperty: true });
-  if (document.documentElement.scrollWidth > innerWidth) problems.push("page overflows sideways");
-  if (document.body.scrollHeight > innerHeight + 1) problems.push("page scrolls vertically");
-
-  for (const element of document.querySelectorAll("main :is(button, select, input), header :is(button, a)")) {
-    if (!visible(element) || element.closest("[hidden]")) continue;
-    const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
-    const name = element.getAttribute("aria-label") || element.textContent;
-    if (left < 0 || right > innerWidth) problems.push(`outside window: ${name}`);
-    const [x, y] = [left + width / 2, top + height / 2];
-    const scroller = element.closest('[class*="_scroll_"], [class*="_detailsBody_"], [class*="_rail_"]');
-    const area = scroller?.getBoundingClientRect();
-    if (area && (y < area.top || y > area.bottom)) continue;
-    if (y > innerHeight || y < 0) {
-      problems.push(`below window: ${name}`);
-      continue;
-    }
-    const hit = document.elementFromPoint(x, y);
-    const covered = !hit || !(element.contains(hit) || hit.contains(element) || hit.closest("label")?.contains(element));
-    if (covered && !hit?.closest("thead, [class*=_group_]")) problems.push(`covered: ${name}`);
-  }
-
-  for (const element of document.querySelectorAll('[class*="_age_"], [class*="_tag_"], thead th, [class*="_views_"] button')) {
-    if (!visible(element) || element.closest("[hidden]") || !element.textContent.trim()) continue;
-    const cell = element.closest("td, th, [class*=_views_]").getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const text = range.getBoundingClientRect();
-    if (text.right > cell.right + 0.5 || text.left < cell.left - 0.5) problems.push(`cut off: ${element.textContent}`);
-  }
-
-  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const luminance = () => {
-    const linear = (value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    return 0.2126 * linear(r / 255) + 0.7152 * linear(g / 255) + 0.0722 * linear(b / 255);
-  };
-  const paint = (color) => {
-    context.fillStyle = color;
-    context.fillRect(0, 0, 1, 1);
-  };
-  let lowest = Infinity;
-  for (const element of document.querySelectorAll("body *")) {
-    const text = [...element.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
-    if (!text || !visible(element) || element.closest("[hidden], option")) continue;
-    const layers = [];
-    for (let node = element; node; node = node.parentElement) layers.push(getComputedStyle(node).backgroundColor);
-    paint("#fff");
-    layers.reverse().forEach(paint);
-    const background = luminance();
-    paint(getComputedStyle(element).color);
-    const ink = luminance();
-    const ratio = (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
-    lowest = Math.min(lowest, ratio);
-    if (ratio < 4.5) problems.push(`contrast ${ratio.toFixed(2)}: ${element.textContent.trim().slice(0, 40)}`);
-  }
-  return { problems, lowest };
-}
 
 async function checkWidths(page, resize) {
   let lowest = Infinity;
