@@ -3,27 +3,13 @@
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const test = require("node:test");
-const path = require("node:path");
 const {
   addCapabilityHeader,
   createDesktopRuntime,
   installNavigationPolicy,
   isAllowedExternalUrl,
   isSameOrigin,
-  resolveUserDataOverride,
 } = require("../main.cjs");
-
-test("user-data override accepts only explicit absolute non-root paths", () => {
-  const absolute = path.join(__dirname, "smoke-user-data");
-  assert.equal(resolveUserDataOverride({ AQUA_USER_DATA: absolute }), path.resolve(absolute));
-  assert.equal(resolveUserDataOverride({ AQUA_USER_DATA: `  ${absolute}  ` }), path.resolve(absolute));
-  assert.equal(resolveUserDataOverride({}), null);
-  assert.equal(resolveUserDataOverride({ AQUA_USER_DATA: "" }), null);
-  assert.equal(resolveUserDataOverride({ AQUA_USER_DATA: "   " }), null);
-  assert.equal(resolveUserDataOverride({ AQUA_USER_DATA: "relative/dir" }), null);
-  const root = path.parse(path.resolve(__dirname)).root;
-  assert.equal(resolveUserDataOverride({ AQUA_USER_DATA: root }), null);
-});
 
 test("URL policy accepts only allowlisted repository links and exact backend origin", () => {
   assert.equal(isAllowedExternalUrl("https://github.com/TheAquaEssence/AquaEssence"), true);
@@ -138,4 +124,14 @@ test("runtime waits for backend readiness before creating a hardened window", as
   assert.equal(order.at(-1), "window-shown");
   await runtime.shutdownAndExit();
   assert.deepEqual(order.slice(-2), ["backend-stopped", "exit-0"]);
+});
+
+test("closing the earlier-data notice exits before the backend starts", async () => {
+  const exits = [];
+  const runtime = createDesktopRuntime({ app: { exit: (code) => exits.push(code) } }, {
+    backend: { start() { throw new Error("must not start"); } },
+    confirmStorage: async () => false,
+  });
+  assert.equal(await runtime.start(), null);
+  assert.deepEqual(exits, [0]);
 });

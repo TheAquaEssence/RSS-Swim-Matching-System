@@ -57,8 +57,9 @@ development exception to accidentally carry into a desktop release.
 
 ### Runtime data directory
 
-Electron stores settings, jobs and edited resources under its per-user data
-directory. For a source launch, redirect these writes to a dedicated directory
+On Windows, Electron stores settings, jobs and edited resources in
+`%LOCALAPPDATA%\AquaEssence`. See [work PC setup](work-pc-setup.md) to deploy a
+different folder or move data from an earlier version. For a source launch, redirect these writes to a dedicated directory
 with the launcher option below. Browser-only development otherwise defaults
 to the workspace.
 
@@ -82,6 +83,7 @@ AquaEssenceData/
 ├── settings/user_settings.json
 ├── jobs/
 ├── logs/
+├── temp/
 └── resources/
     ├── data/source/
     └── examples/demo/matching/
@@ -92,7 +94,7 @@ from the application directory. When a separate runtime directory is used,
 bundled CSVs that the UI can edit are copied once into `resources/data/` and
 settings point to those writable copies. Existing copies are never overwritten,
 so application upgrades do not erase user edits. External files explicitly
-selected by the user remain in place. Electron passes its `userData` directory to the backend.
+selected by the user remain in place. Electron passes this directory to the backend.
 
 ### Real-process host test harness
 

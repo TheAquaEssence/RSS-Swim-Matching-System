@@ -16,7 +16,7 @@ Electron main process
 ├── sandboxed renderer and validated preload bridge
 └── bundled FastAPI process on 127.0.0.1
     ├── API routers and application services
-    ├── SQLite/settings/job storage under Electron userData
+    ├── SQLite/settings/job storage in the local data folder
     ├── XAI routes and static assets
     └── isolated solver worker
 ```
@@ -29,7 +29,8 @@ capability token and application-data root.
 ## Runtime sequence
 
 1. Electron selects an available loopback port and creates a launch token.
-2. It starts the frozen backend with its `userData` directory.
+2. It resolves the [data folder](work-pc-setup.md), checks that it is writable,
+   and starts the frozen backend with it. A blocked folder stops startup.
 3. Electron polls `/api/ready` and creates the renderer only after readiness.
 4. The renderer loads from the backend origin; authenticated requests receive
    the launch-token header in the trusted Electron boundary.
@@ -78,13 +79,16 @@ result. The process boundary contains crashes and permits bounded timeouts.
 All installed-mode writes stay beneath the supplied application-data root:
 
 ```text
-userData/
+%LOCALAPPDATA%\AquaEssence\   (or the deployed folder)
 ├── data/aqua_essence.db
 ├── settings/user_settings.json
 ├── resources/
 ├── jobs/
-└── logs/
+├── logs/
+└── temp/   (backend temporary files)
 ```
+
+The same folder is Electron's `userData`, so Chromium's cache is there too.
 
 SQLite uses ordered transactional migrations through `PRAGMA user_version`.
 Settings use atomic replacement. Job and log cleanup is restricted to

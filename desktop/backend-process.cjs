@@ -119,6 +119,7 @@ class BackendProcessController {
     }
     this.repositoryRoot = options.repositoryRoot ? path.resolve(options.repositoryRoot) : null;
     this.userDataPath = path.resolve(options.userDataPath);
+    this.tempPath = options.tempPath ? path.resolve(options.tempPath) : null;
     this.pythonExecutable = options.pythonExecutable || defaultPythonExecutable(options.environment);
     this.isPackaged = Boolean(options.isPackaged);
     this.resourcesPath = options.resourcesPath;
@@ -186,6 +187,13 @@ class BackendProcessController {
       [TOKEN_ENV]: this.launchToken,
       PYTHONDONTWRITEBYTECODE: "1",
     };
+    if (this.tempPath) {
+      // Uploads and SQLite can spill private rows to the temporary folder.
+      for (const name of Object.keys(environment)) {
+        if (["TEMP", "TMP", "TMPDIR"].includes(name.toUpperCase())) delete environment[name];
+      }
+      Object.assign(environment, { TEMP: this.tempPath, TMP: this.tempPath, TMPDIR: this.tempPath });
+    }
     const args = [
       ...this.launchCommand.prefixArgs,
       "--port",
@@ -195,13 +203,19 @@ class BackendProcessController {
       this.userDataPath,
     ];
 
-    this.child = this.spawn(this.launchCommand.command, args, {
-      cwd: this.launchCommand.cwd,
-      env: environment,
-      detached: false,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    try {
+      this.child = this.spawn(this.launchCommand.command, args, {
+        cwd: this.launchCommand.cwd,
+        env: environment,
+        detached: false,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      // Windows policy blocks surface here instead of as an error event.
+      this._recordOutput(error?.message || "The backend process could not be launched.");
+      throw new BackendStartError("The local backend process could not be launched.", this._diagnostics());
+    }
     this.child.stdout?.on("data", (chunk) => this._recordOutput(chunk));
     this.child.stderr?.on("data", (chunk) => this._recordOutput(chunk));
     this.child.once("error", (error) => {

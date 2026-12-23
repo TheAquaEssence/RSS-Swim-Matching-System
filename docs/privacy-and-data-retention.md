@@ -20,7 +20,9 @@ move data outside this boundary themselves—for example, by syncing the app-dat
 directory, uploading a report, or selecting an input from a cloud-synced folder.
 
 Use a dedicated, access-controlled app-data directory on an encrypted device.
-Electron uses its per-user application-data directory. [Browser development](RUN_APP.md#browser-only-development)
+Electron uses `%LOCALAPPDATA%\AquaEssence` for the signed-in Windows account, or the
+folder [IT deployed](work-pc-setup.md#use-a-different-data-folder). Versions that used
+`%APPDATA%\aqua-essence-desktop` can leave a [copy there](work-pc-setup.md#move-existing-data). [Browser development](RUN_APP.md#browser-only-development)
 defaults to the repository root unless you set
 [`AQUA_APP_DATA_DIR`](development.md#environment-variables) or pass
 `--data-dir` to [the launcher](../start.py). The command-line option takes precedence. For development, use only
@@ -58,6 +60,8 @@ downloads, temporary profiles and generated results as well as the database.
 | Weekly previews and results in `jobs/job_*/` | Per-slot enrollments, v3 evidence snapshots, selected profiles, settings inputs, warnings, summaries and solver outputs. The latest weekly job identifier is in `jobs/latest_week.txt`. | Same startup retention as other jobs. Changing weeks does not purge completed runs. User-downloaded CSVs are managed separately. |
 | `jobs/job_*/` | Per-run request, normalized/imported CSVs, solver results, reports, and `profiles.json` | Application-created jobs older than 30 days are removed at backend startup. These files can repeat the most sensitive swimmer data. |
 | `logs/<component>/*.jsonl` | Diagnostic events, request/job identifiers, errors, and limited subprocess output | Log files older than 14 days are removed when logging starts and during long-running sessions. Logs are not guaranteed to be free of personal data, so access must still be restricted. |
+| `temp/` | Backend temporary files, such as large uploads while they are read | Normally removed when the request ends. A crash may leave a file for manual removal after closing the app. |
+| `Cache/`, `Local Storage/` and other Electron folders | Chromium profile and cache for the app window | Retained until the app-data directory is deleted. |
 | `resources/` | Writable copies of bundled demo/reference resources | Retained until deleted. Bundled demos are synthetic; do not replace them with operational exports. |
 | User-selected files outside app data | Original Jackrabbit/CSV/XLSX inputs and any exported reports | Never deleted by the application. Their retention follows the policy of the folder or system where the user saved them. |
 

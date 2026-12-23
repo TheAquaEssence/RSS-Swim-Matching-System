@@ -167,7 +167,9 @@ def _write_xlsx_like_file(path: Path, csv_text: str) -> None:
             for info in archive.infolist()
             if info.filename != sheet_path
         ]
-        with NamedTemporaryFile(delete=False, suffix=path.suffix) as temp_handle:
+        # A sibling can replace the workbook atomically. The system temporary
+        # folder may be on another drive and must not hold private rows.
+        with NamedTemporaryFile(delete=False, dir=path.parent, prefix=".aqua-", suffix=path.suffix) as temp_handle:
             temp_path = Path(temp_handle.name)
 
     try:

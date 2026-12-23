@@ -221,7 +221,12 @@ for this release. No additional manager approval stage was requested.
   Do not commit it in any form, including encrypted files.
 - The client receives the real dataset once, over a private channel separate
   from the installer, and imports it into the local database.
-- Installed-mode writes stay under the platform application-data directory.
+- Installed-mode writes stay under `%LOCALAPPDATA%\AquaEssence` for the current
+  Windows account, or one absolute folder set by IT at deployment (owner decision,
+  23 December 2026). A blocked folder stops startup without a fallback. Data in
+  earlier locations is reported and left for a manual move. The first work PC
+  uses a one-user installation and starts empty, with no backup arrangement. See
+  [work PC setup](work-pc-setup.md#agreed-setup).
 - Existing user databases survive compatible upgrades through ordered,
   transactional SQLite migrations. A newer unsupported schema is rejected
   without modification.

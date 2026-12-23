@@ -108,7 +108,9 @@ test("packaged backend receives userData and shuts down through the authenticate
   const controller = new BackendProcessController({
     isPackaged: true,
     resourcesPath: "C:/Program Files/Aqua/resources",
-    userDataPath: "C:/Users/Person/AppData/Roaming/Aqua",
+    userDataPath: "C:/Users/Person/AppData/Local/AquaEssence",
+    tempPath: "C:/Users/Person/AppData/Local/AquaEssence/temp",
+    environment: { Temp: "C:/Windows/Temp", TMP: "C:/Windows/Temp" },
     platform: "win32",
     pathExists: () => true,
     portProvider: async () => 45678,
@@ -129,9 +131,13 @@ test("packaged backend receives userData and shuts down through the authenticate
   assert.equal(spawnCall.command, "C:\\Program Files\\Aqua\\resources\\backend\\aqua-backend.exe");
   assert.deepEqual(spawnCall.args, [
     "--port", "45678", "--no-browser", "--data-dir",
-    "C:\\Users\\Person\\AppData\\Roaming\\Aqua",
+    "C:\\Users\\Person\\AppData\\Local\\AquaEssence",
   ]);
-  assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, "C:\\Users\\Person\\AppData\\Roaming\\Aqua");
+  assert.equal(spawnCall.options.env.AQUA_APP_DATA_DIR, "C:\\Users\\Person\\AppData\\Local\\AquaEssence");
+  for (const name of ["TEMP", "TMP", "TMPDIR"]) {
+    assert.equal(spawnCall.options.env[name], "C:\\Users\\Person\\AppData\\Local\\AquaEssence\\temp");
+  }
+  assert.equal(Object.hasOwn(spawnCall.options.env, "Temp"), false);
   assert.equal(spawnCall.options.env[TOKEN_ENV], controller.launchToken);
   assert.equal(spawnCall.command.includes("python"), false);
   assert.equal(spawnCall.options.windowsHide, true);
@@ -260,4 +266,16 @@ test("an executable launch error becomes a bounded startup error", async () => {
     fetch: async () => { throw new Error("unavailable"); },
   });
   await assert.rejects(controller.start(), /could not be launched/);
+});
+
+test("a backend blocked by Windows policy gives a bounded launch error", async () => {
+  const controller = new BackendProcessController({
+    repositoryRoot: "C:/source/aqua",
+    userDataPath: "C:/private/user-data",
+    portProvider: async () => 45678,
+    spawn: () => { throw Object.assign(new Error("spawn UNKNOWN"), { code: "UNKNOWN" }); },
+    fetch: async () => { throw new Error("not used"); },
+  });
+  await assert.rejects(controller.start(), /could not be launched[\s\S]*spawn UNKNOWN/);
+  await controller.stop();
 });

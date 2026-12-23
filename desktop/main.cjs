@@ -2,20 +2,7 @@
 
 const path = require("node:path");
 const { BackendProcessController, TOKEN_HEADER, redactText } = require("./backend-process.cjs");
-
-function resolveUserDataOverride(environment = process.env) {
-  // Automated packaged-app smoke runs point the shell at a disposable
-  // directory instead of the real per-user profile. The override must be an
-  // explicit absolute path; anything else is ignored so a stray or malformed
-  // environment value can never redirect user data somewhere surprising.
-  const override = environment.AQUA_USER_DATA;
-  if (typeof override !== "string") return null;
-  const trimmed = override.trim();
-  if (trimmed === "" || !path.isAbsolute(trimmed)) return null;
-  const resolved = path.resolve(trimmed);
-  if (resolved === path.parse(resolved).root) return null;
-  return resolved;
-}
+const { confirmStorage, prepareStorage, resolveStorage } = require("./storage-location.cjs");
 
 function isAllowedExternalUrl(rawUrl) {
   try {
@@ -77,9 +64,15 @@ function createDesktopRuntime(electron, options = {}) {
   let quitting = false;
 
   async function start() {
+    if (options.confirmStorage && !(await options.confirmStorage())) {
+      quitting = true;
+      app.exit(0);
+      return null;
+    }
     backend = options.backend || new BackendProcessController({
       repositoryRoot,
       userDataPath: app.getPath("userData"),
+      tempPath: path.join(app.getPath("userData"), "temp"),
       isPackaged: app.isPackaged,
       resourcesPath: options.resourcesPath || process.resourcesPath,
     });
@@ -94,7 +87,8 @@ function createDesktopRuntime(electron, options = {}) {
       dialog.showErrorBox(
         "Aqua Essence could not start",
         `${safeMessage}\n\n${app.isPackaged
-          ? "Reinstall the application if its bundled backend files are missing or damaged."
+          ? "Reinstall the application if its bundled backend files are missing or damaged. "
+            + "If Windows or security software blocked aqua-backend.exe, ask IT to allow it."
           : "Check that the supported Python runtime and project dependencies are installed."}`,
       );
       quitting = true;
@@ -176,9 +170,27 @@ function createDesktopRuntime(electron, options = {}) {
 function bootstrap() {
   // Electron is loaded lazily so helper behavior can be tested with plain Node.
   const electron = require("electron");
-  const userDataOverride = resolveUserDataOverride();
-  if (userDataOverride) electron.app.setPath("userData", userDataOverride);
-  const runtime = createDesktopRuntime(electron);
+  const { app, dialog } = electron;
+  let storage;
+  try {
+    storage = resolveStorage({
+      launchSwitch: app.commandLine.getSwitchValue("user-data-dir"),
+      resourcesPath: app.isPackaged ? process.resourcesPath : null,
+      installDirectory: app.isPackaged ? path.dirname(process.execPath) : null,
+      roamingAppData: app.getPath("appData"),
+      electronDefault: process.platform === "win32" ? null : app.getPath("userData"),
+    });
+    prepareStorage(storage.root);
+  } catch (error) {
+    dialog.showErrorBox("Aqua Essence cannot use its data folder", error?.message || "Unknown storage failure");
+    app.exit(1);
+    return;
+  }
+  // Set this before Electron is ready so Chromium's cache follows the data.
+  app.setPath("userData", storage.root);
+  const runtime = createDesktopRuntime(electron, {
+    confirmStorage: () => confirmStorage(storage, dialog),
+  });
   runtime.registerLifecycle();
 }
 
@@ -189,7 +201,6 @@ if (require.main === module || (process.versions.electron && process.type === "b
 
 module.exports = {
   addCapabilityHeader,
-  resolveUserDataOverride,
   createDesktopRuntime,
   installNavigationPolicy,
   isAllowedExternalUrl,

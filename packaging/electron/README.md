@@ -54,6 +54,12 @@ under `.dist/renderer-smoke-user-data/`. Run
 the CI behavior, including the five-minute deadline, process checks and deletion
 of both profile and output.
 
+The installer accepts `/DATADIR` from [installer.nsh](installer.nsh). See
+[work PC setup](../../docs/work-pc-setup.md) for its rules. To test an installer
+without touching a real installation, build it with another `appId`,
+`productName` and `extraMetadata.name`, then set `LOCALAPPDATA` to a disposable
+folder when starting the app.
+
 The package audit checks that both the shell and backend use the Windows GUI
 subsystem. The same windowless backend executable runs each solver job.
 The resource audit requires the frozen backend, project license, complete

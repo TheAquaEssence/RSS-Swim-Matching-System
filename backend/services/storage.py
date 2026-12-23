@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -37,6 +38,12 @@ def write_csv_file(path: Path, headers: list[str], rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=headers, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
+
+
+# Random names make these app-owned copies recognizable outside this data folder.
+_MANAGED_INPUT = re.compile(
+    r"/(data/(?:imports/jackrabbit_[0-9a-f]{32}/[^/]+|run_edits/(?:demo/)?swimmers_[0-9a-f]{32}\.csv))$"
+)
 
 
 @dataclass(frozen=True)
@@ -94,6 +101,9 @@ class StorageService:
         """Map an old bundled default to its provisioned writable equivalent."""
         if not raw_path:
             return raw_path
+        relocated = self._relocated_managed_path(key, raw_path)
+        if relocated:
+            return relocated
         legacy_path = LEGACY_RESOURCE_FILES.get(key, "")
         if legacy_path:
             legacy_source = (self.app_root / legacy_path).resolve()
@@ -110,6 +120,26 @@ class StorageService:
         if raw_path == bundled_path or candidate == bundled_source:
             return self.default_file_paths[key]
         return raw_path
+
+    def _relocated_managed_path(self, key: str, raw_path: str) -> str | None:
+        """Follow app-owned files after the whole data folder was moved.
+
+        Settings hold absolute paths, so a copied folder would otherwise keep
+        reading and editing the files left at its previous location.
+        """
+        path = self.resolve_from_root(raw_path)
+        if self.app_data_root == self.app_root or path.is_relative_to(self.app_data_root):
+            return None
+        text = path.as_posix()
+        bundled = DEFAULT_RESOURCE_FILES.get(key, "")
+        if bundled and text.endswith(f"/resources/{bundled}"):
+            relative = f"resources/{bundled}"
+        elif match := _MANAGED_INPUT.search(text):
+            relative = match.group(1)
+        else:
+            return None
+        candidate = self.app_data_root / relative
+        return candidate.as_posix() if candidate.is_file() else None
 
     def provision_for_edit(self, source: Path, *, copy_if_missing: bool = True) -> Path:
         """Copy a bundled resource to the writable tree before editing.

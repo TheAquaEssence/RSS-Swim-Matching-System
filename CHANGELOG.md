@@ -23,6 +23,12 @@ All notable user-visible changes are recorded here. Versioning follows
 - Remove the **Default instructor profile** setting.
 - Reset the qualifications of incomplete saved profiles to **Not set** when the
   database is upgraded. Earlier app versions cannot open the upgraded database.
+- Store data in `%LOCALAPPDATA%\AquaEssence` instead of the roaming profile. Data
+  from earlier versions is not moved or changed. The app points it out before
+  starting empty. See [work PC setup](docs/work-pc-setup.md#move-existing-data).
+- Let IT choose the data folder with the installer's `/DATADIR` option. Startup
+  stops with the folder and reason if data cannot be saved there.
+- Save edited instructor workbooks that are on a different drive from Windows.
 - Upgrade Pillow, `python-multipart`, pytest, Electron and desktop build
   dependencies to patched versions.
 

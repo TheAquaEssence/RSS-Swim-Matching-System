@@ -9,6 +9,7 @@ point Aqua Essence at Electron's ``userData`` directory.
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -37,11 +38,14 @@ def resolve_app_data_root(
 
     ``AQUA_APP_DATA_DIR`` is the desktop/runtime contract. Source development
     retains the repository root as its default for backward compatibility;
-    packaged hosts must provide their platform-specific writable directory.
+    packaged hosts must provide an absolute writable directory.
     """
 
     environment = os.environ if environ is None else environ
     override = environment.get(APP_DATA_ENV, "").strip()
+    if getattr(sys, "frozen", False) and not Path(override).is_absolute():
+        # Never fall back to the installation folder. Updates delete it.
+        raise RuntimeError(f"The packaged backend needs an absolute {APP_DATA_ENV} path")
     if override:
         return Path(override).expanduser().resolve()
     return Path(resource_root).expanduser().resolve()

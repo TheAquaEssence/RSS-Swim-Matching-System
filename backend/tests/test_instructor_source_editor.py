@@ -2,6 +2,7 @@
 
 import csv
 import io
+import tempfile
 
 import pytest
 
@@ -165,3 +166,14 @@ def test_partner_staff_export(tmp_path, suffix):
     assert all(row[field] == "" for row in after[1:] for field in PROFILE_COLUMNS)
     with pytest.raises(ValueError, match="active instructor"):
         save_profiles(path, TRAITS, saved["source_version"], [{"source_row_number": 3, "can_teach_babies": True}])
+
+
+def test_workbook_save_does_not_use_the_system_temporary_folder(tmp_path, monkeypatch):
+    path = tmp_path / "ActiveStaff.xlsx"
+    write_minimal_xlsx(path, [["Staff ID", "Name", "Status", "Position"], ["00301", "Coach One", "Active", "Coach"]])
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "blocked"))
+
+    save(path, load_profiles(path, TRAITS), "Coach One", **COMPLETE)
+
+    assert rows_of(path)[0]["Staff ID"] == "00301"
+    assert [item.name for item in tmp_path.iterdir()] == ["ActiveStaff.xlsx"]
