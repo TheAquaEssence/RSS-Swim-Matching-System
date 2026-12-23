@@ -233,7 +233,8 @@ async function main() {
     await shot("files-rejected");
     await seen(/^2 instructors/);
     await seen("pool.csv");
-    assert.equal((await settings()).instructors, picked);
+    // Windows can expand the temporary directory from its 8.3 alias when saving the selection.
+    assert.equal(await fs.realpath((await settings()).instructors), await fs.realpath(picked));
     await button("Review history", false).click();
     await page.getByLabel("Use for swimmer 00101, instructor 00301, Spring").selectOption("exclude");
     await button("Apply 1 change…").click();
