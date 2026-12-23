@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { downloadReport, previewReport, type ReportPreview, type Workspace } from "../api/generated";
 import { WorkflowError } from "../api/transport";
 import { explain, useAction } from "../import/context";
+import { useNavigation } from "../navigation";
 import { plural } from "../import/issues";
 import type { Names } from "../review/compare";
 import { useProposals } from "../review/proposals";
@@ -95,8 +96,18 @@ export function useReports(report: Workspace, names: Names, active: boolean) {
   const shown = missing || !preview.data ? undefined : preview.data;
 
   const file = `${own ? "individual" : "management"}-${kind}${query.layout === "instructor" ? "-by-instructor" : ""}-${shown?.outcome === "draft" ? "draft" : "finalized"}.${choices.format}`;
+  // Never open a save dialog for a previous audience, selection or review.
+  const { view } = useNavigation();
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pending.current?.abort(), [active, view, matching, delivery, choices]);
   const download = () => run(async () => {
-    save(await downloadReport({ path: { batch_id: report.id, kind, extension: choices.format }, query }), file);
+    const controller = new AbortController();
+    pending.current = controller;
+    const blob = await downloadReport({
+      path: { batch_id: report.id, kind, extension: choices.format }, query,
+    }, controller.signal);
+    if (controller.signal.aborted || workflow.choices.getState().scope !== matching) return;
+    save(blob, file);
     announce("Choose where to save the file.");
   });
   const change = (next: Partial<Choices>) => {

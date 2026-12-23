@@ -343,3 +343,21 @@ test("bookings chosen in Review become the report, and a changed review never wi
   expect(asked).toHaveLength(count);
   expect(off(button(/^Download/))).toBe(true);
 });
+
+test("switching to an instructor while waiting never offers the management file", async () => {
+  const server = await start(serve(five()), /Swimmer Five1/);
+  const { saved } = reporting(server);
+  const pending = Promise.withResolvers<Response>();
+  const path = `${WEEK}/reports/assignment.pdf`;
+  server.handlers[path] = () => pending.promise;
+  press("Reports");
+  await shows("Child 0201");
+  press("Download PDF for management");
+  await waitFor(() => expect(server.calls).toContain(path));
+  pick("For", "0");
+  await act(async () => pending.resolve(new Response("%PDF-1.4", { headers: {
+    "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="management.pdf"',
+  } })));
+  await waitFor(() => expect(off(button("Download PDF for Ana"))).toBe(false));
+  expect(saved).toEqual([]);
+});
