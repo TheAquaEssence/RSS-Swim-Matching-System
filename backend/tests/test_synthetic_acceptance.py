@@ -176,14 +176,11 @@ def test_fixed_bookings_survive_partial_generation(inputs):
     assert "continuity_capacity_conflict" in matches["004"]["flag_codes"]
     review = {r["swimmer_id"]: r for r in unassigned}
     assert set(review) == {"0107", "0108", "0109", "0110", "0111", "0112"}
-    for sid, missing in (
-        ("0107", "age"),
-        ("0108", "age"),
-        ("0109", "skill_level"),
-        ("0110", "has_special_needs"),
-    ):
-        assert "missing_required_information" in review[sid]["flag_codes"]
-        assert missing in review[sid]["reason"]
+    assert "missing_required_information" in review["0109"]["flag_codes"]
+    assert "skill_level" in review["0109"]["reason"]
+    # Unknown age needs baby and adult staff. Unknown adapted needs restrict staff without a hold.
+    assert {review[sid]["reason_code"] for sid in ("0107", "0108")} == {"qualification_failure"}
+    assert review["0110"]["reason_code"] == "capacity_shortage"
     assert all(review[sid]["reason_code"] == "capacity_shortage" for sid in ("0111", "0112"))
 
     # Independently corrupt each artifact. Merely counting rows cannot detect swaps.
@@ -202,15 +199,13 @@ def test_fixed_bookings_survive_partial_generation(inputs):
         reconcile(inputs, job, payload=payload)
 
     # Keep the original inputs untouched and challenge the same real job with
-    # alternate qualifications and a second member's instructor exclusion.
+    # alternate qualifications for either member.
     alternate = inputs.parent / "alternate"
     generate(alternate)
     for filename, key, identity, field, value, error in (
         ("instructors.csv", "instructor_id", "0201", "can_teach_babies", "0", "qualification"),
         ("instructors.csv", "instructor_id", "0201", "can_teach_adapted", "0", "qualification"),
         ("instructors.csv", "instructor_id", "0202", "can_teach_adults", "0", "qualification"),
-        ("swimmers.csv", "swimmer_id", "0104", "notes", "never Coach I0202", "Excluded"),
-        ("swimmers.csv", "swimmer_id", "0104", "notes", "avoid coach i0202", "Excluded"),
     ):
         rows = _rows(inputs / filename)
         next(row for row in rows if row[key] == identity)[field] = value

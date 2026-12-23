@@ -63,8 +63,9 @@ async function main() {
     await page.click("#weekRun");
     await page.waitForSelector("#weekAssignments:visible");
     await page.selectOption("#weekFilter", "review");
-    assert.equal(await page.locator("#weekRows tr").count(), 1);
-    await page.click("#weekRows summary");
+    // The matched slot also needs a look, because its age and support evidence is incomplete.
+    assert.equal(await page.locator("#weekRows tr").count(), 2);
+    await page.locator("#weekRows summary").last().click();
     assert.match(await page.innerText("#weekRows"), /No confirmed availability/);
     const pending = page.waitForEvent("download");
     await page.click("#weekAssignments");
@@ -84,13 +85,19 @@ async function main() {
     await page.click("#historicalSelectAll");
     await page.waitForFunction(() => window.AquaHistory.request().selected_session_ids.length === 1);
     await page.click("#weeklyNavLink");
-    await page.check("#weekStoredHistory");
+    assert.match(await page.innerText("#weekHistoryNote"), /1 chosen terms/);
     bundle.files["jackrabbit_classes.csv"] += "00203,Lesson,,,Wed,16:00,16:30,Pool,Active,Fall,9/1/2026,12/1/2026,RSS,1,2\r\n";
     bundle.files["jackrabbit_pairings.csv"] += "00101,00203,,Lesson,,active\r\n";
     await upload("bundle", "slots.json", JSON.stringify(bundle));
     await page.click("#weekPreview");
     await page.waitForSelector("#slotControls section");
-    const slots = page.locator("#slotControls section");
+    const pastPanel = page.locator("#slotControls section", { hasText: "Teaching history" });
+    assert.match(await pastPanel.innerText(), /Saved history · terms Prior · 3 slots · 1 of 1 swimmers/);
+    await pastPanel.getByText("Review, correct or exclude relationships").click();
+    await pastPanel.getByLabel("Lessons for swimmer 00101, instructor 00301, Prior").fill("6");
+    await pastPanel.getByRole("button", { name: "Use this lesson count for swimmer 00101, instructor 00301, Prior" }).click();
+    await pastPanel.getByText("6 lessons, staff-reported").waitFor();
+    const slots = page.locator("#slotControls section", { hasText: "Review levels and assignments" });
     assert.equal(await slots.count(), 3);
     await slots.nth(1).locator("input").uncheck();
     for (const index of [0, 2]) {
@@ -99,7 +106,7 @@ async function main() {
     }
     await page.click("#previewChoices");
     await page.check("#confirmPool");
-    assert.match(await page.innerText("#weekOptions"), /Database sessions .*2 slots/);
+    assert.match(await page.innerText("#weekOptions"), /Saved history .*2 slots/);
     // The same backend just ran the dated pilot and enforces a five-second generation limit.
     await page.waitForTimeout(5100);
     assert.match(await page.innerText("#poolText"), /listed instructor.*2 selected/);
@@ -139,6 +146,16 @@ async function main() {
     await action("Finalize");
     await confirm("Finalize eligible slots");
     await review.getByText("Download finalized slots").waitFor();
+    // Finalizing offers the corrected count. It is saved only after an explicit choice.
+    const offer = page.locator("#historySave");
+    await offer.getByText("4 reported lessons").waitFor();
+    const stored = async () => (await page.request.get(new URL("/api/historical_pairings", process.env.AQUA_SMOKE_URL).href)).text();
+    assert.match(await stored(), /00101,00301,Prior,4/);
+    await offer.getByRole("checkbox").check();
+    await offer.getByRole("button", { name: /Use the correction value/ }).click();
+    await offer.getByRole("button", { name: "Save the selected corrections" }).click();
+    await offer.getByText("Selected corrections saved.").waitFor();
+    assert.match(await stored(), /00101,00301,Prior,6/);
     await page.check("#reportFinal");
     await page.selectOption("#reportScope", "days");
     await page.locator("#reportChoices input").first().check();

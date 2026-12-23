@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend import server
 from backend.jackrabbit_bundle import PAIRINGS_FILE, parse_jackrabbit_bundle
-from backend.tests.roster_support import _post_bundle, _selected_csv, _test_services, complete_profile
+from backend.tests.roster_support import _post_bundle, _test_services, complete_profile
 from data_generation.reconcile_fixed_roster import _pdf_cells
 
 
@@ -21,9 +21,9 @@ def test_builder_handoff(tmp_path):
     for _ in range(2):
         response = _post_bundle(client, raw)
         assert response.status_code == 200, response.text
-        csv_rows = _selected_csv(services, "historical_pairings")
         db_rows = list(csv.DictReader(io.StringIO(services.repository.load_historical_pairings_csv())))
-        assert sorted(csv_rows, key=lambda row: row["class_id"]) == db_rows
+        # Archived links are kept for review. They are never selected as this run's history file.
+        assert not services.state.settings["last_selected_files"]["historical_pairings"]
         assert len({row["class_id"] for row in db_rows}) == 3
         assert all(r["evidence"] == "enrollment" and not r["num_sessions"] for r in db_rows)
     complete_profile(client, "00301", adapted=0)

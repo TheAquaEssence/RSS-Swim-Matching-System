@@ -155,9 +155,15 @@ async function checkRecoveredArtifacts(browser) {
     await page.locator('#historyBrowseButton').waitFor();
     await page.locator('#historyClearButton').click();
     await page.waitForFunction(() => document.getElementById('historyFileMeta').textContent === 'No file selected');
-    // A newer job can lack an optional export. A rejected job has no exports.
+    // Reviewed jobs use the review reports. Original worker downloads would be stale.
+    for (const id of ['reopenPdfButton', 'downloadFilledClassesButton']) {
+      assert.equal(await page.locator('#' + id).evaluate(btn => btn.onclick === null && btn.classList.contains('hidden')), true);
+    }
+    assert.equal(await page.getByText('Review bookings and preview alternatives', {exact: true}).count(), 1);
+    // Older jobs without booking review can lack an optional export.
     await page.evaluate(async () => {
       const result = await (await fetch('/api/latest_generation_result')).json();
+      delete result.summary.assigned_bookings;
       delete result.result_files.pdf;
       renderResults(result);
     });

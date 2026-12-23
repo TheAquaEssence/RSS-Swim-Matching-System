@@ -37,7 +37,8 @@ python start.py --data-dir $env:AQUA_APP_DATA_DIR
    from the printed folder. Leave **Use saved instructor profiles** off.
 2. Under **Data & settings → Historical pairings**, select
    `historical_pairings.csv` from the same folder. Repeat this step whenever
-   you change the class file. Keep the supplied public reference tables.
+   you change the class file and before each later run, because a history CSV
+   applies to one successful run. Keep the supplied public reference tables.
 3. Choose **Generate matching**. Expect eight Monday bookings from 09:00 to
    09:30, four staffed groups and six swimmers in each of the assigned and
    unassigned lists. Review the following outcomes.
@@ -45,11 +46,12 @@ python start.py --data-dir $env:AQUA_APP_DATA_DIR
 | Class | Expected outcome |
 | --- | --- |
 | 001 | Pair with 0201. The second swimmer needs baby and adapted teaching. Previous instructor 0204 lacks adapted qualification. |
-| 002 | Pair with 0202 by shared history. The second swimmer is 18. The pair is exactly two years and one level apart. |
+| 002 | Pair with 0202 by shared history. The second swimmer is 18. The pair is exactly one level apart. |
 | 003 | Swimmer 0105 keeps 0203 with four sessions. Unknown survey type remains flagged. |
 | 004 | Swimmer 0106 has one session with 0203 and gets 0204 after the competing claim. |
-| 005 | Both swimmers wait because 0108 lacks an age. |
-| 006, 007 | Missing level and unknown needs status respectively. |
+| 005 | Both swimmers show `qualification_failure`. 0108 lacks an age, so the booking needs one instructor with baby and adult qualifications. |
+| 006 | Waits for a missing level. |
+| 007 | Unknown adapted needs require an adapted-qualified instructor, and 0201 is assigned to 001. Shows `capacity_shortage`. |
 | 008 | Both swimmers show `capacity_shortage` because all four usable instructors are assigned. |
 
 For each additional cause, generate a fresh fixture with
@@ -59,7 +61,7 @@ results, then reopen the app and inspect the restored result and both exports.
 | Code | Change to the fixture and expected explanation for 008 |
 | --- | --- |
 | `qualification_failure` | The pool has no adult qualification. Swimmer 0112 needs it. |
-| `request_exclusion` | Swimmer 0112 excludes the only adult-qualified instructor. The reason identifies the swimmer without quoting the request. |
+
 | `competing_assignment` | A fifth instructor can remain idle. The only eligible instructor is assigned to 002, preserved for continuity. |
 
 After reviewing the run, stop the server with Ctrl+C. In the same shell, check

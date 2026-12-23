@@ -72,7 +72,7 @@ async function checkTheme(browser, theme) {
       const label = await button.evaluate(el => {
         if (el.id === "historyClearButton" || el.id === "manageInstructorsButton") return el.textContent.trim();
         const caption = el.closest(".file-row")?.querySelector(".file-label");
-        return el.textContent.trim() + " " + (caption?.textContent || "Database sessions");
+        return el.textContent.trim() + " " + (caption?.textContent || "Saved history terms");
       });
       assert.equal(await button.and(page.getByRole("button", { name: label, exact: true })).count(), 1, label);
       assert.ok(!names.has(label), "Ambiguous button " + label);
@@ -118,7 +118,7 @@ async function checkTheme(browser, theme) {
   await page.evaluate(() => {
     renderResults({ summary: { assigned_swimmers: 1 }, matches: [{
       swimmer_id: "01", swimmer_name: "Demo", instructor_id: "02", instructor_name: "Sample",
-      confidence: 34, flags: [{ title: "Check profile", severity: "urgent" }],
+      review_label: "Priority review", compatibility_score: 34, flags: [{ title: "Check profile", severity: "urgent" }],
     }] });
     showWorkspaceView("results");
   });
