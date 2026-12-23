@@ -1,0 +1,47 @@
+:root {
+  --ink: #10282e;
+  --paper: #eef3f4;
+  --link: #0a6270;
+  --focus: #0b4fb3;
+  font: 1rem/1.55 "Segoe UI", system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+}
+
+.header {
+  padding: 1rem 5vw;
+  color: white;
+  background: #0c3c46;
+  font-weight: 650;
+}
+
+.content {
+  margin: 3rem 5vw;
+  max-width: 62ch;
+  overflow-wrap: anywhere;
+}
+
+.content summary {
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.content summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e7f1f1;
+    --paper: #0f1d21;
+    --link: #74d0d9;
+    --focus: #a9ccff;
+  }
+}

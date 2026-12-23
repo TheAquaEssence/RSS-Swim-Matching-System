@@ -62,8 +62,14 @@ function createDesktopRuntime(electron, options = {}) {
   let backend = null;
   let mainWindow = null;
   let quitting = false;
+  let started = false;
+  const rollback = options.reactRenderer
+    ? " Restart without --react-renderer to use the usual app with the same data folder."
+    : "";
 
   async function start() {
+    if (started || quitting) return mainWindow;
+    started = true;
     if (options.confirmStorage && !(await options.confirmStorage())) {
       quitting = true;
       app.exit(0);
@@ -74,28 +80,41 @@ function createDesktopRuntime(electron, options = {}) {
       userDataPath: app.getPath("userData"),
       tempPath: path.join(app.getPath("userData"), "temp"),
       isPackaged: app.isPackaged,
+      reactRenderer: options.reactRenderer,
       resourcesPath: options.resourcesPath || process.resourcesPath,
     });
     try {
       await backend.start();
     } catch (error) {
-      const safeMessage = redactText(error?.message || "Unknown startup failure", [
-        backend.launchToken,
-        app.getPath("userData"),
-        repositoryRoot,
-      ]);
+      const safeMessage = options.reactRenderer
+        ? "The Matching preview could not start. Check the renderer build and backend."
+        : redactText(error?.message || "Unknown startup failure", [
+          backend.launchToken,
+          app.getPath("userData"),
+          repositoryRoot,
+        ]);
       dialog.showErrorBox(
         "Aqua Essence could not start",
-        `${safeMessage}\n\n${app.isPackaged
+        `${safeMessage}${rollback}\n\n${app.isPackaged
           ? "Reinstall the application if its bundled backend files are missing or damaged. "
             + "If Windows or security software blocked aqua-backend.exe, ask IT to allow it."
           : "Check that the supported Python runtime and project dependencies are installed."}`,
       );
-      quitting = true;
-      app.exit(1);
+      await shutdownAndExit(1);
       return null;
     }
+    try {
+      return await openWindow();
+    } catch {
+      if (!quitting) {
+        dialog.showErrorBox("Aqua Essence could not open", "The local window could not load." + rollback);
+        await shutdownAndExit(1);
+      }
+      return null;
+    }
+  }
 
+  async function openWindow() {
     const origin = new URL(backend.baseUrl).origin;
     const registerDialogHandlers = options.registerDialogHandlers
       || require("./dialog_bridge.cjs").registerDialogHandlers;
@@ -152,6 +171,12 @@ function createDesktopRuntime(electron, options = {}) {
   }
 
   function registerLifecycle() {
+    // userData is already set. Never start a second backend for this profile,
+    // including a launch that requests the other renderer.
+    if (!app.requestSingleInstanceLock()) {
+      app.exit(0);
+      return;
+    }
     app.whenReady().then(start);
     app.on("before-quit", (event) => {
       if (quitting) return;
@@ -189,6 +214,7 @@ function bootstrap() {
   // Set this before Electron is ready so Chromium's cache follows the data.
   app.setPath("userData", storage.root);
   const runtime = createDesktopRuntime(electron, {
+    reactRenderer: app.commandLine.hasSwitch("react-renderer"),
     confirmStorage: () => confirmStorage(storage, dialog),
   });
   runtime.registerLifecycle();

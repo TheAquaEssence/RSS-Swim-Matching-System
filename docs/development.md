@@ -34,6 +34,8 @@ in `desktop/` for desktop source checks.
 
 With `.venv` active, run `python start.py` for Electron.
 Use `python start.py --dev-browser` for [browser-only development](RUN_APP.md#browser-only-development).
+See the [Matching preview guide](../renderer/README.md) for the optional React
+build, isolated Electron launch, rollback and parity checks.
 
 ## Environment variables
 
@@ -42,6 +44,7 @@ Use `python start.py --dev-browser` for [browser-only development](RUN_APP.md#br
 | `AQUA_APP_DATA_DIR` | Repository root from source; the Electron data folder under Electron | Writable root for the database, settings, jobs, logs and resources. `--data-dir` overrides it. Electron replaces it for its backend; `python start.py` passes it on as `AQUA_USER_DATA` if that is unset. | [app_paths.py](../core/app_paths.py), [start.py](../start.py) |
 | `AQUA_USER_DATA` | The [deployed setting](work-pc-setup.md#use-a-different-data-folder), then `%LOCALAPPDATA%\AquaEssence` on Windows; Electron's `userData` elsewhere | Data folder for one launch, including Electron's profile. Wins over `--user-data-dir` and the deployed setting. Startup stops unless it is an absolute path below a filesystem root and outside the installation. `python start.py --data-dir` sets it. | [storage-location.cjs](../desktop/storage-location.cjs), [start.py](../start.py) |
 | `AQUA_PYTHON_EXECUTABLE` | The interpreter running `start.py`; otherwise `python.exe` on Windows, `python3` elsewhere | Python that Electron uses for the source backend. Packaged builds ignore it. | [backend-process.cjs](../desktop/backend-process.cjs) |
+| `AQUA_RENDERER` | `legacy` | Electron sets this for its backend on each launch. Only the `--react-renderer` switch selects `react`, which requires a launch token and local build. | [main.cjs](../desktop/main.cjs), [server.py](../backend/server.py) |
 | `AQUA_LAUNCH_TOKEN` | Unset: no token check | Requires `X-Aqua-Launch-Token` on every route except `/api/health` and `/api/ready`, refuses `--dev-browser` and makes a bare `python start.py` run the backend instead of Electron. The packaged backend will not start without it. Electron and the test harness set a new one per launch. | [launch_auth.py](../backend/launch_auth.py) |
 | `AQUA_LOG_DIR` | `logs/` under the app-data root | Log directory. Leave it unset on a work PC so logs stay with the other data. | [aqua_logging.py](../core/aqua_logging.py) |
 | `AQUA_LOG_LEVEL` | `INFO` | Log level, such as `DEBUG` or `WARNING`. Unknown names mean `INFO`. | [aqua_logging.py](../core/aqua_logging.py) |
@@ -127,6 +130,7 @@ not verify app behavior. Before comparing results across a change, read
 
 - `backend/` owns the FastAPI host, services, persistence, and API routes.
 - `frontend/` owns the main browser renderer and XAI assets.
+- `renderer/` owns the opt-in React preview and its independent build.
 - `solvers/python_cpsat/` is the sole production solver.
 - `core/` owns shared scoring, flags, profiles, and logging.
 - `data_generation/` and `examples/demo/` contain synthetic development data.

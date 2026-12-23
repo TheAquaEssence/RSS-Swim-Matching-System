@@ -135,3 +135,48 @@ test("closing the earlier-data notice exits before the backend starts", async ()
   assert.equal(await runtime.start(), null);
   assert.deepEqual(exits, [0]);
 });
+
+test("another launch for the active profile exits before starting a backend", () => {
+  const exits = [];
+  const runtime = createDesktopRuntime({
+    app: { requestSingleInstanceLock: () => false, exit: (code) => exits.push(code) },
+  }, { reactRenderer: true });
+  runtime.registerLifecycle();
+  assert.deepEqual(exits, [0]);
+});
+
+for (const failure of ["backend", "navigation"]) {
+  test(`preview ${failure} failure stops the only backend and offers a clean restart`, async () => {
+    const events = [];
+    const backend = {
+      baseUrl: "http://127.0.0.1:45678",
+      launchToken: "private",
+      async start() {
+        events.push("start");
+        if (failure === "backend") throw new Error("private");
+      },
+      async stop() { events.push("stop"); },
+    };
+    class Window extends EventEmitter {
+      webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+      async loadURL() {
+        events.push("load");
+        throw new Error("private");
+      }
+    }
+    const runtime = createDesktopRuntime({
+      app: { exit: (code) => events.push(code), getPath: () => "private" },
+      BrowserWindow: Window,
+      session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} } } },
+      dialog: {
+        showErrorBox(title, message) {
+          assert.match(message, /without --react-renderer/);
+          assert.doesNotMatch(message, /private/);
+          events.push("error");
+        },
+      },
+    }, { backend, reactRenderer: true, registerDialogHandlers() {}, registerDownloadHandler() {} });
+    await Promise.all([runtime.start(), runtime.start()]);
+    assert.deepEqual(events, ["start", ...(failure === "navigation" ? ["load"] : []), "error", "stop", 1]);
+  });
+}

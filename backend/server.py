@@ -1245,12 +1245,46 @@ MIME_TYPES = {
 }
 
 
+def _load_renderer_assets(services: ApplicationServices) -> dict[str, bytes]:
+    """Pin the whole preview to one launch, before announcing readiness."""
+    if not services.launch_auth.enabled:
+        raise RuntimeError("The Matching preview requires an authenticated desktop launch.")
+    root = services.paths.app_root.resolve() / "renderer" / "dist"
+    assets = {}
+    try:
+        for name in ("index.html", "assets/renderer.js", "assets/renderer.css"):
+            path = root / name
+            if path.resolve(strict=True) != path or not path.is_file():
+                raise ValueError
+            content = path.read_bytes()
+            if not content.strip():
+                raise ValueError
+            assets[name] = content
+    except (OSError, ValueError):
+        raise RuntimeError("The Matching preview build is missing or incomplete.") from None
+    return assets
+
+
 @api_router.get("/{path:path}")
 def serve_static(request: Request, path: str):
     if path.startswith("api/") or path.startswith("xai/"):
         return Response("Not found", status_code=404)
 
     relative = path.strip("/") or "index.html"
+    assets = request.app.state.renderer_assets
+    if assets is not None:
+        if relative in assets:
+            return Response(
+                content=assets[relative],
+                media_type=MIME_TYPES[Path(relative).suffix],
+                headers=NO_CACHE if relative == "index.html" else STATIC_CACHE,
+            )
+        # The separate /xai/ dashboard still imports these shared resources.
+        if relative not in {"shared/ui_utils.js", "styles/workspace.css"} and not (
+            relative.startswith("vendor/fonts/") and relative.endswith((".css", ".woff2"))
+        ):
+            return Response("Not found", status_code=404)
+
     ui_dir = _services_from_request(request).paths.ui_dir
     target = (ui_dir / relative).resolve()
 
@@ -1311,7 +1345,9 @@ def create_application_services(
     )
 
 
-def create_app(services: ApplicationServices | None = None) -> FastAPI:
+def create_app(
+    services: ApplicationServices | None = None, *, react_renderer: bool = False,
+) -> FastAPI:
     """Assemble and return an independently stateful FastAPI application."""
 
     services = services or create_application_services()
@@ -1358,6 +1394,7 @@ def create_app(services: ApplicationServices | None = None) -> FastAPI:
 
     application = FastAPI(lifespan=lifespan)
     application.state.services = services
+    application.state.renderer_assets = _load_renderer_assets(services) if react_renderer else None
 
     @application.exception_handler(InvalidRequest)
     async def invalid_request(request: Request, exc: InvalidRequest):
@@ -1467,7 +1504,7 @@ def create_app(services: ApplicationServices | None = None) -> FastAPI:
 # ASGI compatibility: uvicorn and existing integrations may still import
 # backend.server:app, while tests and desktop hosts can call create_app().
 application_services = create_application_services()
-app = create_app(application_services)
+app = create_app(application_services, react_renderer=os.environ.get("AQUA_RENDERER") == "react")
 
 
 # ---------------------------------------------------------------------------

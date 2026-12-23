@@ -279,3 +279,29 @@ test("a backend blocked by Windows policy gives a bounded launch error", async (
   await assert.rejects(controller.start(), /could not be launched[\s\S]*spawn UNKNOWN/);
   await controller.stop();
 });
+
+test("renderer selection is explicit for each backend launch with one data path", async () => {
+  const profile = require("node:path").resolve("test-profile");
+  for (const reactRenderer of [undefined, true, false]) {
+    const child = new FakeChild();
+    let launched;
+    const controller = new BackendProcessController({
+      repositoryRoot: "/source",
+      userDataPath: profile,
+      environment: { AQUA_RENDERER: "react" },
+      reactRenderer,
+      portProvider: async () => 34567,
+      spawn(command, args, options) {
+        launched = options.env;
+        return child;
+      },
+      fetch: async () => ({ ok: true, json: async () => ({ ok: true, status: "ready" }) }),
+    });
+    await controller.start();
+    assert.equal(launched.AQUA_RENDERER, reactRenderer ? "react" : "legacy");
+    assert.equal(launched.AQUA_APP_DATA_DIR, profile);
+    assert.equal(launched[TOKEN_ENV], controller.launchToken);
+    child.exit();
+    await controller.stop();
+  }
+});
