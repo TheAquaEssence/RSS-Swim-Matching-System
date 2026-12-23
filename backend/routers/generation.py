@@ -14,10 +14,12 @@ from backend import api_contracts as api
 from backend.request_validation import InvalidRequest, NonBlank, RecordId, read_body
 from backend.services.generation_service import GenerationService
 from backend.services.run_history import Edit, merge_edits
+from backend.services.slot_review import Choice
 
 
 class GenerationRequest(TypedDict, total=False):
-    assignment_choice: Literal["keep", "reassign"]
+    # One choice for every existing assignment, or one per booking ID.
+    assignment_choice: Choice | dict[str, Choice]
     assignment_fingerprint: NonBlank
     history_source: Literal["csv", "database", "none"]
     # Omit to use every stored term. Only requests without a history source may send null.
@@ -40,7 +42,7 @@ class GenerationRouterDependencies:
 def create_generation_router(deps: GenerationRouterDependencies) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/api/generate", **api.operation("generate", api.Generation, GenerationRequest, required=False))
+    @router.post("/api/generate", **api.operation("generate", api.Generation, GenerationRequest, required=False, diagnostics=True))
     async def generate(request: Request):
         body = await read_body(request, GenerationRequest, allow_bodyless=True)
         source = body.get("history_source")

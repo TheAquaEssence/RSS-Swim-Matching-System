@@ -86,17 +86,22 @@ def preview_choices(classes, options, check, pool=()):
     return choices, issues
 
 
+def release_selection(slots, keep=()):
+    """Return checked slots that will not run to their earlier state."""
+    for i, slot in enumerate(slots):
+        if i not in keep and slot["status"] == "ready":
+            slot["status"] = slot.pop("previous_status", "unprocessed")
+
+
 def review_selection(root, slots, selection, references):
     selected = [i for i in range(len(slots)) if str(i) in selection]
     if len(selected) != len(selection):
         raise ValueError("Review the current slot list.")
     check_selection(slots, selected)
     totals = Counter(existing=0, eligible=0, locked=0, blocked=0)
-    for i, slot in enumerate(slots):
-        if i not in selected:
-            if slot["status"] == "ready":
-                slot["status"] = slot.pop("previous_status", "unprocessed")
-            continue
+    release_selection(slots, selected)
+    for i in selected:
+        slot = slots[i]
         options = selection[str(i)]
         folder = slot_folder(root, slot)
         classes = rows(folder / "classes.csv")

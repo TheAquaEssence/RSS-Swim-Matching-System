@@ -128,7 +128,7 @@ export const Edit = z.strictObject({
 export type Edit = z.infer<typeof Edit>;
 
 export const GenerationRequest = z.strictObject({
-  "assignment_choice": z.literal(["keep", "reassign"]).optional(),
+  "assignment_choice": z.union([z.literal(["keep", "reassign"]), z.record(z.string(), z.literal(["keep", "reassign"]))]).optional(),
   "assignment_fingerprint": z.string().regex(new RegExp("\\S")).optional(),
   "history_source": z.literal(["csv", "database", "none"]).optional(),
   "selected_session_ids": z.union([z.array(z.int().gt(0).max(9007199254740991)), z.null()]).optional(),
@@ -1529,7 +1529,7 @@ export const clearFile = endpoint(
 );
 
 export const generate = endpoint(
-  {"method": "POST", "path": "/api/generate", "media": "application/json"},
+  {"method": "POST", "path": "/api/generate", "diagnostics": true, "media": "application/json"},
   z.strictObject({body: GenerationRequest.optional()}),
   Generation,
   { 400: ApiError, 401: ApiError, 404: ApiError, 409: ChoiceRequired, 415: MediaError, 429: ApiError, 500: ApiError },
@@ -1792,7 +1792,7 @@ export const adjustImport = endpoint(
 );
 
 export const reviewChoices = endpoint(
-  {"method": "POST", "path": "/api/weekly/{batch_id}/choices", "media": "application/json"},
+  {"method": "POST", "path": "/api/weekly/{batch_id}/choices", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 }), body: Selection}),
@@ -1883,7 +1883,7 @@ export const proposeReview = endpoint(
 );
 
 export const runWeek = endpoint(
-  {"method": "POST", "path": "/api/weekly/{batch_id}/run", "media": "application/json"},
+  {"method": "POST", "path": "/api/weekly/{batch_id}/run", "diagnostics": true, "media": "application/json"},
   z.strictObject({path: z.strictObject({
   "batch_id": z.string(),
 }), body: Confirmation.optional()}),

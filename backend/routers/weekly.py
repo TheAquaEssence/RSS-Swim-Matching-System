@@ -30,7 +30,7 @@ from backend.services.booking_review import staff_names
 from backend.services.generation_service import GenerationService
 from backend.request_validation import read_body
 from backend.services.instructor_pool import prepare_instructor_pool, read_instructor_pool, available_for_slot
-from backend.services.slot_review import Confirmation, Selection, describe_slots, review_selection
+from backend.services.slot_review import Confirmation, Selection, describe_slots, release_selection, review_selection
 from backend.services.source_readiness import instructor_reference_paths, selected_path
 from backend.services.weekly_matching import SUMMARY_FIELDS, generate_slot, prepare_week, slot_folder
 from core.reference_snapshot import REFERENCE_KEYS
@@ -334,7 +334,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 report["phase"] = "paused" if pending else "finished"
                 state.finish_generation()
 
-    @router.post("/{batch_id}/choices", **api.operation("reviewChoices", api.Workspace, Selection))
+    @router.post("/{batch_id}/choices", **api.operation("reviewChoices", api.Workspace, Selection, diagnostics=True))
     async def choices(batch_id: str, request: Request):
         body = await read_body(request, Selection)
         return await run_in_threadpool(review, batch_id, body)
@@ -352,6 +352,8 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             current.pop("pending", None)
             report.pop("revision", None)
             slots = deepcopy(report["slots"])
+            if not body["slots"]:
+                return release(slots)
             try:
                 if not inputs_match(current):
                     return error("Inputs changed. Preview the import again.", 409)
@@ -367,6 +369,21 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             except (OSError, sqlite3.Error):
                 return error("Check local storage and preview again.", 409)
             return response()
+
+    def release(slots):
+        """Clear the selection without running it. Completed results return to review."""
+        release_selection(slots)
+        report = dict(current["report"], slots=slots, version=secrets.token_hex(16),
+                      phase="finished" if any(s.get("results") for s in slots) else "preview")
+        report.pop("totals", None)
+        if report["phase"] == "finished":
+            try:
+                review_actions.checkpoint(current, report)
+            except OSError:
+                return error("Check local storage and try again.", 409)
+        current["report"] = report
+        current.pop("fingerprint", None)
+        return response()
 
     @router.post("/{batch_id}/adjust", **api.operation("adjustImport", api.Workspace, import_adjustments.Adjustment, diagnostics=True))
     async def adjust(batch_id: str, request: Request):
@@ -490,7 +507,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 return error("Could not save history. Nothing was changed.", 409)
             return JSONResponse({"outcomes": outcomes}, headers=headers)
 
-    @router.post("/{batch_id}/run", **api.operation("runWeek", api.Workspace | api.DatedWeek, Confirmation, required=False))
+    @router.post("/{batch_id}/run", **api.operation("runWeek", api.Workspace | api.DatedWeek, Confirmation, required=False, diagnostics=True))
     async def run(batch_id: str, tasks: BackgroundTasks, request: Request):
         body = dict(await read_body(request, Confirmation)) if await request.body() else {}
         return await run_in_threadpool(begin, batch_id, tasks, body)
