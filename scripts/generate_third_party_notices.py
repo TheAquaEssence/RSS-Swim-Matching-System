@@ -122,6 +122,26 @@ VENDORED_WEB_ASSETS = [
         ),
         "frontend/vendor/fonts/jetbrains-mono/LICENSE",
     ),
+    # UI pilot (#50, evaluation branch): built from ui/package-lock.json into
+    # frontend/pilot/. Versions must match that lock file.
+    *[
+        (
+            name,
+            version,
+            PackageMetadata(
+                "MIT",
+                source,
+                f"`frontend/pilot/vendor/{license_file}`",
+            ),
+            f"frontend/pilot/vendor/{license_file}",
+        )
+        for name, version, source, license_file in (
+            ("react", "19.3.1", "https://github.com/facebook/react", "LICENSE-react.txt"),
+            ("react-dom", "19.3.1", "https://github.com/facebook/react", "LICENSE-react.txt"),
+            ("scheduler", "0.28.0", "https://github.com/facebook/react", "LICENSE-react.txt"),
+            ("tailwindcss", "4.3.5", "https://github.com/tailwindlabs/tailwindcss", "LICENSE-tailwindcss.txt"),
+        )
+    ],
 ]
 
 

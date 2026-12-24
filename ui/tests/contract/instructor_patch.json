@@ -1,0 +1,21 @@
+{
+  "instructor": {
+    "can_teach_adapted": 1,
+    "can_teach_adults": 1,
+    "can_teach_babies": 1,
+    "first_name": "Avery",
+    "instructor_id": "001",
+    "is_team_captain": 0,
+    "last_name": "Example",
+    "needs_update": false,
+    "primary_color_id": 1,
+    "primary_style_id": 1,
+    "profile_source": 0,
+    "secondary_color_id": 2,
+    "secondary_style_id": 2,
+    "updated_at": "2026-12-17T22:52:41.939489+00:00",
+    "updated_by": "Synthetic tester",
+    "used_default_profile": 0
+  },
+  "ok": true
+}

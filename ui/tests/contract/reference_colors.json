@@ -1,0 +1,47 @@
+{
+  "field_columns": [
+    "color_name",
+    "traits"
+  ],
+  "id_column": "color_id",
+  "item_plural": "colors",
+  "item_singular": "color",
+  "items": [
+    {
+      "client_key": "existing-1",
+      "fields": {
+        "color_name": "Blue",
+        "traits": "Empathetic, Compassionate, Social, Caring"
+      },
+      "id": "1"
+    },
+    {
+      "client_key": "existing-2",
+      "fields": {
+        "color_name": "Orange",
+        "traits": "Flexible, Fun, Open-Minded, Spontaneous"
+      },
+      "id": "2"
+    },
+    {
+      "client_key": "existing-3",
+      "fields": {
+        "color_name": "Green",
+        "traits": "Logical, Calm, Analytical, Direct"
+      },
+      "id": "3"
+    },
+    {
+      "client_key": "existing-4",
+      "fields": {
+        "color_name": "Gold",
+        "traits": "Organized, Structured, Efficient, Planner"
+      },
+      "id": "4"
+    }
+  ],
+  "ok": true,
+  "path": "<local path>",
+  "purpose": "personality_colors",
+  "title_field": "color_name"
+}

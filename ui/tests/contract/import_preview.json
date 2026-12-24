@@ -1,0 +1,46 @@
+{
+  "changed": [
+    {
+      "changes": [
+        {
+          "field": "primary_color_id",
+          "new": 3,
+          "old": 1
+        },
+        {
+          "field": "can_teach_adults",
+          "new": 0,
+          "old": 1
+        }
+      ],
+      "current_name": "Avery Example",
+      "instructor_id": "001",
+      "name": "Avery Example"
+    }
+  ],
+  "csv": "instructor_id,first_name,last_name,primary_color_id,secondary_color_id,primary_style_id,secondary_style_id,is_team_captain,can_teach_babies,can_teach_adults,can_teach_adapted,used_default_profile\n001,Avery,Example,3,2,1,2,0,1,0,1,0\n1,Blake,Sample,2,3,2,3,1,1,1,1,0\n0042,Casey,Synthetic,3,,1,,0,,,,0\n0099,Drew,Fixture,4,1,3,1,0,0,1,0,0\n",
+  "missing_from_csv": [],
+  "new": [
+    {
+      "can_teach_adapted": 0,
+      "can_teach_adults": 1,
+      "can_teach_babies": 0,
+      "first_name": "Drew",
+      "instructor_id": "0099",
+      "is_team_captain": 0,
+      "last_name": "Fixture",
+      "primary_color_id": 4,
+      "primary_style_id": 3,
+      "profile_source": 0,
+      "secondary_color_id": 1,
+      "secondary_style_id": 1,
+      "used_default_profile": 0
+    }
+  ],
+  "ok": true,
+  "total_rows": 4,
+  "unchanged": 2,
+  "warnings": [
+    "Row 4: complete the instructor profile and teaching qualifications"
+  ]
+}

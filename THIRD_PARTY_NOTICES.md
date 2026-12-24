@@ -43,6 +43,10 @@ MIT-licensed under the repository's `LICENSE` file.
 | Vendored web asset | `chart.js` | `4.5.1` | MIT | [source](https://github.com/chartjs/Chart.js) | `frontend/xai_dashboard/static/vendor/chartjs/LICENSE.md` |
 | Vendored web asset | `@fontsource-variable/inter` | `5.3.2` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/inter/LICENSE` |
 | Vendored web asset | `@fontsource/jetbrains-mono` | `5.3.0` | OFL-1.1 | [source](https://github.com/fontsource/font-files) | `frontend/vendor/fonts/jetbrains-mono/LICENSE` |
+| Vendored web asset | `react` | `19.3.1` | MIT | [source](https://github.com/facebook/react) | `frontend/pilot/vendor/LICENSE-react.txt` |
+| Vendored web asset | `react-dom` | `19.3.1` | MIT | [source](https://github.com/facebook/react) | `frontend/pilot/vendor/LICENSE-react.txt` |
+| Vendored web asset | `scheduler` | `0.28.0` | MIT | [source](https://github.com/facebook/react) | `frontend/pilot/vendor/LICENSE-react.txt` |
+| Vendored web asset | `tailwindcss` | `4.3.5` | MIT | [source](https://github.com/tailwindlabs/tailwindcss) | `frontend/pilot/vendor/LICENSE-tailwindcss.txt` |
 | Desktop runtime | `electron` | `43.8.1` | MIT | [source](https://github.com/electron/electron) | Electron `LICENSE` and `LICENSES.chromium.html` |
 
 ## Distribution obligations
