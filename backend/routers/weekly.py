@@ -454,6 +454,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             report = batch.get("report", {})
             if report.get("id") != batch_id or not report.get("shared"):
                 return error("Refresh the current review.", 409)
+            found: dict[str, dict] | None
             if "staged" in batch:
                 found = request_notes.read(parse_jackrabbit_bundle(batch["staged"][0]["bundle"]))
             else:
