@@ -10,9 +10,11 @@ import sys
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from backend import block_store
 from backend.csv_import import (
     import_classes,
     import_instructors,
@@ -32,7 +34,7 @@ from backend.services.source_readiness import (
 from backend.services.result_files import expose_result_files
 from backend.services.swimmer_review import evidence_warnings
 from core.aqua_logging import diagnostic_exception_type, with_log_context
-from core.roster_scope import InputValidationError, validate_single_slot
+from core.roster_scope import DAYS, InputValidationError, parse_days, validate_single_slot
 from solvers.python_cpsat.engine.partial_roster import instructor_trait_ids
 
 
@@ -62,6 +64,24 @@ class GenerationDependencies:
     db_generation_read: Callable = nullcontext
     # Return the confirmed assessment in use for each Student ID.
     saved_assessments: Callable[[], dict] | None = None
+    # Return the instructors staff blocked for each Student ID.
+    saved_blocks: Callable[[], dict] | None = None
+
+
+def first_lessons(rows):
+    """Find each swimmer's first lesson in this booking. Without a class start date, use today."""
+    starts: dict[str, date] = {}
+    for row in rows:
+        try:
+            opened = date.fromisoformat(row.get("start_date", ""))
+        except ValueError:
+            opened = date.today()
+        first = min((opened + timedelta(days=(DAYS.index(day) - opened.weekday()) % 7)
+                     for day in parse_days(row.get("day_of_week"))), default=opened)
+        for key in ("swimmer_1_id", "swimmer_2_id"):
+            if sid := row.get(key, "").strip():
+                starts[sid] = min(first, starts.get(sid, first))
+    return starts
 
 
 @dataclass(frozen=True)
@@ -125,6 +145,7 @@ class GenerationService:
         except OSError:
             return self._failure("Could not copy run inputs. Check file access and storage.", 400, job_id=job_id)
 
+        warnings.extend(manifest["history"].pop("notes", []))
         failure = self._validate_inputs(settings_snapshot, job_id, origins)
         if failure:
             return failure
@@ -144,7 +165,7 @@ class GenerationService:
         if "classes" not in origins or not synthetic_source(origins["classes"]):
             self._apply_assessments(settings_snapshot, job_dir, warnings)
 
-        booked = set()
+        booked, starts = set(), {}
         try:
             if selected_path(settings_snapshot, 'classes'):
                 from solvers.python_cpsat.engine.data_loader import DataLoader
@@ -156,6 +177,7 @@ class GenerationService:
                     frame['class_id'] = frame['class_id'].str.strip()
                 rows = frame.to_dict('records')
                 booked = {row.get(key, "").strip() for row in rows for key in ("swimmer_1_id", "swimmer_2_id")}
+                starts = first_lessons(rows)
                 validate_single_slot(rows)
                 from backend.services.assignment_choice import (
                     apply_choice, existing_assignments, unavailable_conflicts,
@@ -207,6 +229,7 @@ class GenerationService:
             warnings,
             job_id,
             booked,
+            starts,
         )
         if failure:
             return failure
@@ -325,12 +348,13 @@ class GenerationService:
         settings_snapshot["last_selected_files"]["instructors"] = str(destination)
 
     def _apply_assessments(self, settings_snapshot, job_dir, warnings):
-        """Reuse confirmed assessments by exact Student ID. Slot imports froze theirs at preview."""
+        """Reuse confirmed assessments and blocks by exact Student ID. Slot imports froze theirs at preview."""
         selected = selected_path(settings_snapshot, "swimmers")
-        if not selected or settings_snapshot.get("assessments_applied") or self.deps.saved_assessments is None:
+        if not selected or settings_snapshot.get("assessments_applied"):
             return
-        saved = self.deps.saved_assessments()
-        if not saved:
+        saved = self.deps.saved_assessments() if self.deps.saved_assessments else {}
+        blocks = self.deps.saved_blocks() if self.deps.saved_blocks else {}
+        if not saved and not blocks:
             return
         try:
             reader = csv.DictReader(io.StringIO(
@@ -340,9 +364,13 @@ class GenerationService:
             return  # The roster checks report unreadable files.
         if "swimmer_id" not in headers or any(None in r or None in r.values() for r in rows):
             return
-        before = [r.get("swimmer_type_id") for r in rows]
-        warnings.extend(apply_saved(rows, saved))
-        if before == [r.get("swimmer_type_id") for r in rows]:
+        before = [dict(r) for r in rows]
+        if saved:
+            warnings.extend(apply_saved(rows, saved))
+        if blocks:
+            block_store.apply_saved(rows, blocks)
+            headers.append(block_store.FIELD)
+        if before == rows:
             return
         path = job_dir / "swimmers_assessed.csv"
         with path.open("w", encoding="utf-8", newline="") as handle:
@@ -479,12 +507,13 @@ class GenerationService:
         warnings: list[str],
         job_id: str,
         booked: set[str],
+        starts: dict[str, date],
     ) -> GenerationResult | None:
         try:
             selected = selected_path(settings_snapshot, "historical_pairings")
             details: dict[str, dict] = {}
             csv_text, reviews = read_history(self.deps.resolve_from_root(selected) if selected else None,
-                                             details=details, booked=booked)
+                                             details=details, booked=booked, starts=starts)
             (job_dir / "history_evidence.json").write_text(json.dumps(details), encoding="utf-8")
             if booked and not details and not settings_snapshot.get("history_notice_shown"):
                 reason = {"none": "No history chosen.", "csv": "The history CSV has nothing for these swimmers.",

@@ -99,8 +99,11 @@ def signature(root, slot, history):
         return None
     folder = slot_folder(root, slot)
     digest = hashlib.sha256()
-    for name in ("classes.csv", "swimmers.csv", "instructors.csv"):
+    for name in ("classes.csv", "instructors.csv"):
         digest.update(hashlib.sha256((folder / name).read_bytes()).digest())
+    # Blocks are compared separately, because one saved here also appears in a fresh import.
+    students = [dict(row, blocked_instructors="") for row in review_actions.rows(folder / "swimmers.csv")]
+    digest.update(json.dumps(students, sort_keys=True).encode())
     facts = [slot.get(k) for k in ("weekdays", "start", "end", "date", "through", "term", "schedules",
                                    "held_rosters", "types", "placed")]
     facts.append([history.get(sid) for sid in sorted({sid for ids in slot["membership"].values() for sid in ids})])
@@ -120,6 +123,10 @@ def carry_over(current, fresh):
         if target is None:
             if slot.get("finalized"):
                 raise ValueError(f"Slot {slot['index'] + 1} is finalized. This change would alter it.")
+            continue
+        if slot.get("finalized"):
+            target["blocks"] = slot.get("blocks", {})
+        elif slot.get("blocks", {}) != target.get("blocks", {}):
             continue
         source, folder = slot_folder(current["root"], slot), slot_folder(fresh["root"], target)
         for path in source.iterdir():

@@ -12,13 +12,100 @@ from backend import server
 from backend.jackrabbit_bundle import (
     CLASSES_FILE,
     PAIRINGS_FILE,
+    PAST_CLASS_HEADERS,
+    PAST_CLASSES_FILE,
     STAFF_FILE,
     STUDENTS_FILE,
     parse_jackrabbit_bundle,
 )
 from backend.tests.roster_support import (
-    _complete_files, _csv_text, _post_bundle, _selected_csv, _test_services, _v2_students, complete_profile, make_bundle, pair_files,
+    _complete_files, _csv_text, _post_bundle, _selected_csv, _test_services, _v2_students, _v4_files, complete_profile, make_bundle, pair_files,
 )
+
+
+PAST_CLASS = [
+    "00101", "captured", "00199", "RSS 3 Monday", "Spring 2026", "00301 00302", "captured",
+    "4/6/2026", "6/29/2026", "Class Archived", "4/6/2026", "6/29/2026", "M", "4:00pm - 4:30pm",
+]
+
+
+def _past(**changes):
+    return list({**dict(zip(PAST_CLASS_HEADERS, PAST_CLASS, strict=True)), **changes}.values())
+
+
+def test_v4_import_keeps_past_classes_exactly_and_reports_them(tmp_path):
+    files = _v4_files(PAST_CLASS, _past(class_id="00198", instructor_ids="", instructor_status="failed",
+                                        class_start_date=""))
+    services = _test_services(tmp_path)
+
+    response = _post_bundle(TestClient(server.create_app(services)), make_bundle(version=4, files=files))
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["past_classes"] == {
+        "classes": 2, "swimmers_with_past_classes": 1, "swimmers_without_past_classes": 0,
+        "swimmers_unread": 0, "swimmers_not_captured": 0,
+        "classes_without_instructor_ids": 1, "classes_without_dates": 1,
+    }
+    assert any("no confirmed instructor ID" in warning and "00101" in warning for warning in body["warnings"])
+    selected = Path(services.state.settings["last_selected_files"]["classes"])
+    assert selected.with_name("past_classes.csv").read_bytes().decode() == files[PAST_CLASSES_FILE]
+
+
+@pytest.mark.parametrize(("row", "key"), [
+    (["00101", "failed"], "swimmers_unread"),
+    (["00101", "blank"], "swimmers_without_past_classes"),
+    (None, "swimmers_not_captured"),
+])
+def test_v4_separates_unread_and_uncaptured_swimmers_from_new_ones(row, key):
+    bundle = parse_jackrabbit_bundle(make_bundle(version=4, files=_v4_files(*([row] if row else []))))
+
+    assert bundle.past_classes[key] == 1
+    assert any("Do not treat them as new" in warning for warning in bundle.warnings) == (row is None)
+
+
+@pytest.mark.parametrize("rows", [
+    [_past(swimmer_id="00999")],
+    [_past(capture_status="unknown")],
+    [_past(), ["00101", "failed"]],
+    [["00101", "blank"], ["00101", "blank"]],
+    [["00101", "failed", "00199"]],
+    [_past(class_id="abc")],
+    [_past(instructor_ids="")],
+    [_past(instructor_ids="00301 00301")],
+    [_past(instructor_status="blank")],
+])
+def test_v4_rejects_contradictory_past_classes(rows):
+    with pytest.raises(ValueError, match="jackrabbit_past_classes.csv row"):
+        parse_jackrabbit_bundle(make_bundle(version=4, files=_v4_files(*rows)))
+
+
+@pytest.mark.parametrize(("needs", "disabilities", "expected"), [
+    ("", "blank", "False"), ("", "captured", "True"), ("Use visual cues", "blank", "True"),
+    ("", "failed", ""), ("", "not_captured", ""),
+])
+def test_v4_disabilities_status_settles_the_adapted_requirement(tmp_path, needs, disabilities, expected):
+    services = _test_services(tmp_path)
+    files = _v4_files(["00101", "blank"], needs=needs, disabilities=disabilities)
+
+    response = _post_bundle(TestClient(server.create_app(services)), make_bundle(version=4, files=files))
+
+    assert response.status_code == 200, response.text
+    assert _selected_csv(services, "swimmers")[0]["has_special_needs"] == expected
+
+
+def test_v4_rejects_an_unknown_disabilities_status():
+    with pytest.raises(ValueError, match="invalid Disabilities capture status"):
+        parse_jackrabbit_bundle(make_bundle(version=4, files=_v4_files(disabilities="Synthetic text")))
+
+
+def test_past_classes_file_belongs_to_version_4_only():
+    with pytest.raises(ValueError, match="unsupported filenames"):
+        parse_jackrabbit_bundle(make_bundle(version=2, files=_v4_files(PAST_CLASS)))
+    files = _v4_files(PAST_CLASS)
+    del files[PAST_CLASSES_FILE]
+    with pytest.raises(ValueError, match="exactly the 5 filenames of format version 4"):
+        parse_jackrabbit_bundle(make_bundle(version=4, files=files))
 
 
 def test_parse_complete_bundle_validates_metadata_headers_and_csv_escaping():
@@ -51,7 +138,7 @@ def test_files_object_requires_exactly_four_contract_keys(missing_filename):
     files = _complete_files()
     del files[missing_filename]
 
-    with pytest.raises(ValueError, match="must contain exactly the four"):
+    with pytest.raises(ValueError, match="must contain exactly the 4 filenames"):
         parse_jackrabbit_bundle(make_bundle(files=files))
 
 
@@ -66,7 +153,7 @@ def test_students_and_classes_require_data_rows():
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"version": 4}, "Unsupported Jackrabbit export version"),
+        ({"version": 5}, "Unsupported Jackrabbit export version"),
         ({"version": True}, "Unsupported Jackrabbit export version"),
         ({"bundle_format": "something-else"}, "Unsupported Jackrabbit export format"),
         ({"exported_at": "not-a-date"}, "ISO-8601"),
@@ -281,10 +368,12 @@ def test_panel_capabilities_survive_bundle_reimport_and_database_reopen(tmp_path
     assert all(instructor[key] == value for key, value in profile.items())
 
 
-@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("version", [1, 2, 4])
 def test_completed_bundle_flows_through_solver_profiles_results_and_export(tmp_path, version):
     files = _complete_files()
-    if version == 2:
+    if version == 4:
+        files = _v4_files(PAST_CLASS)
+    elif version == 2:
         files[STUDENTS_FILE] = _v2_students("captured", "captured", needs="Use visual cues")
     else:
         student_rows = list(csv.reader(io.StringIO(files[STUDENTS_FILE], newline="")))

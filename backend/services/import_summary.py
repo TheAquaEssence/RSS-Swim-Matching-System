@@ -59,7 +59,7 @@ READS = {
 }
 CORRECTED = {"age": "Age corrected", "dob": "Date of birth corrected",
              "swimmer_type_id": "Personality assessment corrected", "has_special_needs": "Adapted requirement confirmed",
-             "history": "Teaching history corrected"}
+             "history": "Teaching history corrected", "blocked_instructors": "Instructor blocks changed"}
 
 
 def _codes(root, slot):

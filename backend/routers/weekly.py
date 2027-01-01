@@ -20,9 +20,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from backend import assessment_store
+from backend import assessment_store, block_store, request_notes
 from backend.history_reduction import history_csv, history_records
-from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES
+from backend.jackrabbit_bundle import MAX_BUNDLE_BYTES, PAST_CLASSES_FILE, parse_jackrabbit_bundle
+from backend.past_classes import merge_past_classes
 from backend.services import import_adjustments, import_summary, review_actions, review_reports, run_history, single_review
 from backend.services.booking_review import staff_names
 from backend.services.generation_service import GenerationService
@@ -111,6 +112,11 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
         known = {row["id"] for row in review_actions.personality_types(settings)}
         return {sid: row for sid, row in assessment_store.active().items() if row["swimmer_type_id"] in known}
 
+    def blocks_changed(batch):
+        """A block saved elsewhere must never be missed by results prepared before it."""
+        saved = block_store.active()
+        return any(block_store.differs(slot, saved) for slot in batch["report"]["slots"])
+
     def response():
         return JSONResponse(current.get("report", {}), headers=headers)
 
@@ -135,6 +141,17 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 raise ValueError("Cannot read the history database. Refresh sessions.") from exc
             inputs["history"] = text.encode("utf-8")
             ids = [session["id"] for session in sessions] if ids is None else ids
+        # The export's own past classes count wherever staff use history. Merging again changes nothing.
+        notes: list[str] = []
+        past = PAST_CLASSES_FILE.encode() in inputs["bundle"] and parse_jackrabbit_bundle(
+            inputs["bundle"]).files.get(PAST_CLASSES_FILE)
+        if past and source != "none":
+            try:
+                saved_history = inputs.get("history", b"").decode("utf-8-sig") or history_csv([])
+            except UnicodeError:
+                raise ValueError("Check the history file's UTF-8 encoding.") from None
+            merged, notes = merge_past_classes(saved_history, past)
+            inputs["history"] = merged.encode("utf-8")
         sessions = sessions or []
         edits = (adjustments or {}).get("history", [])
         root = jobs / f"job_{secrets.token_hex(16)}"
@@ -180,8 +197,8 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                     paths["profiles"].write_text(profiles, encoding="utf-8", newline="")
                 slots, warnings = prepare_week(paths["bundle"], paths.get("availability"), paths["profiles"],
                                                monday, root, paths.get("history"),
-                                               adjustments, summary, saved_assessments())
-                warnings.extend(notices)
+                                               adjustments, summary, saved_assessments(), block_store.active())
+                warnings.extend([*notes, *notices])
                 if monday is None:
                     describe_slots(root, slots)
             with state.settings_lock:
@@ -349,7 +366,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             report.pop("revision", None)
             slots = deepcopy(report["slots"])
             try:
-                if not inputs_match(current):
+                if not inputs_match(current) or blocks_changed(current):
                     return error("Inputs changed. Preview the import again.", 409)
                 refs = instructor_reference_paths(current["settings"], create_service().deps.resolve_from_root)
                 totals = review_selection(current["root"], slots, body["slots"], refs)
@@ -429,6 +446,23 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             return JSONResponse(dict(rows=history_rows(batch), summary=batch["report"]["history_summary"]),
                                 headers=headers)
 
+    @router.get("/{batch_id}/notes")
+    def notes(batch_id: str):
+        """Jackrabbit notes of the booked swimmers, for staff to read. Never part of a result or report."""
+        with lock:
+            batch = workspace(batch_id)
+            report = batch.get("report", {})
+            if report.get("id") != batch_id or not report.get("shared"):
+                return error("Refresh the current review.", 409)
+            if "staged" in batch:
+                found = request_notes.read(parse_jackrabbit_bundle(batch["staged"][0]["bundle"]))
+            else:
+                found = state.request_notes if "source_job" in report else None
+            ids = booked(report["slots"])
+            return JSONResponse(dict(available=found is not None,
+                                     notes={sid: note for sid, note in (found or {}).items() if sid in ids}),
+                                headers=headers)
+
     @router.get("/{batch_id}/import-summary")
     def import_decisions(batch_id: str):
         """Group recoveries, exclusions, open fields and confirmed changes. Fixed text and IDs only."""
@@ -499,7 +533,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                         or report["totals"]["blocked"]):
                     return error("Review choices, resolve blocked Keeps and confirm the pool.", 409)
                 try:
-                    if not inputs_match(current) or review_actions.fingerprint(
+                    if not inputs_match(current) or blocks_changed(current) or review_actions.fingerprint(
                         current["root"], report["slots"], current["profiles"], preview=True
                     ) != current["fingerprint"]:
                         return error("Profiles or inputs changed. Preview again.", 409)
@@ -583,7 +617,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
                 if not allowed:
                     return error(f"Generation is busy. Try again in {delay} seconds.", 429)
             try:
-                if not inputs_match(current):
+                if not inputs_match(current) or blocks_changed(current):
                     return error("Inputs changed. Preview the import again.", 409)
                 if confirming:
                     if pending[0]["action"] == "export":

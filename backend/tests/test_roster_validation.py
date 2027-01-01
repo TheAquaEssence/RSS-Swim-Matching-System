@@ -16,6 +16,11 @@ SINGLE = "002,Mon,09:00,09:30,,013,\n"
 COACH = "031,Sample,Coach,1,2,1,2,0,0,0\n"
 
 
+def dated(sid, iid, lessons):
+    """A past class with reliable dates, which protects its instructor."""
+    return f"{sid},{iid},A,{lessons},1,estimated,2026-01-05/2026-06-29,regular\n"
+
+
 def generate(tmp_path, classes=HEADER + PAIR, *, level="5", age="10", needs="0",
              notes="", choice="reassign", history="", first_age="8", first_notes="",
              third_needs="0", coaches=COACH):
@@ -33,7 +38,8 @@ def generate(tmp_path, classes=HEADER + PAIR, *, level="5", age="10", needs="0",
             "primary_style_id,secondary_style_id,can_teach_babies,can_teach_adults,can_teach_adapted\n"
             + coaches
         ),
-        "historical_pairings": "swimmer_id,instructor_id,session,num_sessions\n" + history,
+        "historical_pairings": "swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role\n"
+                               + history,
     }
     for key, text in files.items():
         path = tmp_path / f"{key}.csv"
@@ -84,7 +90,7 @@ def test_notes_leave_every_outcome_identical(tmp_path, choice):
         folder.mkdir()
         roster = HEADER + (PAIR.replace(",,", ",031,") if choice == "keep" else PAIR)
         response = generate(folder, roster, choice=choice, notes=note, first_notes=note,
-                            history="011,031,Past,2\n012,031,Past,2\n")
+                            history="011,031,Past,2,1,reported,,\n012,031,Past,2,1,reported,,\n")
         assert response.status_code == 200, response.text
         body = response.json()
         assert note == "" or note == "3" or note not in response.text
@@ -158,7 +164,7 @@ def test_unassigned_qualification_checks_the_whole_pair(tmp_path, first_age, age
 
 @pytest.mark.parametrize(("choice", "history", "match_type", "label"), [
     ("keep", "", "pre-assigned", "kept"),
-    ("reassign", "011,031,Past,2\n012,031,Past,2\n", "continuity", "preserved for continuity"),
+    ("reassign", dated("011", "031", 2) + dated("012", "031", 2), "continuity", "preserved for continuity"),
     ("reassign", "", "compatibility", "newly matched"),
 ], ids=["kept", "continuity", "new"])
 def test_unassigned_competition_identifies_the_occupied_eligible_subset(tmp_path, choice, history, match_type, label):
@@ -266,7 +272,7 @@ def test_private_pair_claims(tmp_path, private, a, b, winner, reverse):
         rows.reverse()
     classes = HEADER.strip() + ",booking_type\n" + "\n".join(rows) + "\n"
     response = generate(tmp_path, classes, coaches=COACH + COACH.replace("031", "032"),
-                        history=f"013,031,A,{private}\n011,031,A,{a}\n" + (f"012,031,A,{b}\n" if b else ""))
+                        history=dated("013", "031", private) + dated("011", "031", a) + (dated("012", "031", b) if b else ""))
     assert response.status_code == 200, response.text
     matches = response.json()["matches"]
     assert len(matches) == 2
@@ -280,11 +286,12 @@ def test_private_pair_claims(tmp_path, private, a, b, winner, reverse):
     assert "continuity_capacity_conflict" in displaced["flag_codes"]
 
 
-@pytest.mark.parametrize("keep", [False, True])
-def test_adapted_coverage_before_continuity_except_keep(tmp_path, keep):
+@pytest.mark.parametrize("keep,protected", [(False, False), (True, False), (False, True)])
+def test_adapted_coverage_before_a_backup_but_not_keep_or_a_protected_instructor(tmp_path, keep, protected):
     classes = HEADER + "001,Mon,09:00,09:30,032,011,\n" + SINGLE
     result = generate(tmp_path, classes, third_needs="1", choice="keep" if keep else "reassign",
-                      coaches=COACH + "032,Other,Coach,1,2,1,2,0,0,1\n", history="011,032,A,20\n")
+                      coaches=COACH + "032,Other,Coach,1,2,1,2,0,0,1\n", 
+                      history=dated("011", "032", 20) if protected else "011,032,A,20,1,reported,,\n")
     assert result.status_code == 200, result.text
     matches = {m["class_id"]: m for m in result.json()["matches"]}
     if keep:
@@ -293,6 +300,10 @@ def test_adapted_coverage_before_continuity_except_keep(tmp_path, keep):
         waiting, = [r for r in result.json()["unassigned"] if r["swimmer_id"] == "013"]
         assert waiting["reason_code"] == "competing_assignment"
         assert "kept" in waiting["reason"]
+    elif protected:
+        assert (matches["001"]["match_type"], matches["001"]["instructor_id"]) == ("continuity", "032")
+        waiting, = result.json()["unassigned_groups"]
+        assert waiting["class_id"] == "002" and waiting["swap"]["replacement_id"] == "031"
     else:
         assert matches["001"]["instructor_id"] == "031"
         assert matches["002"]["instructor_id"] == "032"

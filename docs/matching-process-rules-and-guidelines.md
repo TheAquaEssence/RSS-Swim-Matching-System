@@ -72,17 +72,21 @@ checks the combined proposal before success.
 1. **Keep or Reassign.** Show existing assignments first. Keep reserves valid
    assignments. Unsafe choices require correction or Reassign. Cancellation
    leaves the source untouched. See [review tests](../backend/tests/test_run_lifecycle.py).
-2. **Coverage.** Maximize assigned swimmers. Each intact pair counts twice.
-   A lost claim that would reduce coverage gets a review flag.
-3. **Continuity.** Use only [selected history](teaching-history.md). Either
+2. **Protected instructors.** Use only [selected history](teaching-history.md).
+   Keep a returning swimmer with their most recent regular-term instructor
+   for 12 months, even when another booking stays open. Either
    partner may establish a claim. Compare the longest current relationship
    per booking and instructor. At equal duration, only an explicitly private
    booking has priority. Compare claims from strongest to weakest across
    the entire slot. Never add partners’ counts.
-4. **Shortages.** Resolve equally entitled places by registration term and
+3. **Coverage.** Maximize assigned swimmers. Each intact pair counts twice.
+   An open booking names the smallest possible swap for staff to preview.
+4. **Backups.** At full coverage, prefer the past instructor with the most
+   lessons. Giving one up for coverage raises a review flag.
+5. **Shortages.** Resolve equally entitled places by registration term and
    stable class IDs. If a common term is unavailable, flag the provisional
    ID-only order. See the [slot model](CP_SAT_specification.md).
-5. **Compatibility.** Weight each booking by assessed members. Use the
+6. **Compatibility.** Weight each booking by assessed members. Use the
    harmonic mean for two, the assessed member's score for one and no score
    for neither. Unknown members still count for coverage and eligibility.
    Within two points of the best slot average, maximize the weakest assessed
@@ -95,8 +99,9 @@ checks the combined proposal before success.
 ## Notes and scores
 
 General notes never affect Keep, eligibility, scores, flags or alternatives.
-Earlier versions read requests from them. Staff can record a restriction by
-choosing the instructor for a booking during review.
+Earlier versions read requests from them. Staff read the notes beside each
+booking and can block an instructor for a swimmer. A block is mandatory, like a
+qualification, and applies to the whole booking of a pair.
 
 Each job snapshots its selected reference files for matching and explainability.
 [Alternative comparisons](../backend/tests/test_matching_trust.py) check both
@@ -108,8 +113,7 @@ members and occupancy without changing the proposal.
 review need after assignment. Kept matches receive 65. Continuity has its own
 base. Compatibility uses score tiers and can deduct for a weaker pair member,
 a continuity dispute, or a single qualified instructor in the supplied pool.
-A dispute marks a displaced claim when retaining it would still allow
-maximum coverage. Partial continuity uses compatibility confidence. The
+A dispute marks a protected claim that lost to a stronger one. Partial continuity uses compatibility confidence. The
 limited-choice check uses both swimmers' qualifications. See
 [confidence tests](../solvers/python_cpsat/engine/tests/test_explainability.py).
 

@@ -29,6 +29,17 @@ installed extension. Live verification remains pending under
 [#153](https://github.com/TheAquaEssence/RSS-Swim-Matching-System/issues/153).
 No release or rollout follows from synthetic results.
 
+## Working rules of 31 December 2026 · Built
+
+| Target | Current software |
+| --- | --- |
+| [Protected instructors before coverage](matching-spec.md#decision-16--authoritative-order-for-each-slot) | Built. [Tests](../solvers/python_cpsat/engine/tests/test_slot_continuity.py) cover the acceptance examples and check both optimizers against every possible assignment. |
+| [Backup with the most lessons](matching-spec.md#decisions-13-and-67--protected-instructors-backups-and-coverage) | Built. Past instructors without a lesson count keep the five-point familiarity preference. |
+| [Twelve-month limit](matching-spec.md#decision-4--twelve-month-limit-31-december-2026) | Built. A lesson count without dates makes a backup, never a protected instructor. |
+| [Dated past classes count](matching-spec.md#past-classes-as-history) | Built. [Tests](../backend/tests/test_past_classes.py) cover the estimates and both workflows. |
+| [Possible swaps](matching-spec.md#possible-swaps) | Built. The open booking names the smallest swap and staff preview it before applying. |
+| [Request notes and blocks](matching-spec.md#instructor-requests-and-blocks) | Built. [Tests](../backend/tests/test_instructor_blocks.py) cover both workflows, Keep, locks, undo, later imports and notes staying out of files and reports. |
+
 ## Earlier Phase 8 assessment · 22 December 2026
 
 <details>
@@ -56,7 +67,7 @@ the optimization algorithm cannot recover fields lost before matching.
 | Evidence transfer | [Bundle validation](../backend/jackrabbit_bundle.py) enforces exact v1/v2 headers. V2 adds independent statuses for Notes and Special Needs. | Neither contract carries complete skill candidates, independent Disabilities status, retry results or per-field provenance for derived schedule and size. Coordinate exporter and desktop changes without silently changing existing formats. Older files cannot attest to successful reads. |
 | RSS program | [Slot review](../backend/services/slot_selection.py) applies the [program rule](matching-spec.md#identifying-rss-bookings) to each booking. | Check title fallback and conflicts separately from legacy swimmer levels, which matching ignores. |
 | Roster and scope | [Roster assembly](../backend/jackrabbit_roster.py) separates archived links. [Multi-slot detection](../backend/services/slot_selection.py) rejects outside active links. | Filter by selected string IDs, summarize exclusions and separate malformed links. After a failed roster retry, suggest placements for explicit confirmation only. Keep affected groups visible and let independent bookings proceed. |
-| Purchased type | [Conversion](../backend/csv_import.py) carries size without deriving booking_type. The [solver](../solvers/python_cpsat/engine/fixed_class_workflow.py) checks an explicit private type. | Verify Size 1 and 2 through claims and reports, including a solo swimmer in a semi-private class. Unknown size after retry must flag without private priority. Zero with verified empty roster is excluded. Never award priority from a label-derived ratio alone. |
+| Purchased type | [Conversion](../backend/csv_import.py) derives booking_type from Size in every export format. The [solver](../solvers/python_cpsat/engine/fixed_class_workflow.py) checks an explicit private type. | Verify Size 1 and 2 through claims and reports, including a solo swimmer in a semi-private class. Unknown size after retry must flag without private priority. Zero with verified empty roster is excluded. Never award priority from a label-derived ratio alone. |
 | Recurrence and program | [Slot validation](../core/roster_scope.py) accepts one weekday and 30 minutes. Category checks use a small fixed set of labels. | Recognize saved RSS aliases, match one recurring booking once and check all applicable dates and overlaps. Show source and adjusted times, allow correction and require acknowledgement before finalizing an automatic adjustment. |
 
 ### Matching and review

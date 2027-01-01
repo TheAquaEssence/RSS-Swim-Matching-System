@@ -138,6 +138,12 @@ Select **Choose history** in Matching to open **Historical pairings** in
 - **Use no history** matches without continuity. Qualifications and capacity
   apply in every mode.
 
+A Jackrabbit export with dated past classes adds
+[estimated lessons](docs/teaching-history.md#estimates-from-past-classes) to
+saved history or a CSV, so you do not type counts. The most recent regular-term
+instructor is preferred for 12 months. Summer classes do not count. If a class
+lists several instructors, enter a count for the one who taught it.
+
 **Preview CSV** under **Update saved history** stores confirmed teaching records
 separately from choosing a source. Check the preview, then save. Use UTF-8 with `swimmer_id`, `instructor_id`, `session` and optionally
 `num_sessions` (an explicitly supplied positive count). A missing count
@@ -156,8 +162,12 @@ change the source, preview again. Review the relationships found for the run and
 count or exclude them. Afterwards, **Teaching-history corrections** can save
 counts you verified.
 
-A valid Keep takes priority. The app next staffs as many swimmers as possible,
-then compares current teaching relationships. Either member of a pair may have
+A valid Keep takes priority. The app next keeps returning swimmers with their
+most recent instructor for 12 months, even if another booking stays open. It
+then staffs as many swimmers as possible, and prefers the past instructor with
+the most lessons where the most recent one is not available. An open booking
+that a returning swimmer's instructor could teach shows the possible swap.
+Select **Preview swap** to check it before applying. Either member of a pair may have
 a claim. Partners’ counts are never added. Only a confirmed private booking
 wins a tie on booking type. For internal class files, supply `booking_type`
 as `private` only when verified. A vacant place alone gives no priority.
@@ -263,6 +273,14 @@ separately.
   replaces that swimmer’s selected evidence in this review with a reported
   count. Check existing values before confirming. Regenerate outdated slots
   once edits are complete. Cancelling keeps the outdated results.
+- Jackrabbit notes appear beside each swimmer for you to read. The app never acts
+  on them. To avoid an instructor, choose them and select **Don't match with this
+  instructor**. Apply the preview, then regenerate the outdated slots. The block
+  covers the whole booking and every slot and later import until you select
+  **Remove block**. A locked or kept match that conflicts shows as invalid. It is
+  replaced when you regenerate. Finalized slots do not change. To prefer an
+  instructor, preview the alternative and apply it, which locks the booking.
+  Notes are not kept after the app closes. Import the file again to read them.
 - Check the action scope before accepting or acknowledging. A visible page
   can be smaller than all filtered results. Acceptance locks eligible matches.
   Acknowledgement records review of an issue and leaves the assignment unlocked
@@ -559,8 +577,8 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | `continuity_dispute` | Continuity dispute | `review` | More than one swimmer claimed the same continuity instructor, and this swimmer lost the tiebreak | Review the continuity tiebreak |
 | `compatibility_below_50` | Low compatibility | `review` | Legal assignments below 50/100 are included and flagged; exactly 50 does not trigger this flag | Consider reassignment |
 | `missing_required_information` | Missing information | `review` | A fixed group remains unassigned because required information is missing; see the specific reason | Optionally complete the information and run matching again |
-| `insufficient_teaching_history` | Insufficient teaching history | `review` | No comparable lesson count is available | Check the selected records and their evidence |
-| `continuity_displaced_for_coverage` | Continuity changed for coverage | `review` | Keeping the prior instructor would reduce coverage | Review the affected swimmers |
+| `insufficient_teaching_history` | Insufficient teaching history | `review` | Past teaching has no dates, no comparable lesson count or several listed instructors. The warning says which | Check the selected records and their evidence |
+| `continuity_displaced_for_coverage` | Continuity changed for coverage | `review` | Using the past instructor with the most lessons would reduce coverage | Review the affected swimmers |
 | `continuity_displaced` | Continuity changed | `review` | The solver could not confirm the reason within its time limit | Review the slot |
 | `continuity_locked` | Instructor kept elsewhere | `review` | Another booking has a valid Keep | Check the Keep choice |
 | `continuity_excluded` | Instructor excluded | `review` | Appears only in older results that read requests from notes | None |
@@ -574,6 +592,7 @@ The app attaches review flags to matches and unassigned swimmers. These flags te
 | `continuity_capacity_conflict` | Continuity capacity conflict | `review` | Several swimmers claimed the same continuity instructor, but only one class slot was available | Review the continuity tiebreak |
 | `continuity_blocked_by_adult_capability` | Adult capability blocked continuity | `review` | An adult swimmer had continuity, but that instructor is not adult-capable | Verify the instructor qualification record |
 | `continuity_blocked_by_baby_capability` | Baby capability blocked continuity | `review` | A baby swimmer had continuity, but that instructor is not baby-capable | Verify the instructor qualification record |
+| `continuity_blocked_by_staff` | Past instructor blocked by staff | `info` | Staff blocked this swimmer's past instructor | None, or remove the block |
 | `continuity_pairing_conflict` | Pairing continuity conflict | `review` | A pair lost continuity because the prior instructor was assigned to a private continuity swimmer | Review the pairing decision |
 | `non_response_swimmer_type` | Default swimmer type used | `review` | The swimmer used the `Non-Response / Unknown` type because survey data was not provided | Update the swimmer type |
 | `default_instructor_profile` | Default instructor profile used | `review` | Appears only in older results that filled missing profile data with default values. Current runs keep the value unknown instead | Complete the instructor profile |

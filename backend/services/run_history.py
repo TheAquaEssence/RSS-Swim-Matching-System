@@ -4,7 +4,7 @@ import csv
 import io
 from typing import Literal, NotRequired, TypedDict
 
-from backend.history_reduction import enrollment_rows, history_csv, history_records
+from backend.history_reduction import enrollment_rows, history_csv, history_records, records_csv
 from backend.history_update import LESSONS, describe
 
 
@@ -41,7 +41,7 @@ def merge_edits(existing, changes, swimmers=None):
 
 
 def apply_edits(text, edits):
-    """Replace a measure with the staff-reported count, keeping any enrollment link as separate evidence."""
+    """Replace a measure with the staff-reported count, keeping links and past-class dates as separate evidence."""
     if not edits:
         return text
     records = history_records(text)
@@ -49,12 +49,9 @@ def apply_edits(text, edits):
         key = (edit["swimmer_id"], edit["instructor_id"], edit["session"])
         events = records.pop(key, [])
         if edit["action"] == "count":
-            links = [e for e in events if e[0] == "enrollment"]
+            links = [e for e in events if e[0] in ("enrollment", "estimated")]
             records[key] = sorted([*links, ("reported", "", "", "", edit["count"])])
-    return history_csv(
-        dict(swimmer_id=sid, instructor_id=iid, session=term, num_sessions=count, history_version="1",
-             evidence=kind, slot_start=start, role=role, class_id=cid)
-        for (sid, iid, term), events in sorted(records.items()) for kind, start, role, cid, count in events)
+    return records_csv(records)
 
 
 def relationships(text, swimmers, edits=(), links_text=""):
@@ -70,10 +67,13 @@ def relationships(text, swimmers, edits=(), links_text=""):
     for key in sorted(found.keys() | changes.keys()):
         events, change = found.get(key, []), changes.get(key)
         kinds = {event[0] for event in events}
-        measured = kinds & (LESSONS | {"reported"})
+        text = describe(events)
+        measured = kinds & (LESSONS | {"reported"}) or "estimated" in text
         result.append(dict(
             swimmer_id=key[0], instructor_id=key[1], session=key[2],
-            evidence=describe(events) or ("confirmed missed term" if "missed" in kinds else
+            evidence=text or ("confirmed missed term" if "missed" in kinds else
+                                          "past class with several instructors" if any(e[2] == "shared" for e in events) else
+                                          "past class without reliable dates" if "estimated" in kinds else
                                           "archive link only" if "enrollment" in kinds else
                                           "unverified evidence" if kinds else "added by staff"),
             state="counted" if measured else "link" if "enrollment" in kinds else "other",

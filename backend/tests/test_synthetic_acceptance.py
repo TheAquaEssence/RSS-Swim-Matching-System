@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import db, server
-from backend.history_reduction import reduce_database_history
+from backend.history_reduction import UNDATED, reduce_database_history
 from backend.services.repository import SqliteRepository
 from core.reference_snapshot import REFERENCE_KEYS
 from data_generation.acceptance_fixtures import UNASSIGNED_CASES, generate
@@ -173,7 +173,9 @@ def test_fixed_bookings_survive_partial_generation(inputs):
     }
     assert "continuity_blocked_by_adapted_capability" in matches["001"]["flag_codes"]
     assert "non_response_swimmer_type" in matches["003"]["flag_codes"]
-    assert "continuity_capacity_conflict" in matches["004"]["flag_codes"]
+    # Counts without dates protect nobody, so losing this backup is not a dispute.
+    assert "insufficient_teaching_history" in matches["004"]["flag_codes"]
+    assert "continuity_capacity_conflict" not in matches["004"]["flag_codes"]
     review = {r["swimmer_id"]: r for r in unassigned}
     assert set(review) == {"0107", "0108", "0109", "0110", "0111", "0112"}
     assert "missing_required_information" in review["0109"]["flag_codes"]
@@ -309,9 +311,13 @@ def test_unassigned_diagnosis_preserves_proposal_and_export_membership(inputs, m
 def test_saved_pool_and_counted_history(inputs):
     repository = SqliteRepository(inputs / "profiles.db")
     assert repository.count_instructors() == 5
-    csv_history = (inputs / "historical_pairings.csv").read_text(encoding="utf-8")
-    assert reduce_database_history(repository.load_historical_pairings_csv()) == (csv_history, {})
-    counts = {r["swimmer_id"]: r["num_sessions"] for r in _rows(inputs / "historical_pairings.csv")}
+    rows, details = _rows(inputs / "historical_pairings.csv"), {}
+    claims, reviews = reduce_database_history(repository.load_historical_pairings_csv(), details=details)
+    assert len(claims.splitlines()) == 1 and set(reviews.values()) == {UNDATED}
+    assert {(sid, iid, past["counts"]["reported"]) for sid, facts in details.items()
+            for iid, past in facts["backups"].items()} == {
+        (r["swimmer_id"], r["instructor_id"], int(r["num_sessions"])) for r in rows}
+    counts = {r["swimmer_id"]: r["num_sessions"] for r in rows}
     assert counts["0105"] == "4" and counts["0106"] == "1"
     job, matches, _ = _run(inputs, saved=True)
     assert {r["instructor_id"] for r in _rows(job / "instructors_db.csv")} == {

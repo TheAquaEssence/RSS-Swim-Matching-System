@@ -139,6 +139,7 @@ def build_bookings(slot, payload, choice):
             decisions=match.get("decision_reasons", []),
             tied=bool(match.get("shortage")),
             history=match.get("history_facts", {}),
+            swap=match.get("swap"),
             reason_code=match.get("reason_code", ""),
             missing=match.get("reason_details", {}).get("missing_information", {}),
             eligible=match.get("reason_details", {}).get("eligible_instructor_count"),

@@ -4,15 +4,19 @@ import csv
 import io
 import re
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 
 from core.roster_scope import validate_csv_shape
 
 COUNTS = ["swimmer_id", "instructor_id", "session", "num_sessions"]
 FIELDS = COUNTS + ["history_version", "evidence", "slot_start", "role", "class_id"]
-COUNTED = frozenset({"actual", "scheduled", "reported"})
+# Preferred first. An estimate comes from the scheduled days of a dated past class.
+MEASURES = ("actual", "scheduled", "reported", "estimated")
+COUNTED = frozenset(MEASURES)
 MAX_LISTED_ROWS = 20
 AMBIGUOUS = "Ambiguous teaching history: unreliable instructor order, continuity skipped"
+SHARED = "Past class with several instructors: none gets credit until staff confirm who taught it"
+UNDATED = "Past teaching without reliable dates: that instructor is not protected"
 INSUFFICIENT = "Insufficient teaching history: no comparable lesson evidence, continuity skipped"
 
 
@@ -26,6 +30,14 @@ def history_csv(rows, *, extended=True):
     writer.writeheader()
     writer.writerows(rows)
     return output.getvalue()
+
+
+def records_csv(records):
+    """Write grouped events back to the format ``history_records`` reads."""
+    return history_csv(
+        dict(swimmer_id=sid, instructor_id=iid, session=term, num_sessions=count, history_version="1",
+             evidence=kind, slot_start=start, role=role, class_id=cid)
+        for (sid, iid, term), events in sorted(records.items()) for kind, start, role, cid, count in sorted(events))
 
 
 def numbered_rows(text):
@@ -88,6 +100,19 @@ def excluded_rows(text):
             for label, numbers in (("Active enrollment rows", active), ("Proposal rows", proposed)) if numbers]
 
 
+def _estimate_valid(start, role, count):
+    """An estimate names the first and last day it covers, or neither if the source has no reliable dates."""
+    if role not in {"regular", "shared"}:
+        return False
+    if not start and not count:
+        return True
+    try:
+        first, last = map(date.fromisoformat, start.split("/"))
+    except ValueError:
+        return False
+    return start == f"{first}/{last}" and first <= last and bool(re.fullmatch("[1-9][0-9]{0,5}", count))
+
+
 def history_records(csv_text, *, default_session=None):
     """Group canonical events by the existing database relationship key.
 
@@ -112,9 +137,13 @@ def history_records(csv_text, *, default_session=None):
         if fields.intersection(FIELDS[4:8]):
             kind = row.get("evidence", "").strip()
             if row.get("history_version") != "1" or kind not in {
-                "actual", "scheduled", "missed", "enrollment", "reported"
+                "actual", "scheduled", "missed", "enrollment", "reported", "estimated"
             }:
                 kind = "unknown"
+            if kind == "estimated":
+                start, role = row.get("slot_start", ""), row.get("role", "")
+                if not _estimate_valid(start, role, raw):
+                    kind = "unknown"
             if kind in {"actual", "scheduled", "missed"}:
                 start, role = row.get("slot_start", ""), row.get("role", "")
                 try:
@@ -129,7 +158,7 @@ def history_records(csv_text, *, default_session=None):
         if kind == "reported":
             if not raw.isascii() or not raw.isdigit() or len(raw) > 19 or not 0 < int(raw) < 2**63:
                 problems.append("num_sessions not a positive whole number")
-        else:
+        elif kind != "estimated":
             raw = ""
         for problem in problems:
             faults[problem].add(number)
@@ -151,46 +180,116 @@ def history_records(csv_text, *, default_session=None):
     return {key: sorted(events) for key, events in records.items()}
 
 
-def _relationship(records):
-    """Return the current run only. Absence of an event never implies a gap."""
-    instructors = {iid for iid, _, _ in records}
-    kinds = {event[0] for _, _, event in records}
-    if kinds == {"reported"}:
-        if len(instructors) != 1:
-            return None, AMBIGUOUS
-        return (next(iter(instructors)), min(term for _, term, _ in records),
-                {"reported": sum(int(e[4]) for _, _, e in records)}), None
-    if kinds & {"unknown", "reported", "enrollment"}:
-        return None, AMBIGUOUS if len(instructors) > 1 else INSUFFICIENT
-    timeline = {}
-    for iid, term, (kind, start, role, _, _) in records:
-        identity = (iid, term, role, kind == "missed")
-        if timeline.setdefault(start, (identity, set()))[0] != identity:
-            return None, AMBIGUOUS
-        timeline[start][1].add(kind)
-    current = None
-    counts = defaultdict(int)
-    missed = set()
-    for (iid, term, role, gap), measures in (timeline[t] for t in sorted(timeline)):
-        if gap:
-            missed.add(term)
-            if len(missed) >= 2:
-                current = None
-            continue
-        if role == "cover":
-            continue
-        if current != iid:
-            counts.clear()
-        current, label = iid, term
-        missed.clear()
-        for measure in measures:
-            counts[measure] += 1
-    if current is None:
-        return None, None
-    return (current, label, dict(counts)), None
+def _year_after(day):
+    try:
+        return day.replace(year=day.year + 1)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year + 1, day=28)
 
 
-def reduce_database_history(csv_text, *, details=None, booked=None):
+def _total(units):
+    """Add the lessons of several terms. Terms counted in different ways share only an estimate."""
+    if len({frozenset(term & {"reported", "estimated"}) for term in map(dict.keys, units)}) == 1:
+        totals: dict[str, int] = defaultdict(int)
+        for term in units:
+            for unit, count in term.items():
+                totals[unit] += count
+        return dict(totals)
+    best = ("reported", "actual", "scheduled", "estimated")
+    return {"estimated": sum(next((term[unit] for unit in best if unit in term), 0) for term in units)}
+
+
+def _relationship(records, first_lesson):
+    """Return the protected run, every backup instructor and the reasons staff should look.
+
+    The most recent dated regular class names the protected instructor. A confirmed
+    count replaces the estimate for the same instructor and term.
+    """
+    grouped = defaultdict(list)
+    for iid, term, event in records:
+        grouped[iid, term].append(event)
+    classes, reported, shared = [], {}, defaultdict(set)
+    counted, last, undated = set(), {}, False
+    for key, events in grouped.items():
+        kinds = {e[0] for e in events if e[2] != "cover"}
+        lessons = kinds & {"actual", "scheduled"}
+        confirmed = lessons or "reported" in kinds
+        if confirmed:
+            counted.add(key)
+        dated = False
+        for kind, start, role, cid, count in events:
+            if kind == "reported":
+                reported[key] = int(count)
+            elif kind == "unknown":
+                undated = True
+            elif kind == "estimated":
+                if role == "shared":
+                    shared[key[1], cid, start].add(key)
+                    if not confirmed:
+                        continue
+                if not start:
+                    undated = True
+                    continue
+                first, end = map(date.fromisoformat, start.split("/"))
+                classes.append((end, first, key, {} if confirmed else {"estimated": int(count)}))
+                counted.add(key)
+                dated = True
+            elif kind in lessons and role == "regular":
+                day = datetime.fromisoformat(start).date()
+                classes.append((day, day, key, {} if key in reported else {kind: 1}))
+                dated = True
+        undated |= bool(confirmed) and not dated
+    classes.sort(key=lambda item: item[:3], reverse=True)
+
+    def lessons_in(items, keys):
+        found = {key: defaultdict(int) for key in keys}
+        for _, _, key, units in items:
+            if key in found and key not in reported:
+                for unit, count in units.items():
+                    found[key][unit] += count
+        return _total([{"reported": reported[key]} if key in reported else units for key, units in found.items()])
+
+    ended = classes[0][0] if classes else None
+    for end, _, (iid, _), _ in classes:
+        last.setdefault(iid, end.isoformat())
+    backups = {iid: {"counts": lessons_in(classes, {key for key in counted if key[0] == iid}), "last": last.get(iid, "")}
+               for iid in sorted({key[0] for key in counted})}
+    # An older shared class cannot change who taught last. It stays listed with the swimmer's history.
+    unsettled = [start for (_, _, start), keys in shared.items() if not keys & counted]
+    reviews = [SHARED] if any(not ended or not start or start.split("/")[1] >= ended.isoformat()
+                              for start in unsettled) else []
+    if undated:
+        reviews.append(UNDATED)
+    if not ended:
+        if len(backups) > 1:
+            return None, backups, [AMBIGUOUS]
+        if any(e[0] == "enrollment" for _, _, e in records):
+            reviews = [AMBIGUOUS if len({iid for iid, _, _ in records}) > 1 else INSUFFICIENT]
+        return None, backups, reviews
+    if len({key[0] for end, _, key, _ in classes if end == ended}) > 1:
+        return None, backups, [AMBIGUOUS, *reviews]
+    if first_lesson and first_lesson > _year_after(ended):
+        return None, backups, reviews
+    current = classes[0][2][0]
+    run = [classes[0]]
+    began = classes[0][1]
+    for item in classes[1:]:
+        end, first, key, _ = item
+        if key[0] != current:
+            continue
+        # Another instructor's class only ends the run when it falls between these two.
+        replaced = any(other[0] != current and first < start < run[-1][1] and end < stop < run[-1][0]
+                       for stop, start, other, _ in classes)
+        if replaced or began > _year_after(end):
+            break
+        run.append(item)
+        began = min(began, first)
+    del backups[current]
+    return (current, run[0][2][1], lessons_in(run, {item[2] for item in run})), backups, reviews
+
+
+def reduce_database_history(csv_text, *, details=None, booked=None, starts=None):
+    """``starts`` maps each swimmer to the first lesson of the booking being filled."""
     groups = defaultdict(list)
     records_by_key = history_records(csv_text)
     # An unverified link never competes with counted lessons, in any term or with any instructor.
@@ -201,16 +300,18 @@ def reduce_database_history(csv_text, *, details=None, booked=None):
             groups[sid].extend((iid, term, e) for e in events if not (sid in confirmed and e[0] == "enrollment"))
     rows, reviews = [], {}
     for sid, records in sorted(groups.items()):
-        run, review = _relationship(records)
+        run, backups, found = _relationship(records, (starts or {}).get(sid))
         if details is not None:
             details[sid] = {"familiar": sorted({iid for iid, _, e in records
-                                                if e[0] in COUNTED})}
-        if review:
-            reviews[sid] = review
+                                                if e[0] in COUNTED and e[2] != "shared"})}
+            if backups:
+                details[sid]["backups"] = backups
+        if found:
+            reviews[sid] = ". ".join(found)
         if run:
             iid, term, counts = run
             if details is not None:
                 details[sid].update(instructor_id=iid, counts=counts)
-            measure = next(k for k in ("actual", "scheduled", "reported") if k in counts)
+            measure = next(k for k in MEASURES if k in counts)
             rows.append(dict(swimmer_id=sid, instructor_id=iid, session=term, num_sessions=counts[measure]))
     return history_csv(rows, extended=False), reviews

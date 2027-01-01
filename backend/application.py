@@ -40,6 +40,8 @@ class ApplicationState:
     last_job_dir: str = ""
     # Private roster of the current slot import, used to check assessment links.
     student_roster: Path | None = None
+    # Notes from the last single-slot import, for staff to read. None until one is imported. Never saved.
+    request_notes: dict | None = None
     generate_in_progress: bool = False
     last_generate_started_at: float = 0.0
     last_heartbeat: float = field(default_factory=time.monotonic)

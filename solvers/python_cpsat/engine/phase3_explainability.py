@@ -108,7 +108,7 @@ def generate_explanations(
             merged = list(match.get('flag_codes', []))
 
         if "continuity_displaced_for_coverage" in merged:
-            message = "Keeping the previous instructor would leave fewer swimmers assigned."
+            message = "Using the past instructor with the most lessons would leave fewer swimmers assigned."
             explanation += " " + message
             reason_summary += " " + message
         elif "continuity_capacity_conflict" in merged:
@@ -536,7 +536,9 @@ def _generate_reason_summary(match: Dict, instructor: Instructor) -> str:
         if "history_measure" in match:
             label = "Partial continuity" if "partial_continuity" in match.get("flag_codes", []) else "Continuity"
             unit = {"reported": "reported lessons", "actual": "lessons taught",
-                    "scheduled": "scheduled slots"}[match["history_measure"]]
+                    "scheduled": "scheduled slots", "estimated": "estimated lessons"}[match["history_measure"]]
+            if match.get("backup"):
+                return f"{label}: past instructor as backup, {num_sessions} {unit}"
             return f"{label}: strongest relationship {num_sessions} {unit}"
         return f"Continuity: {num_sessions} session(s) together"
     if match['match_type'] == 'pre-assigned':

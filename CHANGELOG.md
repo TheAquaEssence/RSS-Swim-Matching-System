@@ -5,6 +5,21 @@ All notable user-visible changes are recorded here. Versioning follows
 
 ## Unreleased
 
+- Treat 1:1 classes as private and 2:1 classes as semi-private in every Jackrabbit
+  export. Private bookings now win tied teaching-history claims.
+- Show Jackrabbit notes beside each swimmer during review. **Don't match with this
+  instructor** blocks an instructor for a swimmer in this and later imports until
+  staff remove it. Notes are never saved, reported or used in matching.
+- Keep returning swimmers with their most recent instructor before filling other
+  bookings. An open booking now names the possible swap, which staff preview and
+  apply. When that instructor is not available, prefer the past instructor with the
+  most lessons without leaving a booking open. A lesson count without dates makes
+  a backup.
+- Accept Jackrabbit exports that include past classes with dates and instructors
+  (format version 4). Matching now prefers each swimmer's most recent
+  regular-term instructor for 12 months, using lessons estimated from class
+  dates. Summer classes, admin errors and no-shows do not count. Unclear classes
+  and swimmers whose past classes could not be read are flagged.
 - Keep confirmed teaching history when an archived enrollment link names another
   term or instructor. Links stay listed for review and add no lessons.
 - List the reason, count and row numbers for invalid history and pairings rows.

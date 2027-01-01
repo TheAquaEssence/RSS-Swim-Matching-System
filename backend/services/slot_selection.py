@@ -85,7 +85,7 @@ def _slots(items):
 
 def detect_slots(bundle, pool, adjustments=None):
     scope = scope_bookings(bundle, adjustments)
-    rows, warnings = converted_rows(scope, FILE_HEADERS[CLASSES_FILE], bundle.staging is not None)
+    rows, warnings = converted_rows(scope, FILE_HEADERS[CLASSES_FILE])
     grouped = defaultdict(list)
     for row in rows:
         grouped[row["class_id"]].append(row)
@@ -122,8 +122,7 @@ def detect_slots(bundle, pool, adjustments=None):
                     suggestions={cid: scope.suggestions[cid] for cid in ids
                                  if cid in scope.suggestions and cid in held},
                     placed=[cid for cid in ids if cid in scope.placed],
-                    names={b.cid: b.rows[0]["class_name"] for b in group},
-                    listed_sizes=bundle.staging is not None)
+                    names={b.cid: b.rows[0]["class_name"] for b in group})
         if first.problem:
             meta["blocked_members"] = {**enrollment_groups(members),
                                        **{cid: linked[cid] for cid in ids if cid in held}}

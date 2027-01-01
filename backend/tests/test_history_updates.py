@@ -7,7 +7,7 @@ from contextlib import closing
 import pytest
 
 from backend import db
-from backend.history_reduction import reduce_database_history
+from backend.history_reduction import UNDATED, reduce_database_history
 from backend import server
 from backend.tests.roster_support import _test_services
 from fastapi.testclient import TestClient
@@ -43,6 +43,13 @@ def used(text=None):
     return details, reviews
 
 
+def backup(text=None):
+    """A count without dates protects nobody, so it is kept for a backup."""
+    details = used(text)[0][A]
+    assert "instructor_id" not in details
+    return details["backups"]["00302"]["counts"]
+
+
 def test_conflicts_are_shown_and_only_chosen_values_change(client):
     db.import_history_csv(HEADER + f"{A},00302,Fall,7\n{B},00302,Fall,3\n")
     text = HEADER + f"{A},00302,Fall,9\n{B},00302,Fall,4\n{A},00302,Winter,2\n01002000,00301,Fall,1\n{A},00302,Winter,2\n"
@@ -73,7 +80,7 @@ def test_archive_link_and_confirmed_count_stay_separate(client):
     text = db.load_historical_pairings_csv()
     assert "enrollment" in text and "reported" in text
     # The link adds no lesson, and importing it again never disturbs the count.
-    assert used(text)[0][A]["counts"] == {"reported": 6} and not used(text)[1]
+    assert backup(text) == {"reported": 6} and used(text)[1] == {A: UNDATED}
     before = stored()
     assert db.import_jackrabbit_pairings_csv(link)["imported"] == 0 and stored() == before
     db.import_jackrabbit_pairings_csv(link.replace("00201", "00202"))
@@ -110,7 +117,7 @@ def test_dated_lessons_add_only_distinct_events(client):
     db.import_history_csv(total, decisions={})
     assert used()[0][A]["counts"] == {"actual": 2}
     db.import_history_csv(total, decisions={clash["id"]: "incoming"})
-    assert used()[0][A]["counts"] == {"reported": 12}
+    assert backup() == {"reported": 12}
     back, = look(more)
     assert back["kind"] == "measure" and back["incoming"] == "2 dated actual lessons"
 
@@ -148,7 +155,7 @@ def test_supplied_history_does_not_revive_a_proposal(client):
     assert [o["status"] for o in look(HEADER + f"{A},00302,Fall,2\n")] == ["new"]
     db.import_history_csv(HEADER + f"{A},00302,Fall,2\n")
     text, _ = db.history_snapshot()
-    assert used(text)[0][A]["counts"] == {"reported": 2}
+    assert backup(text) == {"reported": 2}
 
 
 def test_upgrade_adds_origins_without_changing_records(tmp_path, monkeypatch):

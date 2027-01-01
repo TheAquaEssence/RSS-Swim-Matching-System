@@ -5,7 +5,7 @@ from typing import Literal
 from .config import AGE_THRESHOLDS
 
 
-Qualification = Literal["adapted", "baby", "adult"]
+Qualification = Literal["adapted", "baby", "adult", "blocked"]
 
 PERMISSIONS = {"adapted": "can_teach_adapted", "baby": "can_teach_babies", "adult": "can_teach_adults"}
 

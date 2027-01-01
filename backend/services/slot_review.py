@@ -3,6 +3,7 @@ import csv
 from collections import Counter
 from typing import Literal, NotRequired, TypedDict
 
+from backend import block_store
 from backend.services.assignment_choice import (
     existing_assignments, keep_validator, link_instructors, unavailable_conflicts,
 )
@@ -46,7 +47,9 @@ def describe_slots(root, slots):
         slot["status"] = "unprocessed"
         slot["source_messages"] = slot["messages"]
         folder = slot_folder(root, slot)
-        slot["profile_ids"] = [s["swimmer_id"] for s in rows(folder / "swimmers.csv")]
+        students = rows(folder / "swimmers.csv")
+        slot["profile_ids"] = [s["swimmer_id"] for s in students]
+        slot["blocks"] = block_store.of_slot(students)
         classes = rows(folder / "classes.csv")
         slot["existing"] = existing_assignments(classes)
         slot["linked_instructors"] = {r["class_id"]: ids for r in classes if (ids := link_instructors(r))}

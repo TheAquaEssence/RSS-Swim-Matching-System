@@ -44,7 +44,9 @@ def instructor_qualification_gaps(
     swimmer: Swimmer,
     instructor: Instructor,
 ) -> tuple[Qualification, ...]:
-    return qualification_gaps(
+    """Return missing qualifications, and "blocked" when staff blocked this instructor for the swimmer."""
+    blocked = str(instructor.instructor_id) in getattr(swimmer, "blocked_instructors", ())
+    return (("blocked",) if blocked else ()) + qualification_gaps(
         age=swimmer.age,
         age_needs=swimmer.age_needs,
         has_special_needs=swimmer.has_special_needs is not False,
@@ -60,13 +62,13 @@ def instructor_qualification_violations(
 ) -> tuple[str, ...]:
     """Return HC codes that make an instructor unsafe for a swimmer."""
     return tuple(
-        "HC-2" if gap == "adapted" else "HC-3"
+        {"adapted": "HC-2", "blocked": "BLOCK"}.get(gap, "HC-3")
         for gap in instructor_qualification_gaps(swimmer, instructor)
     )
 
 
 def instructor_is_qualified(swimmer: Swimmer, instructor: Instructor) -> bool:
-    """Return whether HC-2 and HC-3 allow this instructor assignment."""
+    """Return whether HC-2, HC-3 and staff blocks allow this instructor assignment."""
     return not instructor_qualification_gaps(swimmer, instructor)
 
 
@@ -167,6 +169,11 @@ def collect_hard_constraint_violations(
 
             for swimmer in resolved_swimmers:
                 for code in instructor_qualification_violations(swimmer, instructor):
+                    if code == "BLOCK":
+                        violations.append(HardConstraintViolation(
+                            code, f"staff blocked instructor {instructor_id} for swimmer {swimmer.swimmer_id}",
+                            match_index))
+                        continue
                     requirement = (
                         "adapted-capable" if code == "HC-2" else "age-qualified"
                     )

@@ -47,6 +47,10 @@ def keep_validator(swimmers_path, instructors_path, reference_paths):
             if not swimmer or any(not swimmer.get(k, '').strip() for k in ('first_name', 'last_name')):
                 raise InputValidationError(f'Cannot verify kept assignment for swimmer {sid}: required information is missing')
             member = _review_swimmer(sid, swimmer, swimmer_row, row)
+            if iid in member.blocked_instructors:
+                raise InputValidationError(
+                    f'Cannot keep instructor {iid} for swimmer {sid}: staff blocked this match. '
+                    'Choose Reassign or remove the block')
             if gaps := qualification_gaps(
                 age=member.age,
                 age_needs=member.age_needs,

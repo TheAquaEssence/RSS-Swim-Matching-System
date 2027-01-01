@@ -52,7 +52,7 @@ downloads, temporary profiles and generated results as well as the database.
 
 | Location under the app-data directory | Contents | Current deletion behavior |
 | --- | --- | --- |
-| `data/aqua_essence.db` | Instructor profiles, imported session history, pairings, import/undo history and confirmed swimmer assessments. An assessment holds the Student ID, type, dates, origin and optional staff name, without a swimmer name or birth date. Verified history counts record who confirmed them and when. | Retained until records are removed in the app or the database file is securely deleted. Deleting one session removes that session and its pairings, not the rest of the database. Deactivating an assessment keeps its versions. Deleting it removes them all. |
+| `data/aqua_essence.db` | Instructor profiles, imported session history, pairings, import/undo history, confirmed swimmer assessments and instructor blocks. An assessment holds the Student ID, type, dates, origin and optional staff name, without a swimmer name or birth date. Verified history counts record who confirmed them and when. | Retained until records are removed in the app or the database file is securely deleted. Deleting one session removes that session and its pairings, not the rest of the database. Deactivating an assessment keeps its versions. Deleting it removes them all. |
 | `settings/user_settings.json` | Preferences and paths to files selected by the user | Retained until the settings file or app-data directory is deleted. Paths can reveal usernames or folder names. |
 | `data/imports/jackrabbit_<32 hex>/` | The [bundle importer](../backend/routers/jackrabbit_import.py) writes converted swimmer, class and instructor CSVs for the run. Archived links from the single-slot bundle import can be stored in SQLite. Version 3 bundles and paired CSV imports also stage a private evidence snapshot, including dates, skill candidates, support statuses, enrollment IDs and retry outcomes. A review-only import can contain just this snapshot. The original files stay in their own location. | Each import selects a fresh set of files. Earlier imports remain on disk until manually removed. A failed import can also leave files here. |
 | `data/imports/readiness-*/` | Temporary converted profiles and bookings for source checks | Removed after each check, including validation failures. A crash may leave a copy here for manual removal after closing the app. |
@@ -117,7 +117,9 @@ guaranteed secure erasure.
 
 ## Minimum operating rules
 
-- Import only the fields needed for matching. General notes are not used.
+- Import only the fields needed for matching. Jackrabbit notes are shown to staff
+  during review and held in memory only. They are never saved, logged, reported or
+  used in matching. Blocks store only the swimmer and instructor IDs and a date.
 - Do not use real names or medical/support notes in screenshots, bug reports,
   tests, demos, issues, or pull requests.
 - Do not email operational datasets or place them in personal cloud storage.

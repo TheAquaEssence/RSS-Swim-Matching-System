@@ -11,6 +11,26 @@
 This file records current decisions transferred from dated audits and plans.
 Change a decision here only with an explicit reviewed rationale.
 
+## Returning swimmers before coverage — 31 December 2026
+
+The owner set these working rules while the aquatics manager is away. They
+are owner decisions awaiting the manager's confirmation. The software does
+not apply them yet.
+
+- Keep a swimmer with their most recent regular-term instructor, even when
+  another booking stays open. Show staff the possible swap. This reverses
+  the earlier order, which put coverage first.
+- Protection lasts 12 months from their last regular class together. This
+  replaces the one-term grace period.
+- Otherwise prefer the past instructor with the most lessons, after coverage.
+- Ignore summer camps and summer classes completely.
+- Count dated past classes as estimated lessons. Undated links still give
+  no credit.
+- Show instructor request notes to staff and let them block an instructor.
+  The app never interprets notes.
+
+See the [authoritative order](matching-spec.md#decision-16--authoritative-order-for-each-slot).
+
 ## Confirmed history outranks enrollment links — 23 December 2026
 
 The owner approved this clarification. Unverified enrollment links stay stored
@@ -42,7 +62,7 @@ changes to support a single workflow and make disputed results reviewable.
 - Use one confirmed pool across selected slots. The dated availability
   file belongs to the existing pilot.
 - Preserve mandatory eligibility and valid locks. Maximize swimmer
-  coverage before continuity. Compare the strongest relationships first
+  coverage before continuity (reversed on 31 December 2026). Compare the strongest relationships first
   and use private booking priority only on tied claims.
 - Apply the approved fairness and familiarity limits. Exclude unknown
   assessments from scoring. Replace visible numerical confidence with

@@ -112,9 +112,9 @@ def linked_instructors(links, listed):
     return {cid: sorted(ids) for cid, ids in found.items() if cid in listed}
 
 
-def booking_type(size, members, verified):
+def booking_type(size, members):
     """Only a listed purchase says private. Headcount and vacancies never do."""
-    if not verified or size not in BOOKING_TYPES or (size == "1" and members > 1):
+    if size not in BOOKING_TYPES or (size == "1" and members > 1):
         return "unknown"
     return BOOKING_TYPES[size]
 
@@ -171,7 +171,7 @@ def build_fixed_roster(classes_csv: str, enrollments_csv: str, *, held=None) -> 
         row["swimmer_1_id"] = group[0] if group else ""
         row["swimmer_2_id"] = group[1] if len(group) == 2 else ""
         if "booking_type" in row:
-            row["booking_type"] = booking_type(row.get("size", ""), len(group), bool(row["booking_type"]))
+            row["booking_type"] = booking_type(row.get("size", ""), len(group))
         if held:
             row["roster_review"] = held.get(class_id, "")
         if not group and class_id not in held:

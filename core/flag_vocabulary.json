@@ -2,7 +2,7 @@
   "flag_codes": {
     "continuity_displaced_for_coverage": {
       "title": "Continuity changed for coverage",
-      "description": "Keeping the previous instructor would leave fewer swimmers assigned.",
+      "description": "Using the past instructor with the most lessons would leave fewer swimmers assigned.",
       "severity": "review",
       "default_review_action": "review_continuity_tiebreak"
     },
@@ -44,7 +44,7 @@
     },
     "insufficient_teaching_history": {
       "title": "Insufficient teaching history",
-      "description": "The selected history does not establish comparable lesson counts. Continuity was skipped.",
+      "description": "The selected history lacks dates, comparable lesson counts or one confirmed instructor.",
       "severity": "review",
       "default_review_action": "review_teaching_history"
     },
@@ -137,6 +137,12 @@
       "description": "Swimmer requires adapted instruction and has a continuity instructor who is not adapted-capable — continuity was not preserved",
       "severity": "review",
       "default_review_action": "verify_instructor_qualification_record"
+    },
+    "continuity_blocked_by_staff": {
+      "title": "Past instructor blocked by staff",
+      "description": "Staff blocked this swimmer's past instructor, so another instructor was considered",
+      "severity": "info",
+      "default_review_action": "review_teaching_history"
     },
     "continuity_pairing_conflict": {
       "title": "Pairing continuity conflict",

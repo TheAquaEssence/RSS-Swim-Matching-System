@@ -269,7 +269,7 @@
             </label>
             <label id="weekHistoryFile" hidden>History CSV<input type="file" name="history" accept=".csv" disabled></label>
             <p id="weekHistoryNote"></p>
-            <p><a href="#settings-history">Choose terms or update saved history</a>. Archived enrollment does not confirm teaching.</p>
+            <p><a href="#settings-history">Choose terms or update saved history</a>. Dated past classes in the export count as estimated lessons. Archived links do not.</p>
           </div>
         </fieldset>
         <div class="week-actions">
@@ -353,6 +353,7 @@
         <section id="bookingReview" class="card" hidden aria-labelledby="bookingHeading">
           <h2 id="bookingHeading" tabindex="-1">Review assignments</h2>
           <p id="reviewNotice" role="status"></p>
+          <p id="reviewNotes"></p>
           <div id="reviewSummary" class="review-tools"></div>
           <div class="review-tools">
             <label>Current slot<select id="reviewSlot"></select></label>

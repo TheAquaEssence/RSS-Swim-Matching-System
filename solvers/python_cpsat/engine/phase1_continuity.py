@@ -213,6 +213,8 @@ def _continuity_hc_check(
     """
     gaps = instructor_qualification_gaps(swimmer, instructor)
     # Report only the first applicable flag, with age flags first.
+    if "blocked" in gaps:
+        return False, ["continuity_blocked_by_staff"]
     if "baby" in gaps:
         return False, ["continuity_blocked_by_baby_capability"]
     if "adult" in gaps:

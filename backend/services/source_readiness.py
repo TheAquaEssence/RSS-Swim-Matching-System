@@ -71,13 +71,13 @@ def read_source_text(path, key):
     return text
 
 
-def read_history(path, *, details=None, booked=None):
+def read_history(path, *, details=None, booked=None, starts=None):
     try:
         text = read_source_text(path, "historical pairings") if path else "swimmer_id,instructor_id,session,num_sessions\n"
     except UnicodeError as exc:
         raise InputValidationError("Check the history file's UTF-8 encoding.") from exc
     try:
-        return reduce_database_history(text, details=details, booked=booked)
+        return reduce_database_history(text, details=details, booked=booked, starts=starts)
     except ValueError as exc:
         # Only the reducer's validation messages describe operator corrections.
         raise InputValidationError(str(exc)) from exc

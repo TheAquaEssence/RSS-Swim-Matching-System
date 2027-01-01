@@ -31,6 +31,8 @@ def describe(events):
     counts = Counter(event[0] for event in events)
     parts = [f"{event[4]} reported lessons" for event in events if event[0] == "reported"]
     parts += [f"{counts[kind]} dated {kind} lessons" for kind in ("actual", "scheduled") if counts[kind]]
+    if estimated := sum(int(event[4] or 0) for event in events if event[0] == "estimated" and event[2] != "shared"):
+        parts.append(f"about {estimated} lessons, estimated from past classes")
     return ", ".join(parts)
 
 

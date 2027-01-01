@@ -1,6 +1,6 @@
 # Aqua Essence matching specification
 
-Consolidated target · Phase 8 decisions through 23 December 2026
+Consolidated target · Owner decisions through 31 December 2026
 
 Use this specification for the agreed build. The [product contract](product-contract.md)
 and [matching rules](matching-process-rules-and-guidelines.md) describe the
@@ -451,25 +451,42 @@ sessions cannot affect either result and that choosing no history ignores
 stored relationships in both slots.
 
 Show archived enrollment links as previous relationships for review.
-Enrollment alone gives neither continuity priority nor a familiarity
+Use dated past classes under [past classes as history](#past-classes-as-history).
+An undated link gives neither continuity priority nor a familiarity
 preference. Let staff confirm the relationship and enter a positive
 lesson count for the swimmer, instructor and term. Label it staff-reported
-and retain the original enrollment evidence separately. Never add a count
-for the enrollment itself or infer lesson dates from the reported total.
+and retain the original enrollment evidence separately. Never infer lesson
+dates from the reported total.
 Apply the comparability and chronology rules in Decisions 9 and 10.
 
 **Clarified 23 December 2026.** Confirmed teaching history keeps priority
-over unverified enrollment links. Once a swimmer has a counted lesson
+over undated enrollment links. Once a swimmer has a counted lesson
 (`actual`, `scheduled` or `reported`), their links have no effect on the
 instructor, count or review flag, in any term and with any instructor.
 The links stay stored and listed for review. A swimmer with links and no
 counted lesson keeps the insufficient or ambiguous flag. Conflicts between
 confirmed records still follow the rules for review, chronology, cover,
-missed terms and comparability. Other unknown evidence is unchanged.
+relationship age and comparability. Other unknown evidence is unchanged.
 
 For example, four confirmed lessons with Alice in Fall keep her claim when
 an archived link names Bob in Spring. Reversing the rows, repeating the link
 or adding one for Alice in another term must leave the result unchanged.
+
+#### Past classes as history
+
+**Working rule, 31 December 2026.** A past class counts as teaching history
+when it has dates, one instructor and a regular registration term. Estimate
+the lessons from the scheduled class days between the swimmer's start and
+end in that class. Label the count as estimated and never as attendance.
+
+- Ignore summer camps and summer classes completely. They cannot set the
+  most recent instructor or add lessons. A swimmer with only summer history
+  is new. Flag a class whose term cannot be identified and leave it out.
+- Ignore enrollments dropped as admin errors or no-shows.
+- Flag a class listing several instructors. It gives none of them a claim
+  until staff confirm who taught it.
+- For the same swimmer, instructor and term, a confirmed count replaces the
+  estimate. Never add them together.
 
 Reject a history file that has unusable rows. State the reason, count and
 row numbers without repeating their values. Never drop those rows silently
@@ -527,54 +544,72 @@ questions A1–A4 and B1–B4 in the discussion guide.
 Apply these priorities in order across the slot.
 
 1. Enforce mandatory constraints and preserve valid Keep assignments.
-2. Maximize swimmer coverage.
-3. Preserve verified continuity using the agreed claim priorities.
-4. Resolve tied shortages under Decisions 18–19 before optimizing
+2. Keep returning swimmers with their protected instructor, using the
+   agreed claim priorities.
+3. Maximize swimmer coverage across the remaining bookings.
+4. Prefer backup instructors for returning swimmers without their
+   protected instructor.
+5. Resolve tied shortages under Decisions 18–19 before optimizing
    compatibility for the selected bookings.
-5. Find the maximum swimmer-weighted average.
-6. Retain outcomes within two percentage points of that maximum.
-7. Maximize the lowest individual score among those outcomes.
-8. Prefer familiar instructors within the five-point individual tolerance.
-9. Break remaining ties deterministically.
+6. Find the maximum swimmer-weighted average.
+7. Retain outcomes within two percentage points of that maximum.
+8. Maximize the lowest individual score among those outcomes.
+9. Prefer familiar instructors within the five-point individual tolerance.
+10. Break remaining ties deterministically.
+
+**Changed 31 December 2026.** Protected instructors now come before
+coverage. Coverage previously came first.
 
 The tolerances do not add together. For three private bookings, scores of
 90, 60 and 75 average 75%. Scores of 95, 58 and 80 average about 77.7%.
 Choose the second outcome. The first exceeds the two-point limit even
 though it improves the weakest score and preserves familiarity at 90%.
 
-### Decisions 1–3 and 6–7 · Coverage and claim ordering
+### Decisions 1–3 and 6–7 · Protected instructors, backups and coverage
 
-First enforce mandatory constraints and protect valid Keep assignments.
-Then **maximize the number of swimmers assigned across the slot**. A fixed
-pair counts as two swimmers and stays together. Automatically give up
-continuity when needed to reach maximum coverage. Flag each such change
-and explain why it was necessary. No separate approval is required.
+A swimmer's most recent regular-term instructor is their **protected
+instructor** if their last regular class together ended no more than
+12 months before the booking's first lesson. Every other past instructor
+with a lesson count is a **backup**, including a most recent instructor
+beyond 12 months. Eligibility and valid Keep assignments come before both.
 
-At equal coverage, preserve continuity before optimizing compatibility.
-When eligible bookings compete for the same instructor, **stronger teaching
-history takes priority. If teaching history ties, prefer a private booking
-over a semi-private booking.** Booking type alone cannot displace stronger
-history. This rule applies to competing continuity claims only. It gives no
-private preference to bookings without history.
+**Protected instructors come before coverage.** Never move a returning
+swimmer from their protected instructor to fill another booking, even when
+this leaves the other booking open. Flag the open booking and show the
+[possible swap](#possible-swaps).
 
-Across the whole slot, compare preserved booking claims from strongest
-to weakest, using the individual relationship and private tie-break rules
-above. At the first difference, the stronger claim wins. If one list is
-an exact prefix of another, prefer the additional preserved claim.
-At equal swimmer coverage, a 20-session claim beats claims of 19 and 18
-combined. Neither total sessions nor number of claims overrides the
-strongest differing claim.
+**Coverage comes before backups.** Next, maximize the number of swimmers
+assigned across the remaining bookings. A fixed pair counts as two
+swimmers and stays together. At equal coverage, give each returning swimmer
+without their protected instructor the available backup with the most
+regular-term lessons. If lesson counts tie, prefer the more recent one.
+Give up a backup automatically when needed to fill another booking. Flag
+the change and explain it. No separate approval is required.
+
+When eligible bookings compete for the same instructor, **the longer
+relationship takes priority. If relationships tie, prefer a private booking
+over a semi-private booking.** Booking type alone cannot displace a longer
+relationship. Protected claims compete before coverage and backup claims
+compete after it, each using this rule. It gives no private preference to
+bookings without history. The losing booking tries its backups next.
+
+Across the whole slot, compare protected claims from strongest to weakest,
+using the relationship and private tie-break rules above. At the first
+difference, the stronger claim wins. If one list is an exact prefix of
+another, prefer the additional preserved claim. A 20-lesson claim beats
+claims of 19 and 18 combined. Neither total lessons nor number of claims
+overrides the strongest differing claim. Compare backup claims the same way
+at equal swimmer coverage.
 
 For equal claims, apply the remaining steps of Decision 16. When different
 bookings would go unstaffed, resolve the shortage independently of scores
 first. For the same staffed bookings, compare whole-slot compatibility
 subject to fairness and familiarity. Flag the dispute for review.
 
-Each swimmer's most recent regular instructor has the continuity claim.
-Measure its strength by the duration of their current uninterrupted
-relationship. A change of regular instructor starts a new count. Temporary
-cover alone does not reset it. Earlier instructors remain familiar
-alternatives, subject to eligibility.
+Measure a protected claim by the lessons in the swimmer's current
+uninterrupted relationship. A change of regular instructor or a gap of more
+than 12 months starts a new count. Temporary cover alone does not reset it.
+Measure a backup by all regular-term lessons together.
 
 For each instructor, compare the longest current individual relationship
 in each booking. Do not add partners' counts or use the second count to
@@ -588,19 +623,51 @@ instructor before a stronger pair claim is considered. The new priority
 changes that ordering and allows a returning swimmer with a new partner
 to compete for continuity.
 
-### Coverage acceptance example
+### Protected instructor acceptance examples
 
-Emily previously had Alice for 20 lessons and can swim with Alice or Bob.
-James needs adapted instruction and only Alice qualifies. Assign Alice to
-James and Bob to Emily. Explain that retaining Alice for Emily would leave
-James unassigned. If staff explicitly Keep a valid Emily–Alice assignment,
-preserve it and show James as unassigned with the reason.
+Emily's most recent instructor is Alice, from a class that ended last month.
+Emily can swim with Alice or Bob. James needs adapted instruction and only
+Alice qualifies.
+
+| Situation | Result |
+| --- | --- |
+| As described | Emily stays with Alice. James is unassigned, with the reason and the swap that would cover him. |
+| Emily and Alice's last class ended 13 months ago | Alice is a backup. Assign Alice to James and Bob to Emily. |
+| Alice is Emily's backup, not her most recent instructor | Assign Alice to James and Bob to Emily. |
+| Emily only had Alice at a summer camp | Emily is new. Assign Alice to James and Bob to Emily. |
+| Alice is blocked for Emily | Assign Alice to James and Bob to Emily. |
+
+A last class that ended exactly 12 months before the first lesson is still
+protected.
+
+### Possible swaps
+
+When a protected instructor leaves another booking open, show beside the
+open booking which returning swimmer has the instructor, who would teach
+that swimmer instead and how many more swimmers would be assigned. Make no
+change until staff apply the swap. Lock an applied swap and revalidate the
+slot. If no swap covers the booking, say so.
+
+### Instructor requests and blocks
+
+Show a swimmer's instructor request notes beside the booking for staff to
+read. The app never interprets the text or acts on it.
+
+- To avoid an instructor, staff choose **Don't match with this instructor**
+  for the swimmer. Treat the block as mandatory for generation, manual
+  changes and final validation. For a pair, it applies to the whole booking.
+- To prefer an instructor, staff reassign the booking and lock it.
+
+If a block conflicts with a Keep choice or a lock, show the conflict and
+require staff to resolve it. Changing a note without a staff action must
+leave every assignment unchanged.
 
 ### Decision 8 · Partners with different regular instructors
 
-When both instructors qualify for the whole pair and either choice
-preserves maximum coverage and valid Keep assignments, prefer the longer
-current relationship. Resolve ties under Decision 16.
+When partners have different protected instructors and both qualify for the
+whole pair, prefer the longer current relationship. If that instructor is
+unavailable, use the other partner's. Resolve ties under Decision 16. Rank
+the pair's backups by the most lessons with either partner.
 Flag the displaced claim and highlight particularly weak individual
 compatibility for review.
 
@@ -642,55 +709,56 @@ instructor. The owner confirms Jackrabbit records these slots. A registration
 term groups lessons and is not a teaching session.
 
 Compare distinct slots actually taught when reliably available for all
-competing claims. Otherwise use comparable scheduled slots with confirmed
-instructors and label that evidence as scheduled. Never count duplicate
-records twice or assume enrollment proves attendance. Use term information
-for chronology and gaps without converting terms into lesson counts.
+competing claims. Otherwise use scheduled slots with a known instructor and
+label that evidence as scheduled. [Estimates from past classes](#past-classes-as-history)
+are scheduled evidence. Never count duplicate records twice or assume
+enrollment proves attendance. Never treat a term as a lesson count.
 If no common reliable measure exists, flag insufficient history for review.
 Missing evidence does not establish a tie.
 
 ### Decision 10 · Unordered history
 
 If several previous instructors are known but their order is unreliable,
-continue matching and flag `ambiguous_teaching_history`. Retain each
-eligible former instructor as a familiar alternative. Give none an
-automatic continuity claim. Verified continuity takes precedence. Staff
-can correct the source history and regenerate.
+continue matching and flag `ambiguous_teaching_history`. This includes two
+instructors whose last classes with the swimmer ended on the same date.
+Protect none of them. Rank those with lesson counts as backups and treat
+the others as familiar alternatives. Staff can correct the source history
+and regenerate.
 
 For example, unordered counts of 20, 10 and 5 with three instructors
-establish familiarity with all three. Neither the largest count nor row
-order identifies the most recent regular instructor. Reordering the rows
-must leave the result unchanged.
+protect nobody. The instructor with 20 lessons is the first backup, which
+does not make them the most recent instructor. Reordering the rows must
+leave the result unchanged.
 
 ### Owner-approved history example
 
 After 20 lessons with Alice followed by four with Bob as the new regular
-instructor, Bob holds the continuity claim based on his four lessons.
-Alice remains a familiar alternative. If Alice later becomes the regular
-instructor again, her earlier 20 lessons do not carry into the new count.
-This example assumes verified chronology and uses lessons for illustration.
+instructor, Bob is protected based on his four lessons. If Bob is
+unavailable, Alice is the backup with 20 lessons. If Alice later becomes the
+regular instructor again, her earlier 20 lessons do not strengthen her
+protected claim. This example assumes regular terms and known dates.
 
-### Decision 4 · One-term grace period, 20 December 2026
+### Decision 4 · Twelve-month limit, 31 December 2026
 
-Preserve continuity through one confirmed missed regular registration term.
-The gap adds no teaching history. After two consecutive missed regular
-terms, the previous instructor remains a familiar alternative and loses
-automatic continuity priority. Manager confirmation is pending.
+Protect the most recent instructor for 12 months from the end of their last
+regular class with the swimmer. After that, treat them as a backup. This
+replaces the one-term grace period of 20 December 2026. Manager confirmation
+is pending.
 
 Individual absences, scheduled holidays, summer breaks, temporary cover
-and changes of lesson day or time do not break continuity. A permanent
-replacement starts a new relationship. Missing export records alone do
-not establish a missed term.
+and changes of lesson day or time do not end the relationship. A permanent
+replacement starts a new one. A summer class neither extends the 12 months
+nor resets them. Without a reliable end date, do not protect the instructor.
+Flag the missing date and treat them as a backup.
 
-For example, a swimmer taught by Alice through winter who skips spring
-and returns in fall retains continuity with Alice. Summer adds no missed
-term. If the swimmer also skips fall and returns the following winter,
-Alice is a familiar alternative only.
+For example, a swimmer whose class with Alice ended in June and who returns
+in January is still protected. If they return 13 months after that class
+ended, Alice is a backup.
 
 ### Decision 18 · Staffing shortages
 
-When maximum coverage still leaves bookings open, preserve valid Keep
-assignments and verified continuity priorities. If different sets of
+When bookings remain open after protected instructors and coverage, preserve
+valid Keep assignments and the claim priorities above. If different sets of
 bookings remain equally entitled to the available places, select a
 provisional set deterministically, independent of assessment status,
 compatibility scores and input row order. Then optimize instructor
@@ -803,7 +871,7 @@ assessment and its version history from the local assessment store.
 Use the existing Non-Response / Unknown type as a neutral placeholder.
 It has no colour or style preferences. Missing assessment data must neither
 increase nor decrease assignment priority, including during shortages.
-Apply eligibility, Keep, coverage and verified continuity as usual.
+Apply eligibility, Keep, protected instructors and coverage as usual.
 Preserve evidence of familiarity without inventing a compatibility gap.
 
 If an instructor's required personality colours or teaching styles are
@@ -836,8 +904,8 @@ increase the number of scores. Apply Decision 18.
 
 ### Decision 14 · Bounded fairness
 
-With eligibility, valid Keep assignments, maximum coverage and continuity
-priorities preserved, find the best swimmer-weighted slot average from
+With eligibility, valid Keep assignments, protected instructors, coverage
+and backup instructors preserved, find the best swimmer-weighted slot average from
 Decision 13. Consider assignments up to and including two percentage
 points below that maximum. Within this range, maximize the lowest
 individual compatibility score, checking each partner separately.
@@ -851,6 +919,10 @@ from 76.7% to 75%. An alternative exactly two points below the maximum
 qualifies for consideration. One 2.01 points below does not.
 
 ### Decision 11 · Familiarity within five percentage points
+
+This preference covers past instructors whose lessons cannot be counted.
+A past instructor with a lesson count is a [backup](#decisions-13-and-67--protected-instructors-backups-and-coverage)
+and already ranks above compatibility.
 
 Among outcomes tied after Decision 16's fairness step, prefer a familiar instructor when their
 compatibility is within five percentage points of the best feasible
@@ -970,6 +1042,7 @@ Flag conflicting existing values and never overwrite them silently.
 | Date of birth or personality type | All occurrences |
 | Adapted teaching requirement | All relevant occurrences |
 | Independently confirmed instructor restriction | Current booking or explicitly selected bookings |
+| Don't match with this instructor | All of the swimmer's bookings in this run |
 | Teaching history | Relevant history for this review |
 | Booking membership or rescheduling | Require correction at the source |
 | Incorrect duration | Review or override the [provisional duration correction](#provisional-duration-correction) locally |
@@ -1139,7 +1212,8 @@ receive. Then include only approved teaching instructions.
 
 Keep compatibility scores and continuity disputes in the management
 analysis report and parent preferences in restricted review. Exclude raw
-medical information and raw Jackrabbit notes from all reports.
+medical information and raw Jackrabbit notes, including instructor requests,
+from all reports.
 
 Verify that an individual download from a slot containing two instructors
 and an unassigned pair shows only the selected instructor's bookings.
@@ -1160,6 +1234,7 @@ include the explanation and actionable guidance without interactive controls.
 | Missing required information | Complete the affected fields |
 | No qualified instructor | Verify records or supply eligible staff |
 | Protected assignment limits coverage | Review locks and preview feasible changes |
+| Returning swimmer has the only suitable instructor | Preview the possible swap |
 | Invalid pair | Correct the source booking |
 | Overlapping slots | Review slot selection |
 | Solver failure | Retry the affected slot |
@@ -1188,13 +1263,14 @@ of substitutions. Keep existing recovery and mandatory exclusions intact.
 
 ### General swimmer notes
 
-Defer all use of notes in matching, including previously imported notes.
+Show [instructor request notes](#instructor-requests-and-blocks) to staff.
+Defer all automatic use of notes in matching, including previously imported notes.
 Do not parse note text or counts into preferences, exclusions or solver
 inputs. Changing only notes must leave Keep, eligibility, continuity,
 scoring, assignment, manual alternatives, regeneration, review flags and
 final validation unchanged. Missing notes require no retry, hold or
-acknowledgement. Only independently confirmed structured restrictions and
-the separate Special Needs and Disabilities rules apply.
+acknowledgement. Only staff blocks, independently confirmed structured
+restrictions and the separate Special Needs and Disabilities rules apply.
 
 ### Saving assignments as teaching history
 
@@ -1284,6 +1360,18 @@ that exporter fallbacks distinguish a source value from a ratio parsed
 from a label and that the desktop passes the verified type through to
 claims and reports. A single enrolled swimmer in a size-two class still
 counts once for coverage and receives no private preference.
+
+### Working rules awaiting the aquatics manager · 31 December 2026
+
+The owner set these rules while the manager is away. Confirm each one on
+their return.
+
+- The most recent regular-term instructor has the claim. Summer never counts.
+- The past instructor with the most lessons is the backup.
+- The longer relationship wins a contest. Private wins a tie.
+- A returning swimmer is not moved to fill another booking.
+- Protection ends 12 months after the last regular class together.
+- Staff read instructor requests and decide whether to block or prefer.
 
 ### Decision 5 · Temporary cover · Deferred question for the aquatics manager
 

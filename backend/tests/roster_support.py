@@ -19,6 +19,8 @@ from backend.jackrabbit_bundle import (
     CLASSES_FILE,
     FILE_HEADERS,
     PAIRINGS_FILE,
+    PAST_CLASS_HEADERS,
+    PAST_CLASSES_FILE,
     STAFF_FILE,
     STUDENTS_FILE,
 )
@@ -199,6 +201,20 @@ def ready_run(tmp_path, monkeypatch):
     complete_profile(client, '00301')
     complete_profile(client, '00302')
     return services, client, files
+
+
+def _v4_files(*past_rows, disabilities="blank", needs="Use visual cues"):
+    """Version 2 files plus past classes. Rows may stop early; the rest is blank."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(PAST_CLASS_HEADERS)
+    writer.writerows([*row, *[""] * (len(PAST_CLASS_HEADERS) - len(row))] for row in past_rows)
+    header, student = csv.reader(io.StringIO(
+        _v2_students("captured", "captured" if needs else "blank", needs=needs), newline=""))
+    students = io.StringIO(newline="")
+    csv.writer(students).writerows([[*header, "Disabilities Capture Status"], [*student, disabilities]])
+    return {**_complete_files(), STUDENTS_FILE: students.getvalue(),
+            PAST_CLASSES_FILE: output.getvalue()}
 
 
 def _v2_students(notes_status, needs_status, *, needs="", notes="Synthetic request"):

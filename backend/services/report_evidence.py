@@ -190,6 +190,7 @@ def continuity(entry):
         "actual": "lessons taught",
         "scheduled": "scheduled slots",
         "reported": "reported lessons",
+        "estimated": "estimated lessons",
     }
     for sid, history in entry["history"].items():
         iid = history["instructor_id"]
@@ -199,6 +200,8 @@ def continuity(entry):
             if k in history["counts"]
         )
         outcome = "Preserved" if iid == entry["instructor"] else "Displaced"
+        if history.get("backup"):
+            outcome = "Backup used" if iid == entry["instructor"] else "Backup not used"
         yield f"{outcome} · swimmer {sid} with instructor {iid} · {counts}"
 
 
@@ -219,6 +222,8 @@ def warnings(entry):
             label = "Protected during regeneration"
         elif kind := EVIDENCE.get(code.split("/")[0]):
             label = kind
+        elif code == "continuity_blocked_by_staff":
+            label = "Past instructor blocked by staff"
         elif code.startswith("continuity_blocked_by_") or "adapted" in code:
             label = "Check instructor qualifications"
         elif code in {

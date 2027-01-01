@@ -11,7 +11,7 @@ from core.entity_ids import EntityId
 from core.scoring import CompatibilityScorer
 
 from .claim_plan import (
-    ContinuityPlan, claim_tiers, conflicting_groups, draw_order, rank_component,
+    ContinuityPlan, best_count, claim_tiers, draw_order, rank_component,
     record_displaced, record_shortage,
 )
 from .config import CPSAT
@@ -23,6 +23,7 @@ from .hard_constraints import (
 from .booking_scores import score_members
 from .flow_priorities import solve_flow_priorities
 from .slot_quality import optimize_quality
+from .slot_swaps import possible_swaps
 from .phase1_continuity import _continuity_hc_check
 from .phase2_cpsat import _resolve_min_auto_assign_score, _resolve_time_limit_seconds
 
@@ -109,6 +110,13 @@ def continuity_pass_fixed_rosters(
     history = {h.swimmer_id: h for h in historical_pairings}
     pool = {i.instructor_id: i for i in instructors}
     counts, private = plan.counts, plan.private
+
+    def qualified(members, iid):
+        gaps = [(m.swimmer_id, code) for m in members for code in _continuity_hc_check(m, pool[iid])[1]]
+        for sid, code in gaps:
+            plan.flag(sid, code)
+        return not gaps
+
     for booking, *members in [*individual_classes, *pair_classes]:
         cid = booking.class_id
         if len(members) == 1 and getattr(booking, "booking_type", "") == "private":
@@ -121,24 +129,31 @@ def continuity_pass_fixed_rosters(
             if not record:
                 if info.get("instructor_id"):
                     plan.flag(sid, "continuity_unavailable")
+                elif backups := info.get("backups"):
+                    # Nobody is protected, so staff hear why the strongest backup was ruled out.
+                    top = max(backups, key=lambda i: (best_count(backups[i]["counts"])[1], backups[i]["last"], i))
+                    if top in pool:
+                        qualified(members, top)
                 continue
             iid = record.instructor_id
             if iid not in pool:
                 plan.flag(sid, "continuity_locked" if iid in locked else "continuity_unavailable")
                 continue
-            instructor = pool[iid]
-            blocked = False
-            for partner in members:
-                allowed, flags = _continuity_hc_check(partner, instructor)
-                if not allowed:
-                    blocked = True
-                    for code in flags:
-                        plan.flag(partner.swimmer_id, code)
-            if blocked:
+            if not qualified(members, iid):
                 continue
             edge = cid, iid
             counts[sid] = info.get("counts", {"reported": record.num_sessions})
             plan.members.setdefault(edge, []).append(sid)
+
+    for booking, *members in [*individual_classes, *pair_classes]:
+        cid = booking.class_id
+        plan.add_backups(cid, [
+            (iid, member.swimmer_id, *best_count(past["counts"]), past["last"])
+            for member in members
+            for iid, past in (evidence or {}).get(member.swimmer_id, {}).get("backups", {}).items()
+            if iid in pool and (cid, iid) not in plan.members
+            and all(_continuity_hc_check(partner, pool[iid])[0] for partner in members)
+        ])
 
     # Claims sharing a booking or instructor must use the same evidence unit.
     connected = defaultdict(set)
@@ -208,68 +223,8 @@ def _select_bookings(slot, solver, solve, fix_best, plan, terms):
     return selected
 
 
-def _claim_tiers(slot, plan, edges):
-    return [sum(slot.variables[e] for e in tier) for tier in claim_tiers(plan, edges)]
-
-
-def _conflicting_groups(probe, solver, solve, groups):
-    def feasible(indices):
-        probe.clear_assumptions()
-        probe.add_assumptions([probe.get_bool_var_from_proto_index(i) for i in sorted(indices)])
-        status = solve(probe)
-        if status == cp_model.INFEASIBLE:
-            return False
-        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            raise RuntimeError("Could not verify simultaneous continuity claims")
-        return True
-
-    return conflicting_groups(groups, feasible, lambda _: solver.sufficient_assumptions_for_infeasibility())
-
-
-def _compare_indirect_claims(slot, solver, solve, plan):
-    """At fixed coverage, test whether each group's best claims can coexist.
-
-    An adapted booking, for example, can require one of two different regular
-    instructors. Only groups in conflict need a common lesson measure.
-    """
-    goals = {}
-    while len(set(plan.measures.values())) > 1:
-        probe = slot.model.clone()
-        probe.clear_objective()
-        groups = {}
-        for component in sorted(plan.components, key=min):
-            key = frozenset(component)
-            # Try all single claims together. A singleton conflict proves
-            # that coverage alone forces the loss of that claim.
-            if key not in goals and len(component) == 1:
-                goals[key] = [(slot.variables[min(component)], 1)]
-            if key not in goals:
-                local = slot.model.clone()
-                goals[key] = []
-                for tier in _claim_tiers(slot, plan, component):
-                    local.Maximize(tier)
-                    if solve(local) != cp_model.OPTIMAL:
-                        raise RuntimeError("Could not verify competing continuity claims")
-                    optimum = solver.Value(tier)
-                    local.Add(tier == optimum)
-                    goals[key].append((tier, optimum))
-            if goals[key]:
-                active = probe.NewBoolVar("preserve_claims")
-                groups[active.index] = component
-                for tier, optimum in goals[key]:
-                    probe.Add(tier == optimum).OnlyEnforceIf(active)
-        conflicts = _conflicting_groups(probe, solver, solve, groups)
-        if not conflicts:
-            return
-        for conflict in conflicts:
-            merged = set().union(*(groups[i] for i in conflict))
-            if len(merged) == 1:
-                goals[frozenset(merged)] = []
-                continue
-            plan.components = [group for group in plan.components if group.isdisjoint(merged)]
-            rank_component(plan, merged)
-        # A changed rank can invalidate the shortage shortcut for identical bookings.
-        slot.equivalents = {(cid,): {cid} for cid in slot.assigned}
+def _claim_tiers(slot, ranks):
+    return [sum(slot.variables[e] for e in tier) for tier in claim_tiers(ranks)]
 
 
 def _solve_priorities(slot, solver, plan, terms, kept):
@@ -287,31 +242,34 @@ def _solve_priorities(slot, solver, plan, terms, kept):
             raise RuntimeError("Could not prove fixed-roster coverage or continuity priority")
         model.Add(expression == solver.Value(expression))
 
-    fix_best(slot.coverage)
-    coverage_model = model.clone() if plan.ranks else None
-    _compare_indirect_claims(slot, solver, solve, plan)
-    for tier in _claim_tiers(slot, plan, plan.ranks):
+    # Protected instructors come before coverage. Backups come after it.
+    for tier in _claim_tiers(slot, plan.ranks):
         fix_best(tier)
-    if coverage_model is not None and not plan.ranks:
-        # A feasibility probe may have been the last solve.
-        fix_best(slot.coverage)
+    protected_model = model.clone()
+    fix_best(slot.coverage)
+    coverage_model = model.clone()
+    for tier in _claim_tiers(slot, plan.backups):
+        fix_best(tier)
     selected = _select_bookings(slot, solver, solve, fix_best, plan, terms)
     chosen = optimize_quality(slot, solver, solve, selected, plan, kept)
 
-    def possible(edge):
-        coverage_model.clear_assumptions()
-        coverage_model.add_assumption(variables[edge])
-        status = solve(coverage_model)
-        if status == cp_model.INFEASIBLE:
-            return False
-        return True if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None
+    def possible(target):
+        def test(edge):
+            target.clear_objective()
+            target.clear_assumptions()
+            target.add_assumption(variables[edge])
+            status = solve(target)
+            if status == cp_model.INFEASIBLE:
+                return False
+            return True if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None
+        return test
 
-    record_displaced(plan, chosen, possible)
+    record_displaced(plan, chosen, possible(protected_model), possible(coverage_model))
     return chosen
 
 
 def _solve_with_cp_sat(scores, sizes, plan, terms, kept, seconds):
-    slot = _build_fixed_class_model(scores, sizes, plan.ranks)
+    slot = _build_fixed_class_model(scores, sizes, {**plan.backups, **plan.ranks})
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = seconds
     solver.parameters.num_workers = CPSAT['fixed_num_workers']
@@ -353,7 +311,7 @@ def compatibility_pass_fixed_rosters(
         unmatched_pair_classes,
         available_instructors,
         compatibility_scores,
-        pair_details, _resolve_min_auto_assign_score(config), plan.ranks,
+        pair_details, _resolve_min_auto_assign_score(config), plan.ranks.keys() | plan.backups.keys(),
     )
     seconds = _resolve_time_limit_seconds(
         [entity[1] for entity in unmatched_individual_classes],
@@ -369,6 +327,7 @@ def compatibility_pass_fixed_rosters(
     if optimizer not in FIXED_OPTIMIZERS:
         raise ValueError(f"Unknown fixed-slot optimizer {optimizer!r}")
     chosen = FIXED_OPTIMIZERS[optimizer](scores, sizes, plan, terms, kept, seconds)
+    plan.swaps = possible_swaps(scores, sizes, plan, chosen)
 
     matches: List[Dict] = []
     for class_obj, swimmer in unmatched_individual_classes:
@@ -412,8 +371,12 @@ def compatibility_pass_fixed_rosters(
         if edge in plan.ranks:
             match.update(match_type="continuity", num_sessions=plan.ranks[edge][0],
                          history_measure=plan.measures[edge], returning_swimmers=sorted(plan.members[edge]))
-            if match["type"] == "pair" and len(plan.members[edge]) == 1:
-                match["flag_codes"] = ["partial_continuity"]
+        elif edge in plan.backups:
+            match.update(match_type="continuity", backup=True, num_sessions=plan.backups[edge][0],
+                         history_measure=plan.backup_units[edge],
+                         returning_swimmers=sorted(plan.backup_members[edge]))
+        if match["type"] == "pair" and len(match.get("returning_swimmers", ())) == 1:
+            match["flag_codes"] = ["partial_continuity"]
     return matches
 
 

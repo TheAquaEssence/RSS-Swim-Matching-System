@@ -7,7 +7,7 @@ from backend.csv_import import SWIMMERS_INTERNAL_HEADERS
 from core import age
 
 # Keep the staged columns compatible with earlier exports.
-REVIEW_HEADERS = [*SWIMMERS_INTERNAL_HEADERS, "level_review", "level_source", "level_options"]
+REVIEW_HEADERS = [*SWIMMERS_INTERNAL_HEADERS, "level_review", "level_source", "level_options", "blocked_instructors"]
 SUPPORT_FIELDS = {"special_needs": "Special Needs", "disabilities": "Disabilities"}
 
 
