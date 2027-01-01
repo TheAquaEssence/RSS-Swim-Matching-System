@@ -23,7 +23,8 @@ commits, rejects any `Co-Authored-By` set other than the approved pair in
   isolation, or persistence guarantees without an explicit reviewed decision.
 - Coordinate CSV contract changes with external integrations.
 
-Before publishing a change, run Ruff, the complete Python suite, and any
+Turn on the [Git hooks](docs/agents/checks.md#setup), which run Ruff and mypy before
+each commit. Before publishing a change, run the complete Python suite and any
 affected desktop or packaging checks listed in the developer guide.
 
 ## Pull requests

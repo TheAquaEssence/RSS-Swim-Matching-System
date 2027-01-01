@@ -21,6 +21,7 @@ python -c "import sys; print(sys.executable)"
 python -m pip install -r requirements-dev.txt
 python -m pytest --version
 python -m ruff --version
+git config core.hooksPath .githooks
 npm --prefix desktop ci
 git status --porcelain
 ```

@@ -1,0 +1,16 @@
+#!/bin/sh
+# The quick CI checks. Set up once with: git config core.hooksPath .githooks
+# Uses the first Python with the development tools. To name one:
+#   git config aqua.python /path/to/python
+cd "$(git rev-parse --show-toplevel)" || exit 1
+for python in "$(git config --get aqua.python)" .venv/bin/python .venv/Scripts/python.exe python; do
+  [ -n "$python" ] && "$python" -c "import mypy, ruff" 2>/dev/null && break
+  python=
+done
+if [ -z "$python" ]; then
+  echo "No Python with Ruff and mypy found. Install requirements-dev.txt or set aqua.python." >&2
+  exit 1
+fi
+"$python" -m ruff check . || exit 1
+"$python" -m mypy || exit 1
+if [ "$1" = "push" ]; then "$python" scripts/check_commit_attribution.py || exit 1; fi

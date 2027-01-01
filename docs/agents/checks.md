@@ -22,6 +22,17 @@ python -m pip install -r requirements-dev.txt
 npm --prefix desktop ci --ignore-scripts
 ```
 
+On either system, turn on the Git hooks once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Each commit then runs Ruff and mypy, and each push also checks commit attribution.
+They take seconds and check the whole working tree. They do not run the Python or
+desktop tests. If the environment is not in `.venv`, name its interpreter with
+`git config aqua.python /path/to/python`.
+
 ## Verify the change
 
 - Run `python scripts/task.py TOPIC --test` with a [mapped topic](README.md).
