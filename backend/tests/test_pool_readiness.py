@@ -210,7 +210,7 @@ def test_pool_controls():
     for detail in ("slot.csv", "007", "008", "<x>", "missing", "incomplete", "Manage Instructors"):
         assert detail in view["selected"]
     assert view["warned"] and view["warningCleared"]
-    assert view["warning"] == ["Instructor 008: secondary color, adapted qualification"]
+    assert view["warning"] == ["Instructor 008: secondary colour, adapted qualification"]
     assert view["words"] == ["confirmed values", "first name, all teaching qualifications"]
     assert "CSV" in view["csv"] and "Edit instructor profiles" in view["csv"]
     assert "Manage Instructors" not in view["csv"]

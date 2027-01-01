@@ -26,10 +26,10 @@ function setResultsAvailable(isAvailable) {
 }
 
 const WORKSPACE_VIEW_CONFIG = Object.freeze({
-  matching: { hash: "#matchingView", eyebrow: "Operator workspace", title: "Swimmer matching", documentTitle: "Matching | Aqua Essence", navId: "matchingNavLink" },
-  weekly: { hash: "#weeklyView", eyebrow: "Operator workspace", title: "Slot matching", documentTitle: "Slot matching | Aqua Essence", navId: "weeklyNavLink" },
-  results: { hash: "#results-section", eyebrow: "Latest matching run", title: "Matching results", documentTitle: "Results | Aqua Essence", navId: "resultsNavLink" },
-  data: { hash: "#advancedSection", eyebrow: "Operator workspace", title: "Data & settings", documentTitle: "Data & settings | Aqua Essence", navId: "dataSettingsNavLink" },
+  matching: { hash: "#matchingView", title: "Matching", documentTitle: "Matching | Aqua Essence", navId: "matchingNavLink" },
+  weekly: { hash: "#weeklyView", title: "Slot matching", documentTitle: "Slot matching | Aqua Essence", navId: "weeklyNavLink" },
+  results: { hash: "#results-section", title: "Results", documentTitle: "Results | Aqua Essence", navId: "resultsNavLink" },
+  data: { hash: "#advancedSection", title: "Data & settings", documentTitle: "Data & settings | Aqua Essence", navId: "dataSettingsNavLink" },
 });
 
 function preferredScrollBehavior() {
@@ -60,9 +60,7 @@ function showWorkspaceView(viewName, { updateHash = true, focusHeading = true } 
     else link.removeAttribute("aria-current");
   });
 
-  const contextEyebrow = document.getElementById("workspaceContextEyebrow");
   const contextTitle = document.getElementById("workspaceContextTitle");
-  if (contextEyebrow) contextEyebrow.textContent = config.eyebrow;
   if (contextTitle) contextTitle.textContent = config.title;
   document.title = config.documentTitle;
 
@@ -220,16 +218,16 @@ async function updateHostStatusIndicator() {
     if (response.ok) {
       statusDot.style.background = "";
       statusDot.classList.add("online");
-      statusText.textContent = "Host: online";
+      statusText.textContent = "Ready";
       return;
     }
     statusDot.classList.remove("online");
     statusDot.style.background = "var(--danger)";
-    statusText.textContent = "Host: error";
+    statusText.textContent = "Not responding";
   } catch {
     statusDot.classList.remove("online");
     statusDot.style.background = "var(--danger)";
-    statusText.textContent = "Host: offline";
+    statusText.textContent = "Disconnected. Restart the app.";
   }
 }
 

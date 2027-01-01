@@ -448,7 +448,7 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
 
     @router.get("/{batch_id}/notes")
     def notes(batch_id: str):
-        """Jackrabbit notes of the booked swimmers, for staff to read. Never part of a result or report."""
+        """Names and Jackrabbit notes of the booked swimmers, for staff to read. Notes are never part of a result or report."""
         with lock:
             batch = workspace(batch_id)
             report = batch.get("report", {})
@@ -460,7 +460,8 @@ def create_weekly_router(services, create_service, rate_limit, retired_traits=la
             else:
                 found = state.request_notes if "source_job" in report else None
             ids = booked(report["slots"])
-            return JSONResponse(dict(available=found is not None,
+            names = review_reports.swimmer_names(batch["root"], report["slots"])
+            return JSONResponse(dict(available=found is not None, names=names,
                                      notes={sid: note for sid, note in (found or {}).items() if sid in ids}),
                                 headers=headers)
 

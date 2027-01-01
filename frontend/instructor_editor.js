@@ -367,7 +367,7 @@ function renderStaffingOverview(panel, stats) {
 
   const cols = document.createElement("div");
   cols.className = "staffing-overview-columns";
-  cols.appendChild(buildStaffingDistribution("Personality colors", stats.colors || [], "color"));
+  cols.appendChild(buildStaffingDistribution("Personality colours", stats.colors || [], "color"));
   cols.appendChild(buildStaffingDistribution("Teaching styles", stats.styles || [], "style"));
   panel.appendChild(cols);
 }
@@ -601,8 +601,8 @@ async function saveInstructorEditForm() {
 const INSTRUCTOR_IMPORT_FIELD_LABELS = {
   first_name:         "First name",
   last_name:          "Last name",
-  primary_color_id:   "Primary color",
-  secondary_color_id: "Secondary color",
+  primary_color_id:   "Primary colour",
+  secondary_color_id: "Secondary colour",
   primary_style_id:   "Primary style",
   secondary_style_id: "Secondary style",
   is_team_captain:    "Team captain",

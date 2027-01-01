@@ -84,7 +84,7 @@ It never switches to another folder.
 ### Install and first run
 
 - [ ] Run setup as the operator. Do not start the app as administrator.
-- [ ] Open the app from the Start menu. The lower-left corner should read **Host: online**.
+- [ ] Open the app from the Start menu. The lower-left corner should read **Ready**.
 - [ ] Confirm that `%LOCALAPPDATA%\AquaEssence\data\aqua_essence.db`, or the
       same file in the deployed folder, now exists.
 - [ ] Generate a result with the synthetic demo, save a CSV and a PDF, then

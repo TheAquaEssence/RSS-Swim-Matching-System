@@ -90,3 +90,9 @@ def test_generation_throttle_is_owned_by_each_application_state():
     first.finish_generation()
     assert first.generate_in_progress is False
     assert second.generate_in_progress is True
+
+
+def test_a_new_installation_selects_lookup_tables_but_no_demo_roster():
+    selected = server.make_default_settings()["last_selected_files"]
+    assert not any(selected[key] for key in server.RUN_SOURCES)
+    assert selected["swimmer_types"] and selected["personality_colors"]

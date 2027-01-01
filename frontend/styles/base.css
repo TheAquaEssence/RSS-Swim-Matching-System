@@ -302,6 +302,7 @@ html[data-theme="light"] .card {
 }
 
 .button-ghost {
+  color: var(--muted);
   background: transparent;
 }
 

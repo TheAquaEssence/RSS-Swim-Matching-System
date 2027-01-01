@@ -31,11 +31,9 @@ html[data-theme="light"] .results-stat {
 }
 
 .stat-label {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
   margin-bottom: 4px;
 }
 
@@ -65,10 +63,8 @@ html[data-theme="light"] .results-stat {
   padding: 10px 12px;
   background: rgba(0,0,0,0.22);
   color: var(--muted);
-  font-weight: 700;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
+  font-weight: 600;
+  font-size: 12px;
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
@@ -106,8 +102,7 @@ html[data-theme="light"] .results-table th {
   box-shadow: inset 0 -1px var(--border);
 }
 
-#results-section .results-number,
-.results-summary .stat-value {
+#results-section .results-number {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -116,10 +111,6 @@ html[data-theme="light"] .results-table th {
 .results-class-id,
 .results-slot {
   white-space: nowrap;
-}
-
-.results-stat {
-  justify-content: space-between;
 }
 
 .results-class-id,
@@ -180,18 +171,6 @@ html[data-theme="light"] .confidence-low {
   border: 1px solid #ef4444;
 }
 
-.review-row-info {
-  border-left: 3px solid var(--primary);
-}
-
-.review-row-review {
-  border-left: 3px solid var(--warning);
-}
-
-.review-row-urgent {
-  border-left: 3px solid var(--danger);
-}
-
 .review-clickable {
   cursor: pointer;
 }
@@ -213,8 +192,10 @@ html[data-theme="light"] .confidence-low {
 
 .reason-cell {
   font-size: 12px;
+  line-height: 1.5;
   color: var(--muted);
-  max-width: 240px;
+  min-width: 240px;
+  max-width: 320px;
 }
 
 .review-text-cell {
@@ -225,6 +206,7 @@ html[data-theme="light"] .confidence-low {
 .review-text {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   max-width: 210px;
   min-height: 26px;
   padding: 3px 8px;
@@ -296,10 +278,6 @@ html[data-theme="light"] .review-text-urgent {
   line-height: 1.45;
 }
 
-.dispute-flagged {
-  border-left: 3px solid var(--warning, #f0ad4e);
-}
-
 .dispute-icon {
   color: var(--warning, #f0ad4e);
   margin-right: 4px;
@@ -307,7 +285,6 @@ html[data-theme="light"] .review-text-urgent {
 }
 
 .needs-review {
-  border-left: 3px solid var(--danger, #dc3545);
   background: color-mix(in srgb, var(--danger, #dc3545) 5%, transparent);
 }
 

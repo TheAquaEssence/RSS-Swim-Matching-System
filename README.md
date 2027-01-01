@@ -15,9 +15,9 @@ for that slot. The app does not create pairs, change bookings, or schedule shift
 Legal assignments below 50/100 compatibility are included and flagged for review;
 qualification constraints still apply.
 
-In the development build, [Slot matching](docs/jackrabbit-exporter.md#detected-slots)
+In the development build, [Slot matching](docs/jackrabbit-exporter.md#30-minute-slots)
 accepts any non-overlapping selection from one bundle. Confirm one pool
-across the selection. The dated weekly pilot is still available. This
+across the selection. The full-week trial is still available. This
 workspace keeps results separate from the latest single-slot run.
 
 The booked swimmers on each class row define the group; a swimmer file's legacy

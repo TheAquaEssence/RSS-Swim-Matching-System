@@ -135,7 +135,7 @@ def test_standalone_missing_term_alternative(tmp_path, monkeypatch):
     slot = report["slots"][0]
     tie = slot["score_summary"]["shortage"]
     assert not tie["term"] and len(tie["affected"]) == 3
-    assert "reproducible draw using stable booking IDs" in tie["message"]
+    assert "repeatable draw using booking IDs" in tie["message"]
     base = "/api/weekly/" + report["id"]
     plan = client.post(
         base + "/review",

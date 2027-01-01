@@ -38,24 +38,6 @@ html[data-theme="light"] {
   -webkit-backdrop-filter: blur(12px);
 }
 
-.drawer-header.swimmer-theme,
-.drawer-header.instructor-theme,
-.drawer-header.review-theme {
-  background: var(--overlay-header);
-}
-
-.drawer-header.swimmer-theme {
-  box-shadow: inset 3px 0 0 #60a5fa;
-}
-
-.drawer-header.instructor-theme {
-  box-shadow: inset 3px 0 0 var(--success);
-}
-
-.drawer-header.review-theme {
-  box-shadow: inset 3px 0 0 var(--warning);
-}
-
 .drawer-header .drawer-title {
   color: var(--text);
   font-size: 18px;
@@ -110,9 +92,7 @@ html[data-theme="light"] .drawer-close:hover {
 
 .profile-field-label {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 13px;
 }
 
 .profile-field-value {
@@ -125,11 +105,9 @@ html[data-theme="light"] .drawer-close:hover {
 .profile-section-title {
   margin: 20px 0 0;
   padding: 16px 0 6px;
-  color: var(--primary);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .profile-section-title:first-child {
@@ -225,10 +203,8 @@ html[data-theme="light"] .drawer-close:hover {
 
 .rankings-editor-picker {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .rankings-editor-picker select,

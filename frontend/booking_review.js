@@ -15,6 +15,7 @@ window.BookingReview = (() => {
     page = 0,
     pending,
     notes = null,
+    names = {},
     busy = false;
   const perPage = 20;
   const el = (tag, text = "") => {
@@ -42,14 +43,32 @@ window.BookingReview = (() => {
     field.prepend(box);
     return field;
   }
-  const title = (s) =>
-    "Slot " + (s.index + 1) + " · " + s.weekday + " " + s.start + " · " + s.term + (s.date ? " · " + s.date : "");
-  const score = (n) => (n == null ? "Unassessed" : n.toFixed(1) + "%");
+  const title = (s) => s.weekday + " " + s.start + ", " + s.term + (s.date ? ", " + s.date : "");
+  const person = (sid) => names[sid] || "Swimmer " + sid;
+  // Server messages identify swimmers by ID. Show the name wherever the ID stands for the swimmer.
+  const named = (text, ids) =>
+    ids.reduce(
+      (out, sid) =>
+        names[sid]
+          ? out.split("Swimmer " + sid + " ").join(names[sid] + " ").replace(new RegExp("^" + sid + " · "), () => names[sid] + " · ")
+          : out,
+      String(text),
+    );
+  const score = (n) => (n == null ? "Not assessed" : n.toFixed(1) + "%");
   const key = (r) => JSON.stringify([r.slot.index, r.cid]);
+  const ORIGINS = {
+    compatibility: "Matched on fit",
+    continuity: "Past instructor",
+    "pre-assigned": "Kept from Jackrabbit",
+    unassigned: "No instructor",
+  };
   const concerns = (b) => b.issues.filter((i) => !i.acknowledged && i.level !== "info");
-  const describe = (b) => (b.instructor ? [b.name, b.instructor, score(b.score), b.fit].join(" · ") : "Unassigned");
+  const describe = (b) =>
+    b.instructor ? b.name + " (" + (b.score == null ? b.fit : score(b.score) + ", " + b.fit) + ")" : "Unassigned";
+  const members = (slot, cid) => slot.held_rosters?.[cid]?.ids || slot.membership[cid];
+  const people = (slot, cid) => members(slot, cid).map(person).join(" and ") || "Swimmers not confirmed";
   const details = (slot, cid) =>
-    (slot.held_rosters?.[cid]?.ids || slot.membership[cid]).join(" + ") || "membership unresolved";
+    members(slot, cid).join(" + ") || "membership unresolved";
   function matches(r, kind) {
     const { slot, cid, b } = r;
     if (kind === "all") return true;
@@ -90,15 +109,10 @@ window.BookingReview = (() => {
     }
   }
   function counts() {
+    const quantity = (n) => n + (n === 1 ? " booking" : " bookings");
     $("reviewCount").textContent =
-      visible().length +
-      " on this page · " +
-      filtered().length +
-      " filtered · " +
-      selected.size +
-      " checked · " +
-      targets().length +
-      " in action scope";
+      "Showing " + visible().length + " of " + quantity(filtered().length) +
+      ". Actions apply to " + quantity(targets().length) + ".";
   }
   function show(kind, index = "") {
     slotField.value = String(index);
@@ -140,7 +154,7 @@ window.BookingReview = (() => {
     }
   }
   function propose(action, rows = targets(), options = {}) {
-    if (!rows.length && action !== "undo") return notify("Choose bookings or a scope first.");
+    if (!rows.length && action !== "undo") return notify("Tick the bookings to change, or choose another option under Apply to.");
     request("review", { action, scope: group(rows), version: report.version, ...options }, preview);
   }
   function finish(apply, chooseReport = false) {
@@ -192,7 +206,7 @@ window.BookingReview = (() => {
   function preview(plan) {
     pending = plan;
     $("proposalHeading").textContent =
-      "Preview " + plan.action + " · " + plan.eligible + " of " + plan.selected + " bookings eligible";
+      "Preview: " + plan.action + " (" + plan.eligible + " of " + plan.selected + " bookings eligible)";
     const content = $("reviewProposal");
     content.replaceChildren();
     const excluded = (reason) =>
@@ -260,12 +274,12 @@ window.BookingReview = (() => {
         if (!affected.includes(cid) && JSON.stringify(prior) === JSON.stringify(b) && !proposed.invalid[cid]) continue;
         const line = el("section");
         line.append(
-          el("strong", cid + " · " + details(after, cid)),
+          el("strong", people(after, cid) + " · Booking " + cid),
           el("p", describe(prior) + " → " + describe(b) + " · " + (b.lock || "Unlocked")),
         );
         if (prior.instructor && !b.instructor) line.append(el("strong", "Newly unassigned"));
         if (proposed.invalid[cid]) line.append(el("strong", "Invalid · " + proposed.invalid[cid]));
-        if (["manual", "regenerate", "unlock", "undo"].includes(plan.action)) line.append(el("p", b.reason));
+        if (["manual", "regenerate", "unlock", "undo"].includes(plan.action)) line.append(el("p", named(b.reason, members(after, cid))));
         for (const issue of b.issues) {
           const old = prior.issues.find((i) => i.code === issue.code);
           const fresh = !old || JSON.stringify(old.facts) !== JSON.stringify(issue.facts);
@@ -276,7 +290,7 @@ window.BookingReview = (() => {
               : issue.acknowledged
                 ? "Acknowledged · "
                 : "";
-          line.append(el("p", outcome + issue.text));
+          line.append(el("p", outcome + named(issue.text, members(after, cid))));
         }
         content.append(line);
       }
@@ -314,7 +328,7 @@ window.BookingReview = (() => {
       field = el("select"),
       input = el("input"),
       mode = el("select");
-    box.append(el("summary", "Correct swimmer " + sid + (r.slot.corrections?.[sid] ? " · Manually corrected" : "")));
+    box.append(el("summary", "Correct details for " + person(sid) + (r.slot.corrections?.[sid] ? " · Manually corrected" : "")));
     const fields = {
       dob: "Date of birth (YYYY-MM-DD)",
       age: "Age in years, if no date of birth",
@@ -389,14 +403,14 @@ window.BookingReview = (() => {
     if (note) {
       const text = el("p", note.unread ? "Notes could not be read in Jackrabbit. Check them there." : note.text);
       text.className = "review-note";
-      box.append(el("strong", "Jackrabbit notes · " + sid), text);
+      box.append(el("strong", "Jackrabbit notes for " + person(sid)), text);
     }
     const name = (iid) => report.staff?.[iid] || iid;
     const blocked = slot.blocks?.[sid] || [];
     const editable = !slot.finalized && !report.readonly;
     const save = (ids) => propose("correct", [r], { swimmer: sid, field: "blocked_instructors", value: ids.join(" ") });
     for (const iid of blocked) {
-      const line = el("p", sid + " · Never matched with " + name(iid) + " ");
+      const line = el("p", person(sid) + " · Never matched with " + name(iid) + " ");
       if (editable) line.append(button("Remove block", () => save(blocked.filter((id) => id !== iid))));
       box.append(line);
     }
@@ -409,7 +423,7 @@ window.BookingReview = (() => {
       for (const iid of choices) select.add(new Option(name(iid), iid));
       if (choices.includes(b.instructor)) select.value = b.instructor;
       tools.append(
-        el("span", "Swimmer " + sid),
+        el("span", person(sid)),
         select,
         button("Don't match with this instructor", () => save([...blocked, select.value])),
       );
@@ -419,6 +433,7 @@ window.BookingReview = (() => {
   }
   async function loadNotes(id) {
     notes = null;
+    names = {};
     let found = { available: false, notes: {} };
     try {
       const response = await fetch("/api/weekly/" + id + "/notes");
@@ -428,6 +443,7 @@ window.BookingReview = (() => {
     }
     if (report.id !== id) return;
     notes = found;
+    names = found.names || {};
     $("reviewNotes").textContent = notes.available
       ? "Jackrabbit notes appear beside each swimmer. The app never acts on them."
       : "Jackrabbit notes are not available for these results. Import the file again to read them here.";
@@ -443,24 +459,33 @@ window.BookingReview = (() => {
       const count = changes.filter(([id]) => id === cid).length;
       if (count) article.append(el("p", count + " " + kind + " in last recalculation"));
     }
-    article.append(check(title(slot) + " · Booking " + cid + " · " + details(slot, cid), selected, key(r)));
+    const header = el("div"),
+      pick = check("", selected, key(r)),
+      heading = el("span");
+    header.className = "review-card-header";
+    heading.append(el("strong", people(slot, cid)), el("small", title(slot) + " · Booking " + cid + " · " + details(slot, cid)));
+    pick.append(heading);
+    header.append(pick);
+    article.append(header);
+    const teacher = el("h3", (slot.invalid[cid] ? "Invalid: " : slot.stale ? "Outdated: " : "") + (b.instructor ? b.name : "Unassigned"));
+    if (b.instructor) teacher.append(" ", el("small", b.score == null ? b.fit : score(b.score) + " fit · " + b.fit));
     article.append(
-      el("h3", (slot.invalid[cid] ? "Invalid · " : slot.stale ? "Outdated · " : "") + describe(b)),
+      teacher,
       ...(b.original?.length ? [el("p", "Imported assignment · " + b.original.map(([iid, name]) => [name, iid].filter(Boolean).join(" ")).join(", ") +
         (b.original.some(([iid]) => iid === b.instructor) ? " · unchanged" : ""))] : []),
-      el("p", slot.review_state + " · " + b.origin + " · " + (b.lock ? "Locked · " + b.lock : "Unlocked")),
+      el("p", slot.review_state + " · " + (ORIGINS[b.origin] || b.origin) + " · " + (b.lock ? "Locked · " + b.lock : "Unlocked")),
     );
     if (slot.invalid[cid]) article.append(el("strong", "Invalid · " + slot.invalid[cid]));
-    if (b.instructor || !b.issues.some((i) => i.code === "unassigned")) article.append(el("p", b.reason));
+    if (b.instructor || !b.issues.some((i) => i.code === "unassigned")) article.append(el("p", window.AquaUi.shortReason(b.reason)));
     for (const m of b.members) {
-      for (const flag of m.flags || []) article.append(el("p", m.swimmer_id + " · " + flag.replaceAll("_", " ")));
+      for (const flag of m.flags || []) article.append(el("p", person(m.swimmer_id) + " · " + flag.replaceAll("_", " ")));
     }
     const occupied = new Map(
       Object.entries(slot.results).filter(([, entry]) => entry.instructor).map(([id, entry]) => [entry.instructor, id]),
     );
     if (b.eligible != null && !slot.stale) {
       const competing = b.competing || [];
-      article.append(el("p", b.eligible + " eligible instructors · " + (b.eligible - competing.length) + " free"));
+      article.append(el("p", b.eligible + " eligible " + (b.eligible === 1 ? "instructor" : "instructors") + ", " + (b.eligible - competing.length) + " free"));
       for (const id of competing) {
         const other = slot.results[id];
         const label = "Inspect booking " + id + " · " + other.name + (other.lock ? " · Locked" : "");
@@ -479,9 +504,9 @@ window.BookingReview = (() => {
       article.append(
         el(
           "p",
-          sid +
+          person(sid) +
             (fact.backup ? " · Past instructor, backup " : " · Most recent instructor ") +
-            fact.instructor_id +
+            (report.staff?.[fact.instructor_id] || fact.instructor_id) +
             " · " +
             Object.entries(fact.counts)
               .map(([unit, count]) => count + " " + measures[unit])
@@ -496,7 +521,11 @@ window.BookingReview = (() => {
         suggested: "Review suggested",
         info: "Information",
       };
-      const line = el("p", (i.acknowledged ? "Acknowledged" : labels[i.level]) + " · " + i.text);
+      const line = el("p"),
+        words = el("span");
+      line.className = "review-issue";
+      words.append(el("strong", i.acknowledged ? "Acknowledged" : labels[i.level]), " · " + named(i.text, members(slot, cid)));
+      line.append(words);
       if (
         !i.acknowledged &&
         ["required", "suggested"].includes(i.level) &&
@@ -530,7 +559,7 @@ window.BookingReview = (() => {
             el(
               "p",
               "Returning swimmer " +
-                b.swap.swimmers.join(", ") +
+                b.swap.swimmers.map(person).join(", ") +
                 " in booking " +
                 b.swap.class_id +
                 " would change from " +
@@ -610,7 +639,10 @@ window.BookingReview = (() => {
       ["open", "Unassigned"],
       ["shortage", "Equal priority"],
     ]) {
-      stats.append(button(label + " · " + all.filter((r) => matches(r, kind)).length, () => show(kind)));
+      const total = all.filter((r) => matches(r, kind)).length,
+        shortcut = button(label + " · " + total, () => show(kind));
+      shortcut.disabled = !total;
+      stats.append(shortcut);
     }
     $("reviewNotice").textContent = report.readonly
       ? "Recovered results · Read only"

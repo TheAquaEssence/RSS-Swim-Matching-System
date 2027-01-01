@@ -15,6 +15,11 @@ window.AquaUi = window.AquaUi || {
     return conf;
   },
 
+  // Per-swimmer details follow the reason. Lists already show them as fit and flags.
+  shortReason(reason) {
+    return String(reason ?? "").split(/ Swimmer \S+ · /)[0];
+  },
+
   formatConfidence(value) {
     const normalized = window.AquaUi.normalizeConfidence(value);
     if (typeof normalized !== "number") return "n/a";

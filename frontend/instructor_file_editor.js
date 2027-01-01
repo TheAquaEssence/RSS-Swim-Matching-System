@@ -26,8 +26,8 @@
       ["Can teach babies", "can_teach_babies", QUALIFICATION_OPTIONS],
       ["Can teach adults", "can_teach_adults", QUALIFICATION_OPTIONS],
       ["Can teach adapted", "can_teach_adapted", QUALIFICATION_OPTIONS],
-      ["Primary color", "primary_color_id", colors],
-      ["Secondary color", "secondary_color_id", colors],
+      ["Primary colour", "primary_color_id", colors],
+      ["Secondary colour", "secondary_color_id", colors],
       ["Primary style", "primary_style_id", styles],
       ["Secondary style", "secondary_style_id", styles],
     ];

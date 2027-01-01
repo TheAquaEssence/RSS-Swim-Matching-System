@@ -73,7 +73,7 @@ You can also supply these optional files in **Data & settings**:
 ### Step 1: Open the app
 
 Launch Aqua Essence and wait until the status in the lower-left corner reads
-**Host: online**.
+**Ready**.
 
 ### Step 2: Select the three core files
 
@@ -344,7 +344,7 @@ instructor without a lock. Preview the selection, resolve blocked Keeps and
 confirm the pool is available throughout before generating. Combined downloads
 include generated slots only. The summary also lists pending slots.
 
-For the **Dated weekly pilot**, select a Monday, a single-location bundle,
+For the **Full week by date (trial)**, select a Monday, a single-location bundle,
 and a CSV with `instructor_id,date,start_time,end_time`. Choose profiles and
 Keep or Reassign, then **Preview slots** and **Generate week**. Check flagged
 slots before using any downloads. See the
@@ -470,7 +470,7 @@ then choose the reviewed reports and audience in **Slot matching**.
 
 Open **Data & settings** to manage the reference data that drives compatibility scoring.
 
-### 7.1 Add Or Edit Personality Colors
+### 7.1 Add Or Edit Personality Colours
 
 Use the `personality_colors.csv` row and click **Add / edit**.
 
@@ -518,7 +518,7 @@ Important note:
 
 ### 7.4 Edit Color Rankings
 
-Use the `swimmer_type_color_rankings.csv` row and click **Edit rankings**.
+Use the **Colour rankings by swimmer type** row and click **Edit rankings**.
 
 Pick a swimmer type, then drag colors or use the move buttons to set that
 type's preference order. To add a color, enter its name and click **Add**.
@@ -528,7 +528,7 @@ applies to every swimmer type and the color keeps its ID.
 
 ### 7.5 Edit Style Rankings
 
-Use the `swimmer_type_style_rankings.csv` row and click **Edit rankings**.
+Use the **Style rankings by swimmer type** row and click **Edit rankings**.
 Add, rename and reorder teaching styles the same way as colors.
 
 Each swimmer type ranks every color and style exactly once, including fixed retired entries.

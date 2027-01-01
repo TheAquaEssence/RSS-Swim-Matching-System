@@ -5,6 +5,16 @@ All notable user-visible changes are recorded here. Versioning follows
 
 ## Unreleased
 
+- Show swimmer and instructor names during booking review, with IDs beside them.
+  Concerns, notes and actions for a booking now sit together in one card, and the
+  review comes before the report downloads.
+- Redesign the PDF reports as tables with the day, instructor, swimmers, lesson
+  type and status. Whole ages no longer print as decimals.
+- Start new installations without demo files selected.
+- Show only the slot totals that apply, and use plain wording in place of
+  technical labels. **Detected slots** is now **30-minute slots**, and **Dated
+  weekly pilot** is now **Full week by date (trial)**.
+- Correct the ready message, which ended in "Excluded: undefined".
 - Treat 1:1 classes as private and 2:1 classes as semi-private in every Jackrabbit
   export. Private bookings now win tied teaching-history claims.
 - Show Jackrabbit notes beside each swimmer during review. **Don't match with this

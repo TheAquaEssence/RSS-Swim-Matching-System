@@ -46,30 +46,6 @@
   flex-shrink: 0;
 }
 
-.drawer-header.swimmer-theme {
-  background: linear-gradient(135deg, rgba(96, 165, 250, 0.15), rgba(96, 165, 250, 0.05));
-}
-
-.drawer-header.swimmer-theme .drawer-title {
-  color: var(--primary);
-}
-
-.drawer-header.instructor-theme {
-  background: linear-gradient(135deg, rgba(74, 222, 128, 0.15), rgba(74, 222, 128, 0.05));
-}
-
-.drawer-header.instructor-theme .drawer-title {
-  color: var(--success);
-}
-
-.drawer-header.review-theme {
-  background: linear-gradient(135deg, rgba(255, 200, 87, 0.14), rgba(122, 167, 255, 0.06));
-}
-
-.drawer-header.review-theme .drawer-title {
-  color: var(--warning);
-}
-
 .drawer-title {
   font-size: 15px;
   font-weight: 700;
@@ -322,10 +298,8 @@ html[data-theme="light"] .drawer-close:hover {
   border-radius: 999px;
   background: rgba(61, 220, 151, 0.16);
   color: var(--success);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
 }
 
 .rankings-editor-item[draggable="false"],
@@ -547,10 +521,8 @@ html[data-theme="light"] .drawer-close:hover {
 
 .profile-field-label {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: var(--muted);
   margin-bottom: 3px;
 }
@@ -563,20 +535,14 @@ html[data-theme="light"] .drawer-close:hover {
 
 /* Section title within the drawer */
 .profile-section-title {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--muted);
-  margin: 18px 0 10px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 24px 0 6px;
 }
 
 .profile-section-title:first-child {
   margin-top: 0;
-  padding-top: 0;
-  border-top: none;
 }
 
 /* Certification badges */
@@ -598,17 +564,14 @@ html[data-theme="light"] .drawer-close:hover {
 .profile-cert.no {
   background: rgba(166, 176, 195, 0.12);
   color: var(--muted);
-  text-decoration: line-through;
 }
 
 /* Notes box */
 .profile-notes {
-  font-style: italic;
   font-size: 13px;
   color: var(--muted);
   padding: 10px 12px;
-  border-left: 3px solid var(--border);
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
   background: rgba(0, 0, 0, 0.08);
   margin-top: 4px;
 }
@@ -654,9 +617,8 @@ html[data-theme="light"] .flag-card {
   border-radius: 6px;
   background: rgba(166, 176, 195, 0.14);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 .flag-info .flag-card-severity {
@@ -695,11 +657,6 @@ html[data-theme="light"] .flag-urgent .flag-card-severity {
 
 .flag-card-description,
 .flag-card-action,
-.flag-card-code {
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 .flag-card-description {
   color: var(--text);
 }
@@ -707,12 +664,6 @@ html[data-theme="light"] .flag-urgent .flag-card-severity {
 .flag-card-action {
   margin-top: 8px;
   color: var(--muted);
-}
-
-.flag-card-code {
-  margin-top: 8px;
-  color: var(--muted);
-  font-family: var(--font-mono);
 }
 
 /* Clickable profile links in the results table */

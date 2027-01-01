@@ -202,7 +202,7 @@ function renderDataSourcesSummary() {
   if (!settings) return;
   const history = settings.last_selected_files?.historical_pairings;
   el.textContent = window.AquaHistory?.summary() ??
-    (history ? "History CSV · " + window.AquaSettingsFiles.getFileNameFromPath(history) : "No history");
+    (history ? "History file: " + window.AquaSettingsFiles.getFileNameFromPath(history) : "No history");
 }
 
 function renderSourceReview(report) {
@@ -249,13 +249,14 @@ function setGenerateEnabled(settings) {
     } else if (checked && historyPending) {
       status.textContent = "Choose at least one history term in Data & settings before generating.";
     } else if (checked) {
-      const summary = `Bookings: ${report.group_count} · Usable instructors: ${pool.usable} · Excluded: ${pool.excluded}.`;
+      const count = (number, label) => `${number} ${label}${number === 1 ? "" : "s"}`;
+      const summary = `${count(report.group_count, "booking")} and ${count(pool.usable, "usable instructor")}.`;
       status.textContent = (complete ? "Ready to generate. " :
         "Review the booking and instructor details. You can generate, but some bookings may stay unassigned. ") + summary;
     } else if (!files?.classes && report?.error_kind === "invalid_input") {
       status.textContent = "Import a Jackrabbit bundle or select classes.csv to start.";
     } else {
-      status.textContent = report?.error || "Sources have not been verified. Recheck sources before matching.";
+      status.textContent = report?.error || "The files have not been checked. Recheck sources before matching.";
     }
     status.classList.toggle("run-status-ready", complete && !historyPending);
   }
@@ -296,9 +297,9 @@ function renderResults(result) {
     if (selection) {
       const legacy = selection.sessions.some(row => row.sources.includes("solver"));
       history.textContent = selection.source === "database"
-        ? "History used · Database sessions " + (selection.session_ids.join(", ") || "none")
-          + (legacy ? " · Includes legacy solver proposals" : "")
-        : selection.source === "csv" ? "History used · CSV" : "No history used";
+        ? "Saved history: " + (selection.session_ids.join(", ") || "none")
+          + (legacy ? " (includes older solver proposals)" : "")
+        : selection.source === "csv" ? "Teaching history from a CSV file" : "No teaching history used";
     }
   }
   setExplainabilityAvailable(true);
@@ -309,29 +310,30 @@ function renderResults(result) {
     ? "Insufficient information" : s.average_compatibility.toFixed(1) + "%";
 
   summary.innerHTML =
-    `<div class="results-stat"><span class="stat-label">Assigned Swimmers</span><span class="stat-value">${esc(s.assigned_swimmers ?? "?")}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Unassigned Swimmers</span><span class="stat-value">${esc(s.unassigned_swimmers ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Assigned swimmers</span><span class="stat-value">${esc(s.assigned_swimmers ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Unassigned swimmers</span><span class="stat-value">${esc(s.unassigned_swimmers ?? "?")}</span></div>` +
     `<div class="results-stat"><span class="stat-label">Classes</span><span class="stat-value">${esc(s.classes ?? "?")}</span></div>` +
-    `<div class="results-stat"><span class="stat-label">Empty Classes</span><span class="stat-value">${esc(s.empty_classes ?? "?")}</span></div>` +
+    `<div class="results-stat"><span class="stat-label">Empty classes</span><span class="stat-value">${esc(s.empty_classes ?? "?")}</span></div>` +
     (s.assessed_swimmers == null
       ? ""
       : `<div class="results-stat"><span class="stat-label">Average compatibility</span><span class="stat-value">${esc(compatibility)}</span>` +
-        `<span>${esc(s.assessed_swimmers)} assessed · ${esc(s.unassessed_swimmers)} unassessed</span></div>`);
+        `<span class="stat-note">${esc(s.assessed_swimmers)} of ${esc(s.assessed_swimmers + s.unassessed_swimmers)} swimmers assessed</span></div>`);
+  document.getElementById("resultsReviewAction")?.replaceChildren();
   const sourceJob = result.result_files?.classes_filled?.match(/^\/jobs\/(job_[a-f0-9]{32})\//)?.[1];
   if (sourceJob && s.assigned_bookings != null) {
     // Reviewed schedules supersede the original worker artifacts.
     setReopenPdfButton(null);
     setDownloadFilledClassesButton(null);
     const inspect = document.createElement("button");
-    inspect.className = "button button-secondary";
+    inspect.className = "button button-primary";
     inspect.textContent = "Review bookings and preview alternatives";
     inspect.onclick = () => window.openRunReview(sourceJob);
-    summary.append(inspect);
+    document.getElementById("resultsReviewAction").append(inspect);
   }
   if (s.capacity_shortage) {
     const notice = document.createElement("p");
     notice.className = "status-warning";
-    notice.textContent = `${s.capacity_shortage} bookings need staff · ${s.usable_instructors} usable instructors. ` +
+    notice.textContent = `${s.capacity_shortage} bookings need staff. ${s.usable_instructors} instructors are usable. ` +
       (s.shortage ? `${s.shortage.message} Selected ${s.shortage.selected.join(", ")}. Open ${s.shortage.open.join(", ")}.` : "");
     summary.append(notice);
   }
@@ -364,7 +366,7 @@ function renderResults(result) {
       `<td class="name-cell swimmer-cell">${swimmers}</td>` +
       `<td class="results-number"><span class="confidence-badge confidence-${tone}">${esc(fit)}</span></td>` +
       `<td class="review-text-cell">${window.AquaProfileDrawer.renderReviewText(m)}</td>` +
-      `<td class="reason-cell">${esc(m.reason ?? "")}</td>`;
+      `<td class="reason-cell">${esc(window.AquaUi.shortReason(m.reason))}</td>`;
 
     if (severity !== "none") {
       row.classList.add(`review-row-${severity}`);

@@ -5,10 +5,10 @@
   --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --workspace-sidebar-width: 228px;
-  --workspace-header-height: 76px;
+  --workspace-header-height: 60px;
   --workspace-content-width: 1180px;
-  --radius-control: 10px;
-  --radius-surface: 16px;
+  --radius-control: 8px;
+  --radius-surface: 12px;
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--primary, var(--x-primary)) 28%, transparent);
 }
 
@@ -135,10 +135,8 @@ code, pre {
 .sidebar-section-label {
   margin: 30px 10px 8px;
   color: var(--muted, var(--x-muted));
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .app-sidebar .product-nav {
@@ -245,7 +243,7 @@ code, pre {
   width: 100%;
   min-height: var(--workspace-header-height);
   height: auto;
-  padding: 12px 28px;
+  padding: 7px 28px;
   border: 0;
   border-bottom: 1px solid var(--border, var(--x-border));
   background: color-mix(in srgb, var(--bg, var(--x-bg)) 94%, transparent);
@@ -266,18 +264,8 @@ code, pre {
 
 .workspace-context > strong {
   color: var(--text, var(--x-text));
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.workspace-eyebrow {
-  margin-bottom: 2px;
-  color: var(--muted, var(--x-muted));
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
 }
 
 .header-right,
@@ -314,6 +302,11 @@ code, pre {
   font-weight: 600;
 }
 
+a.button {
+  display: inline-flex;
+  align-items: center;
+}
+
 .theme-toggle,
 .btn-outline,
 .button-secondary {
@@ -323,6 +316,7 @@ code, pre {
 }
 
 .theme-toggle:hover,
+.button-ghost:hover:not(:disabled),
 .btn-outline:hover,
 .button-secondary:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--primary, var(--x-primary)) 34%, var(--border, var(--x-border)));
@@ -366,7 +360,7 @@ code, pre {
   border: 1px solid var(--border, var(--x-border));
   border-radius: var(--radius-surface);
   background: var(--card, var(--x-surface));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.09);
+  box-shadow: none;
 }
 
 html[data-theme="light"] .card,
@@ -374,7 +368,7 @@ html[data-theme="light"] .stat-card,
 html[data-theme="light"] .filter-bar {
   background: var(--card, var(--x-surface));
   border-top-color: var(--border, var(--x-border));
-  box-shadow: 0 12px 28px rgba(44, 37, 25, 0.07);
+  box-shadow: none;
 }
 
 input,

@@ -108,7 +108,7 @@ CSV with `<filename>.evidence.json` in the same folder. The companion uses
 timestamp and exporter metadata, a `csv` object with `name` and lowercase
 `sha256`, and evidence scoped to that one file.
 
-In **Individual files**, check **Require a v3 .evidence.json companion**
+In **Individual files**, check **Require a capture evidence file with each CSV**
 when expecting v3. Choose the CSV. The app always checks an adjacent companion
 against the exact bytes before decoding, including any BOM and line endings.
 A mismatch or a missing required companion leaves the current selection intact.
@@ -247,9 +247,9 @@ For feedback, share only approved aggregate counts, elapsed times and
 categories of discrepancies. Exclude names, IDs, notes and individual
 support details. Repeat for a busy slot before expanding the pilot.
 
-### Detected slots
+### 30-minute slots
 
-Open **Slot matching** and select **Detected slots · one pool**. The app groups
+Open **Slot matching** and select **30-minute slots**. The app groups
 active RSS classes by weekday, time and applicable registration period.
 The date shown is the first matching weekday within that period. Confirm
 exceptions locally. A date range does not prove a lesson took place.
@@ -263,7 +263,7 @@ After restart, recovered results are read-only.
 
 ### Weekly pilot with dated availability
 
-Open **Slot matching** and choose **Dated weekly pilot** for a full week, or **Matching** for one slot.
+Open **Slot matching** and choose **Full week by date (trial)** for a full week, or **Matching** for one slot.
 Both use the same generation service separately for each 30-minute slot.
 Use one location and one Monday-through-Sunday week. Check the date range
 and weekday of each active class. The pilot assumes weekly recurrence within
@@ -287,7 +287,7 @@ allowed. An absent row never grants availability. Choose saved profiles or suppl
 instructor profile CSV in the [matching input format](../USER_MANUAL.md).
 The staff directory and previous assignments do not grant availability.
 
-In **Dated weekly pilot**, select the Monday, the Jackrabbit JSON bundle and
+In **Full week by date (trial)**, select the Monday, the Jackrabbit JSON bundle and
 the availability CSV. Choose saved profiles or a profile CSV, then choose
 Keep or Reassign for the entire week. Choose saved history, a [reviewed history CSV](teaching-history.md)
 or no history. Archived bundle links are
