@@ -56,7 +56,7 @@ async function main() {
     await results.getByRole("button", { name: "Review bookings and preview alternatives" }).click();
     const review = page.locator("#bookingReview");
     await review.waitFor();
-    assert.match(await page.innerText("#weekRows"), /reproducible draw using stable booking IDs/);
+    assert.match(await page.innerText("#weekRows"), /repeatable draw using booking IDs/);
     const action = (name) => review.getByRole("button", { name, exact: true }).first().click();
     const confirm = async (name) => {
       await page.locator("#reviewDialog").getByRole("button", { name, exact: true }).click();

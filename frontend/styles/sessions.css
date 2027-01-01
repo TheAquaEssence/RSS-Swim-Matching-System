@@ -38,11 +38,9 @@
 }
 
 .session-selector-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
 }
 
 /* ── Outer list container ───────────────────────────────────────────────── */
@@ -110,8 +108,6 @@
   font-size: 12px;
   font-weight: 700;
   color: var(--text);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
   flex: 1;
 }
 

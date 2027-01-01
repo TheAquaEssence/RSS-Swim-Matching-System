@@ -119,6 +119,7 @@ test("Result rows retain supplied booking and swimmer IDs and mark missing conte
         swimmer_1_name: "First & Second",
         swimmer_2_id: "0002",
         swimmer_2_name: "Another swimmer",
+        reason: "Compatibility match (70.0%). Swimmer 0001 · Good match 70.0%.",
       }],
       unassigned: [
         { class_id: "008", day_of_week: "Monday", start_time: "09:00", end_time: "09:30", swimmer_id: "0003" },
@@ -133,6 +134,7 @@ test("Result rows retain supplied booking and swimmer IDs and mark missing conte
   assert.match(assigned.innerHTML, /Monday <span class="results-slot-time">09:00–09:30</);
   assert.match(assigned.innerHTML, /data-id="0001">First &amp; Second <span class="results-swimmer-id">\(0001\)/);
   assert.match(assigned.innerHTML, /data-id="0002">Another swimmer/);
+  assert.match(assigned.innerHTML, /<td class="reason-cell">Compatibility match \(70\.0%\)\.<\/td>/);
   assert.match(unassigned.innerHTML, /class="results-class-id">008</);
   assert.match(unassigned.innerHTML, /Monday <span class="results-slot-time">09:00–09:30</);
   assert.match(unassigned.innerHTML, /data-id="0003">0003</);
@@ -165,7 +167,7 @@ test("File progress stays distinct from readiness, history checks and partial re
   assert.equal(elements.sourceValidationStatus.textContent, "3 of 3 selected");
   assert.equal(elements.runReadinessStatus.textContent, "Invalid booking");
   assert.ok(elements.generateButton.disabled);
-  Object.assign(report, { status: "ready", can_generate: true, pool: { usable: 3, excluded: 0 }, group_count: 2 });
+  Object.assign(report, { status: "ready", can_generate: true, pool: { mode: "csv", usable: 3, incomplete: 0, disputed: 0 }, group_count: 2 });
   historyReady = false;
   refresh();
   assert.ok(elements.generateButton.disabled);
@@ -173,7 +175,7 @@ test("File progress stays distinct from readiness, history checks and partial re
   historyReady = true;
   refresh();
   assert.equal(elements.generateButton.disabled, false);
-  assert.match(elements.runReadinessStatus.textContent, /Ready to generate/);
+  assert.equal(elements.runReadinessStatus.textContent, "Ready to generate. 2 bookings and 3 usable instructors.");
   report.status = "partial";
   refresh();
   assert.equal(elements.generateButton.disabled, false);

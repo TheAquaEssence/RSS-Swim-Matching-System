@@ -72,9 +72,9 @@ test("Instructor profile shows blank teaching capabilities as unknown", async ()
     .filter((node) => String(node.className).startsWith("profile-cert"))
     .map((node) => [node.textContent, node.className]);
   assert.deepEqual(requests, ["/api/profile/instructor/001"]);
-  assert.deepEqual(badges.slice(0, 3), [
+  assert.deepEqual(badges, [
     ["Adapted: Unknown", "profile-cert"],
-    ["\u2705 Adults", "profile-cert yes"],
-    ["\u274C Babies", "profile-cert no"],
+    ["Adults: Yes", "profile-cert yes"],
+    ["Babies: No", "profile-cert no"],
   ]);
 });

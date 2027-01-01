@@ -92,14 +92,14 @@
       }
     } else {
       const source = settings.source_readiness?.sources?.[key];
-      meta.textContent = `${source?.synthetic ? "Synthetic demo" : "Selected file"}: ${fileName}`;
+      meta.textContent = `${source?.synthetic ? "Demo file" : "Selected file"}: ${fileName}`;
     }
     browseButton.textContent = selectedPath ? "Change file" : "Select file";
   }
 
   const TRAIT_FIELDS = {
-    primary_color_id: "primary color",
-    secondary_color_id: "secondary color",
+    primary_color_id: "primary colour",
+    secondary_color_id: "secondary colour",
     primary_style_id: "primary style",
     secondary_style_id: "secondary style",
   };
@@ -202,7 +202,7 @@
     const meta = getRequiredElement("instructorsFileMeta");
     const toggle = getRequiredElement("useDbInstructorsToggle");
     toggle.checked = usingDb;
-    const label = settings.source_readiness?.sources?.instructors?.synthetic ? "Synthetic demo · " : "";
+    const label = settings.source_readiness?.sources?.instructors?.synthetic ? "Demo file: " : "";
     const prefix = selected ? `${label}${getFileNameFromPath(selected)} · ` : "";
     meta.classList.remove("missing", "valid");
     meta.textContent = `${prefix}Checking instructor pool…`;

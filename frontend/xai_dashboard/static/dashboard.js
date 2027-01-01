@@ -248,7 +248,6 @@ function renderDetailFlags(match) {
       </div>
       ${flag.description ? `<div class="detail-flag-description">${escapeHtml(flag.description)}</div>` : ''}
       ${flag.reviewAction ? `<div class="detail-flag-action">Action: ${escapeHtml(flag.reviewAction)}</div>` : ''}
-      ${flag.code ? `<div class="detail-flag-code">${escapeHtml(flag.code)}</div>` : ''}
     `;
     flagsList.appendChild(card);
   });
@@ -486,8 +485,8 @@ function _renderOverview(data) {
   scores.hidden = s.assessed_swimmers == null;
   scores.textContent = scores.hidden ? '' : [
     s.average_compatibility == null ? 'Insufficient information' : 'Average compatibility ' + s.average_compatibility.toFixed(1) + '%',
-    s.assessed_swimmers + ' assessed', s.unassessed_swimmers + ' unassessed',
-  ].join(' · ');
+    s.assessed_swimmers + ' of ' + (s.assessed_swimmers + s.unassessed_swimmers) + ' swimmers assessed',
+  ].join(', ');
   const shortage = document.getElementById('stat-shortage');
   shortage.hidden = !s.shortage;
   shortage.textContent = s.shortage
@@ -510,7 +509,7 @@ function buildTypeChart(breakdown) {
     match_type: {
       labels: ['Pre-assigned', 'Continuity', 'Compatibility'],
       data: [breakdown['pre-assigned'] || 0, breakdown.continuity, breakdown.compatibility],
-      colors: ['#f59e0b', '#3b82f6', '#a855f7'],
+      colors: ['#f59e0b', '#3b82f6', '#0d9488'],
     },
     format: {
       labels: ['Individual', 'Pair'],
@@ -979,7 +978,7 @@ function buildBreakdownChart(breakdown) {
       }, {
         label: 'Style',
         data: members.map(m => m.style_score),
-        backgroundColor: '#a855f7',
+        backgroundColor: '#0d9488',
         borderRadius: 4,
       }]
     },
@@ -1122,7 +1121,7 @@ function buildAuditTable(allScores, headers, type) {
   html += '<th class="component-col">Component</th>';
   allScores.forEach((s, i) => {
     const isCurrent = i === 0;
-    const badge = isCurrent ? '<br><span class="current-badge">✓ Matched</span>' : '';
+    const badge = isCurrent ? '<br><span class="current-badge">Matched</span>' : '';
     html += `<th${isCurrent ? ' class="col-current"' : ''}>${escapeHtml(headers[i])}${badge}</th>`;
   });
   html += '</tr></thead><tbody>';
@@ -1209,7 +1208,7 @@ function buildSwimmerPrefsCard(current) {
 
   return `<div class="pref-card">
     <div class="pref-card-header" data-toggle="pref-body">
-      <span class="pref-card-title">🏊 Swimmer Preferences Used in This Match</span>
+      <span class="pref-card-title">Swimmer preferences used in this match</span>
       <span class="pref-toggle">▼</span>
     </div>
     <div class="pref-card-body" id="pref-body">
@@ -1240,9 +1239,9 @@ function buildCombinedPills(allScores) {
 
 function buildLegendCards() {
   return `
-  <div class="legend-card lc-blue" style="margin-top:20px">
+  <div class="legend-card" style="margin-top:20px">
     <div class="legend-card-header" data-toggle="legend-scores-body">
-      <span class="legend-card-title">💡 How Scores Work</span>
+      <span class="legend-card-title">How scores work</span>
       <span class="legend-card-toggle">▼</span>
     </div>
     <div class="legend-card-body" id="legend-scores-body">
@@ -1255,9 +1254,9 @@ function buildLegendCards() {
       </div>
     </div>
   </div>
-  <div class="legend-card lc-purple">
+  <div class="legend-card">
     <div class="legend-card-header" data-toggle="legend-norm-body">
-      <span class="legend-card-title">📐 How the Score is Normalised (0–100)</span>
+      <span class="legend-card-title">How scores are scaled from 0 to 100</span>
       <span class="legend-card-toggle">▼</span>
     </div>
     <div class="legend-card-body" id="legend-norm-body">

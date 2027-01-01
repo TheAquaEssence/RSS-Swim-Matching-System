@@ -64,14 +64,17 @@ def generate_explanations(
             match, instructor, instructors, scorer, style_lookup, data_loader
         )
 
-        reason_summary = _generate_reason_summary(match, instructor)
+        if explanation[-1:].isalnum():
+            explanation += "."
+
+        reason_summary = _generate_reason_summary(match, instructor) + "."
 
         values = individual_scores(match)
         if "compatibility_score" in match and match["match_type"] != "compatibility":
             reason_summary += " Compatibility " + display_score(match["compatibility_score"]) + "."
         if "compatibility_score" in match and len(values) == 2:
             label = "One assessed member" if values.count(None) == 1 else "Individual scores"
-            detail = label + " · " + " / ".join(map(display_score, values))
+            detail = label + " · " + " / ".join(map(display_score, values)) + "."
             reason_summary += " " + detail
             explanation += " " + detail
         for decision in match.get("decision_reasons", []):

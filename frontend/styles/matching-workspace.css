@@ -217,10 +217,8 @@
 .individual-files {
   margin: 20px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .setup-card .source-row {
@@ -255,6 +253,7 @@
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+  border-radius: 0;
 }
 
 .run-safeguards summary {
@@ -429,10 +428,10 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-surface);
   background: var(--border);
 }
 
@@ -448,23 +447,44 @@ html[data-theme="light"] .results-stat {
 .results-stat .stat-label {
   margin: 0;
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .results-stat .stat-value {
-  margin-top: 5px;
+  margin-top: 6px;
   color: var(--text);
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 600;
 }
 
-.export-scope {
-  margin: -6px 0 18px;
-  font-size: 13px;
+/* Notices share the summary grid, so they take a full row of it. */
+.results-summary > .status-warning {
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--card);
+}
+
+.stat-note,
+#resultHistory {
   color: var(--muted);
+  font-size: 12px;
+}
+
+.stat-note {
+  margin-top: 4px;
+}
+
+#resultHistory {
+  margin: 0 0 16px;
+}
+
+#resultsReviewAction:empty {
+  display: none;
 }
 
 .results-toolbar {
@@ -587,7 +607,9 @@ html[data-theme="light"] .results-stat {
 .data-settings-details > .details-body {
   display: grid;
   gap: 16px;
+  margin: 0;
   padding: 0;
+  border: 0;
 }
 
 .settings-panel {
@@ -653,7 +675,6 @@ html[data-theme="light"] .results-stat {
   .results-stat,
   html[data-theme="light"] .results-stat {
     padding: 12px 10px;
-    justify-content: space-between;
   }
 
   .results-stat .stat-value {
@@ -684,7 +705,6 @@ html[data-theme="light"] .results-stat {
 }
 
 .data-settings-nav #returnToMatching {
-  border-top: 1px solid var(--border);
   color: var(--primary);
 }
 
@@ -703,4 +723,34 @@ html[data-theme="light"] .results-stat {
     max-width: none;
     text-align: left;
   }
+}
+
+.evidence-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.link-button,
+.settings-panel details {
+  font-size: 13px;
+}
+
+.settings-panel details > summary {
+  padding-block: 12px;
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+#sourcesRecheckButton {
+  margin-top: 12px;
+}
+
+#historyMode {
+  margin: 0 0 10px;
+  font-size: 14px;
 }

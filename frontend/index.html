@@ -63,7 +63,7 @@
       <div class="sidebar-footer">
         <div class="header-status" role="status" aria-live="polite" aria-atomic="true">
           <span class="status-dot" id="hostStatusDot" aria-hidden="true"></span>
-          <span id="hostStatusText">Host: checking...</span>
+          <span id="hostStatusText">Starting…</span>
         </div>
       </div>
     </aside>
@@ -71,13 +71,12 @@
     <section class="app-workspace">
       <header class="app-header" role="banner">
         <div class="workspace-context">
-          <span class="workspace-eyebrow" id="workspaceContextEyebrow">Operator workspace</span>
           <strong id="workspaceContextTitle">Swimmer matching</strong>
         </div>
         <div class="header-right">
-      <label class="operator-field" title="Optional — your name is recorded with changes you make (instructor edits, imports)">
-        <span>Operator</span>
-        <input type="text" id="operatorNameInput" placeholder="Your name" maxlength="80" autocomplete="off" />
+      <label class="operator-field" title="Recorded with the changes you make, such as instructor edits and imports">
+        <span>Your name</span>
+        <input type="text" id="operatorNameInput" placeholder="Optional" maxlength="80" autocomplete="off" />
       </label>
 
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode">
@@ -98,8 +97,8 @@
 
       <ol id="matchingWorkflow" class="workflow-steps" aria-label="Matching workflow" data-state="sources">
         <li class="workflow-step" data-step="sources" aria-current="step"><span>1</span><strong>Sources</strong><small>Confirm input data</small></li>
-        <li class="workflow-step" data-step="generate"><span>2</span><strong>Generate</strong><small>Optimize assignments</small></li>
-        <li class="workflow-step" data-step="review"><span>3</span><strong>Review</strong><small>Inspect results</small></li>
+        <li class="workflow-step" data-step="generate"><span>2</span><strong>Generate</strong><small>Match instructors</small></li>
+        <li class="workflow-step" data-step="review"><span>3</span><strong>Review</strong><small>Check the results</small></li>
       </ol>
 
       <div class="matching-layout">
@@ -114,7 +113,7 @@
       <div class="file-row bundle-row">
         <div class="file-row-left">
           <span class="file-label" id="jackrabbitLabel">Jackrabbit export</span>
-          <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Load all three files from one JSON bundle.</div>
+          <div class="file-meta" id="jackrabbitImportStatus" role="status" aria-live="polite" aria-atomic="true">Load classes, swimmers and instructors from one exported file.</div>
         </div>
         <div class="file-row-right">
           <button class="button button-primary" id="jackrabbitImportButton" type="button"
@@ -125,7 +124,7 @@
 
       <div id="jackrabbitEvidence" role="status" aria-live="polite" hidden></div>
       <h3 class="individual-files">Individual files</h3>
-      <label><input type="checkbox" id="requireJackrabbitEvidence"> Require a v3 .evidence.json companion beside the CSV</label>
+      <label class="evidence-option"><input type="checkbox" id="requireJackrabbitEvidence"> Require a capture evidence file with each CSV</label>
       <div class="file-row source-row" id="classesRow">
         <div class="file-row-left">
           <span class="file-label" id="classesLabel">classes.csv</span>
@@ -224,17 +223,18 @@
       <div class="page-heading">
         <div>
           <h1>Slot matching</h1>
-          <p>Select 30-minute slots from one export and confirm the same instructor pool for each.</p>
+          <p>Match instructors to the bookings in one or more 30-minute slots.</p>
         </div>
       </div>
       <p id="weekError" role="alert" hidden></p>
       <form id="weekForm">
         <fieldset class="week-grid">
           <div class="card">
-            <h2>Roster and availability</h2>
-            <label>Workflow<select name="mode"><option value="shared">Detected slots · one pool</option><option value="weekly">Dated weekly pilot</option></select></label>
+            <h2>Files</h2>
+            <label>Match by<select name="mode"><option value="shared">30-minute slots</option><option value="weekly">Full week by date (trial)</option></select></label>
             <label>Week starting Monday<input type="date" name="monday" required></label>
             <label>Jackrabbit bundle<input type="file" name="bundle" accept=".json" required></label>
+            <label id="weekProfiles" hidden><span id="poolLabel">Instructor pool CSV</span><input type="file" name="profiles" accept=".csv" disabled></label>
             <label>Instructor availability<input type="file" name="availability" accept=".csv" required></label>
             <details>
               <summary>Availability CSV format</summary>
@@ -252,7 +252,6 @@
                 <option value="file">Use a profile CSV</option>
               </select>
             </label>
-            <label id="weekProfiles" hidden><span id="poolLabel">Instructor pool CSV</span><input type="file" name="profiles" accept=".csv" disabled></label>
             <label>Existing assignments
               <select name="choice" required>
                 <option value="">Choose a default…</option>
@@ -314,6 +313,38 @@
             <tbody id="weekRows"></tbody>
           </table>
         </div>
+        <section id="bookingReview" class="card" hidden aria-labelledby="bookingHeading">
+          <h2 id="bookingHeading" tabindex="-1">Review assignments</h2>
+          <p id="reviewNotice" role="status"></p>
+          <p id="reviewNotes"></p>
+          <div id="reviewSummary" class="review-tools"></div>
+          <div class="review-tools">
+            <label>Current slot<select id="reviewSlot"></select></label>
+            <label>Show<select id="bookingFilter">
+              <option value="all">All bookings</option><option value="exceptions">Outstanding concerns</option>
+              <option value="block">Resolve first</option><option value="required">Acknowledgement required</option>
+              <option value="suggested">Review suggested</option><option value="open">Unassigned</option>
+              <option value="shortage">Equal-priority shortage</option><option value="changed">Corrected or outdated</option>
+              <option value="recalculated">Issues in last recalculation</option>
+            </select></label>
+            <label>Apply to<select id="reviewScope">
+              <option value="selected">Ticked bookings</option><option value="visible">Visible page</option>
+              <option value="filtered">All filtered results</option><option value="slot">Current whole slot</option>
+              <option value="slots">Selected whole slots</option><option value="day">Current day</option>
+              <option value="stale">All outdated slots</option><option value="all">All generated slots</option>
+            </select></label>
+          </div>
+          <details><summary>Select whole slots</summary><div id="reviewSlots" class="review-tools"></div></details>
+          <div id="reviewActions" class="review-tools"></div>
+          <p id="reviewCount"></p>
+          <div id="reviewList"></div>
+          <div id="reviewPages" class="review-tools"></div>
+          <dialog id="reviewDialog" aria-labelledby="proposalHeading">
+            <h2 id="proposalHeading"></h2>
+            <div id="reviewProposal"></div>
+            <div id="reviewConfirm" class="review-tools"></div>
+          </dialog>
+        </section>
         <section id="assessmentPanel" class="card" aria-labelledby="assessmentHeading">
           <details>
             <summary id="assessmentHeading">Swimmer assessments</summary>
@@ -350,47 +381,14 @@
           <p id="historySaveStatus" role="status"></p>
           <div id="historySaveRows"></div>
         </section>
-        <section id="bookingReview" class="card" hidden aria-labelledby="bookingHeading">
-          <h2 id="bookingHeading" tabindex="-1">Review assignments</h2>
-          <p id="reviewNotice" role="status"></p>
-          <p id="reviewNotes"></p>
-          <div id="reviewSummary" class="review-tools"></div>
-          <div class="review-tools">
-            <label>Current slot<select id="reviewSlot"></select></label>
-            <label>Show<select id="bookingFilter">
-              <option value="all">All bookings</option><option value="exceptions">Outstanding concerns</option>
-              <option value="block">Resolve first</option><option value="required">Acknowledgement required</option>
-              <option value="suggested">Review suggested</option><option value="open">Unassigned</option>
-              <option value="shortage">Equal-priority shortage</option><option value="changed">Corrected or outdated</option>
-              <option value="recalculated">Issues in last recalculation</option>
-            </select></label>
-            <label>Scope<select id="reviewScope">
-              <option value="selected">Selected bookings</option><option value="visible">Visible page</option>
-              <option value="filtered">All filtered results</option><option value="slot">Current whole slot</option>
-              <option value="slots">Selected whole slots</option><option value="day">Current day</option>
-              <option value="stale">All outdated slots</option><option value="all">All generated slots</option>
-            </select></label>
-          </div>
-          <details><summary>Select whole slots</summary><div id="reviewSlots" class="review-tools"></div></details>
-          <div id="reviewActions" class="review-tools"></div>
-          <p id="reviewCount"></p>
-          <div id="reviewList"></div>
-          <div id="reviewPages" class="review-tools"></div>
-          <dialog id="reviewDialog" aria-labelledby="proposalHeading">
-            <h2 id="proposalHeading"></h2>
-            <div id="reviewProposal"></div>
-            <div id="reviewConfirm" class="review-tools"></div>
-          </dialog>
-        </section>
       </section>
     </section>
 
     <section class="workspace-view results-card hidden" id="results-section" data-workspace-view="results" hidden>
       <div class="section-heading results-heading">
         <div>
-          <span class="section-eyebrow">Latest run</span>
           <h1 class="card-title">Matching results</h1>
-          <p class="card-hint">Select a name for its profile or a row for the decision details.</p>
+          <p class="card-hint">Select a name for its profile, or a row for the reasons behind it. Reports are in booking review.</p>
         </div>
         <div class="results-actions">
           <button class="button button-secondary hidden" id="reopenPdfButton" type="button">
@@ -399,10 +397,10 @@
           <button class="button button-secondary hidden" id="downloadFilledClassesButton" type="button">
             Download classes CSV
           </button>
-          <a class="button button-primary" href="/xai/">Explain decisions</a>
+          <a class="button button-secondary" href="/xai/">Explain decisions</a>
+          <span id="resultsReviewAction"></span>
         </div>
       </div>
-      <p class="export-scope">Open booking review to choose report scope, layout and audience.</p>
       <div id="resultsGenerationFeedback"></div>
       <div class="results-summary" id="results-summary"></div>
       <p id="resultHistory" hidden></p>
@@ -466,8 +464,7 @@
     <section class="workspace-view" id="dataSettingsView" data-workspace-view="data" hidden>
       <div class="page-heading">
         <div>
-          <span class="section-eyebrow">Data &amp; settings</span>
-          <h1>Manage matching inputs</h1>
+          <h1>Data &amp; settings</h1>
           <p>Maintain history, reference tables and instructor profiles in one workspace.</p>
         </div>
       </div>
@@ -483,7 +480,7 @@
           <div class="details-body">
           <section class="card settings-panel" id="settings-history">
             <div class="settings-panel-heading">
-              <div><span class="section-eyebrow">Continuity</span><h2>Historical pairings</h2></div>
+              <div><h2>Teaching history</h2></div>
               <p>Each run uses saved history unless you choose otherwise. A CSV, chosen terms or no history apply to the next run only.</p>
             </div>
 
@@ -551,14 +548,14 @@
 
           <section class="card settings-panel" id="settings-reference">
             <div class="settings-panel-heading">
-              <div><span class="section-eyebrow">Scoring inputs</span><h2>Reference tables</h2></div>
+              <div><h2>Reference tables</h2></div>
               <p>Manage the rankings and lookup values used by compatibility scoring.</p>
             </div>
 
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label" id="swimmerTypeColorRankingsLabel">swimmer_type_color_rankings.csv</span>
-              <div class="file-meta" id="swimmerTypeColorRankingsFileMeta">Selected file: (loading...)</div>
+              <span class="file-label" id="swimmerTypeColorRankingsLabel">Colour rankings by swimmer type</span>
+              <div class="file-meta" id="swimmerTypeColorRankingsFileMeta">Loading…</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="swimmerTypeColorRankingsEditButton" type="button"
@@ -572,8 +569,8 @@
 
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label" id="swimmerTypeStyleRankingsLabel">swimmer_type_style_rankings.csv</span>
-              <div class="file-meta" id="swimmerTypeStyleRankingsFileMeta">Selected file: (loading...)</div>
+              <span class="file-label" id="swimmerTypeStyleRankingsLabel">Style rankings by swimmer type</span>
+              <div class="file-meta" id="swimmerTypeStyleRankingsFileMeta">Loading…</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="swimmerTypeStyleRankingsEditButton" type="button"
@@ -587,8 +584,8 @@
 
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label" id="personalityColorsLabel">personality_colors.csv</span>
-              <div class="file-meta" id="personalityColorsFileMeta">Selected file: (loading...)</div>
+              <span class="file-label" id="personalityColorsLabel">Personality colours</span>
+              <div class="file-meta" id="personalityColorsFileMeta">Loading…</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="personalityColorsManageButton" type="button"
@@ -602,8 +599,8 @@
 
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label" id="instructorStylesLabel">instructor_styles.csv</span>
-              <div class="file-meta" id="instructorStylesFileMeta">Selected file: (loading...)</div>
+              <span class="file-label" id="instructorStylesLabel">Teaching styles</span>
+              <div class="file-meta" id="instructorStylesFileMeta">Loading…</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="instructorStylesManageButton" type="button"
@@ -617,8 +614,8 @@
 
           <div class="file-row">
             <div class="file-row-left">
-              <span class="file-label" id="swimmerTypesLabel">swimmer_types.csv</span>
-              <div class="file-meta" id="swimmerTypesFileMeta">Selected file: (loading...)</div>
+              <span class="file-label" id="swimmerTypesLabel">Swimmer types</span>
+              <div class="file-meta" id="swimmerTypesFileMeta">Loading…</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="swimmerTypesManageButton" type="button"
@@ -634,13 +631,13 @@
 
           <section class="card settings-panel" id="settings-instructors">
             <div class="settings-panel-heading">
-              <div><span class="section-eyebrow">People</span><h2>Instructor profiles</h2></div>
+              <div><h2>Instructor profiles</h2></div>
               <p>Maintain profiles and teaching qualifications. Select availability separately in Matching.</p>
             </div>
           <div class="file-row">
             <div class="file-row-left">
               <span class="file-label">Instructor profiles</span>
-              <div class="file-meta">View and edit profiles, capabilities, and styles stored in the database.</div>
+              <div class="file-meta">View and edit profiles, capabilities, and styles saved in the app.</div>
             </div>
             <div class="file-row-right">
               <button class="button button-secondary" id="manageInstructorsButton" type="button">Manage instructors</button>
@@ -775,8 +772,8 @@
             <th>Babies</th>
             <th>Adults</th>
             <th>Adapted</th>
-            <th>Primary color</th>
-            <th>Secondary color</th>
+            <th>Primary colour</th>
+            <th>Secondary colour</th>
             <th>Primary style</th>
             <th>Secondary style</th>
           </tr>
@@ -874,11 +871,11 @@
 
       <div class="instructor-defaults-grid">
         <label class="instructor-defaults-field">
-          <span>Primary color</span>
+          <span>Primary colour</span>
           <select id="instructor-edit-primary-color"></select>
         </label>
         <label class="instructor-defaults-field">
-          <span>Secondary color</span>
+          <span>Secondary colour</span>
           <select id="instructor-edit-secondary-color"></select>
         </label>
         <label class="instructor-defaults-field">

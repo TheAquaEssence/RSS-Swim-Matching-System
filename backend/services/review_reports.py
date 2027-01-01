@@ -3,10 +3,13 @@
 import csv
 import io
 import re
+from datetime import date
 from xml.sax.saxutils import escape
 
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import HRFlowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from backend.services.booking_review import expected_bookings
 from backend.services.report_evidence import (
@@ -51,6 +54,21 @@ TITLES = {
 
 def name(row):
     return " ".join((row.get("first_name", ""), row.get("last_name", ""))).strip()
+
+
+def swimmer_names(root, slots):
+    """Names of the booked swimmers, so staff do not have to recognize Student IDs."""
+    found = {}
+    for slot in slots:
+        folder = slot_folder(root, slot)
+        path = folder / ("confirmed.csv" if "results" in slot else "swimmers.csv")
+        if "membership" not in slot or not path.is_file():
+            continue
+        ids = {sid for members in slot["membership"].values() for sid in members}
+        for row in corrected_students(folder, slot):
+            if row["swimmer_id"] in ids and name(row):
+                found[row["swimmer_id"]] = name(row)
+    return found
 
 
 def number(value):
@@ -203,74 +221,119 @@ def csv_bytes(fields, records):
     return output.getvalue().encode("utf-8")
 
 
+INK = colors.HexColor("#1f3a5f")
+MUTED = colors.HexColor("#556070")
+RULE = colors.HexColor("#d5d9e0")
+COLUMNS = (146, 176, 100, 106)
+
+
+def pdf_styles():
+    def style(key, size, color=colors.black, font="Helvetica", before=0, after=0):
+        return ParagraphStyle(key, fontName=font, fontSize=size, leading=size * 1.3, textColor=color,
+                              spaceBefore=before, spaceAfter=after)
+
+    return {
+        "title": style("title", 19, INK, "Helvetica-Bold", after=2),
+        "count": style("count", 9.5, MUTED, after=6),
+        "group": style("group", 12, INK, "Helvetica-Bold", before=12, after=5),
+        "column": style("column", 8, MUTED, "Helvetica-Bold"),
+        "strong": style("strong", 10, font="Helvetica-Bold"),
+        "body": style("body", 10),
+        "small": style("small", 8.5, MUTED),
+    }
+
+
+def when_text(row):
+    """Name the day and time first. The date is the first lesson of the slot."""
+    day = row["weekday"] + " " + row["start"]
+    if not row["date"]:
+        return day
+    first = date.fromisoformat(row["date"])
+    return f"{day} · {first:%B} {first.day}, {first.year}"
+
+
 def pdf_bytes(kind, records, grouped):
     output = io.BytesIO()
-    styles = getSampleStyleSheet()
+    styles = pdf_styles()
     title = TITLES[kind]
     doc = SimpleDocTemplate(
         output,
         title=title,
+        author="Aqua Essence",
+        pagesize=LETTER,
         leftMargin=36,
         rightMargin=36,
         topMargin=36,
-        bottomMargin=40,
+        bottomMargin=44,
     )
+
+    def text(value, style):
+        return Paragraph(escape(value), styles[style])
+
+    def line(cells, *rules):
+        table = Table([cells], colWidths=COLUMNS)
+        table.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            *rules,
+        ]))
+        return table
+
+    under = ("LINEBELOW", (0, 0), (-1, -1), 0.5, RULE)
     story = [
-        Paragraph(title, styles["Title"]),
-        Paragraph(
-            "1 booking" if len(records) == 1 else f"{len(records)} bookings",
-            styles["Normal"],
-        ),
+        text(title, "title"),
+        text("1 booking" if len(records) == 1 else f"{len(records)} bookings", "count"),
     ]
     previous = None
     for row in records:
-        when = " ".join(row[k] for k in ("date", "weekday", "start"))
-        teacher = row["instructor_name"]
+        when = when_text(row)
+        teacher = [text(row["instructor_name"] or "Without an instructor", "strong")]
         if row.get("instructor_id"):
-            teacher += " (" + row["instructor_id"] + ")"
-        heading = (teacher or "Without an instructor") if grouped else when
-        if heading != previous:
-            story.append(Paragraph(escape(heading), styles["Heading2"]))
-            previous = heading
-        label = [
-            when if grouped else teacher,
-            row.get("class_id"),
-            row["booking_type"],
-            row["status"],
-            row["review_state"],
-            row.get("lock_origin"),
-        ]
-        block = [Paragraph(escape(" · ".join(filter(None, label))), styles["Heading4"])]
+            teacher.append(text("ID " + row["instructor_id"], "small"))
+        swimmers = []
         for n in (1, 2):
             key = f"swimmer_{n}_"
-            swimmer = row[key + "name"]
-            if row.get(key + "id"):
-                swimmer += " (" + row[key + "id"] + ")"
-            if swimmer:
-                line = f"{swimmer} · Age {row[key + 'age'] or 'unknown'}"
-                block.append(Paragraph(escape(line), styles["Normal"]))
+            swimmer, sid = row[key + "name"], row.get(key + "id")
+            if swimmer or sid:
+                swimmers.append(text(swimmer or "Name unavailable", "body"))
+                age = re.sub(r"\.0+$", "", row[key + "age"]) or "unknown"
+                swimmers.append(text(f"Age {age}" + (f" · ID {sid}" if sid else ""), "small"))
         if row.get("additional_swimmer_ids"):
-            block.append(
-                Paragraph(
-                    escape("Additional members · " + row["additional_swimmer_ids"]),
-                    styles["Normal"],
-                )
-            )
-        for key, value in row.items():
-            if key not in SCHEDULE + MANAGEMENT and value:
-                block.append(
-                    Paragraph(
-                        escape(key.replace("_", " ").capitalize() + " · " + value),
-                        styles["Normal"],
-                    )
-                )
-        story.append(KeepTogether([*block, Spacer(1, 8)]))
+            swimmers.append(text("Additional members · " + row["additional_swimmer_ids"], "small"))
+        lesson = [text(row["booking_type"], "body")]
+        if row.get("class_id"):
+            lesson.append(text("Booking " + row["class_id"], "small"))
+        status = [text(row["status"], "body"), text(row["review_state"], "small")]
+        if row.get("lock_origin"):
+            status.append(text(row["lock_origin"], "small"))
+        details = [
+            text(key.replace("_", " ").capitalize() + " · " + value, "small")
+            for key, value in row.items()
+            if key not in SCHEDULE + MANAGEMENT and value
+        ]
+        block = [line([text(when, "strong") if grouped else teacher, swimmers, lesson, status],
+                      *(() if details else (under,)))]
+        if details:
+            block += [*details, Spacer(1, 5), HRFlowable(width="100%", thickness=0.5, color=RULE, spaceAfter=0)]
+        # Two instructors can share a name, so the group heading keeps the ID.
+        group = (row.get("instructor_id", ""), row["instructor_name"]) if grouped else when
+        if group != previous:
+            heading = (row["instructor_name"] or "Without an instructor") if grouped else when
+            if grouped and row.get("instructor_id"):
+                heading += " · ID " + row["instructor_id"]
+            names = ("When" if grouped else "Instructor", "Swimmers", "Lesson", "Status")
+            block = [text(heading, "group"), line([text(label, "column") for label in names], under), *block]
+            previous = group
+        story.append(KeepTogether(block))
 
     def footer(canvas, document):
         canvas.saveState()
-        canvas.setFont("Helvetica", 9)
-        canvas.drawString(36, 22, title)
-        canvas.drawRightString(document.pagesize[0] - 36, 22, f"Page {document.page}")
+        canvas.setFont("Helvetica", 8.5)
+        canvas.setFillColor(MUTED)
+        canvas.drawString(36, 24, "Aqua Essence · " + title)
+        canvas.drawRightString(document.pagesize[0] - 36, 24, f"Page {document.page}")
         canvas.restoreState()
 
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

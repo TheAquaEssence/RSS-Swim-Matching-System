@@ -35,9 +35,9 @@
     if (!drawer || !backdrop || !header || !title) return;
 
     const drawerModes = {
-      swimmer: { theme: "swimmer-theme", title: "🏊 Swimmer Profile" },
-      instructor: { theme: "instructor-theme", title: "🎓 Instructor Profile" },
-      review: { theme: "review-theme", title: "Review Details" },
+      swimmer: { theme: "swimmer-theme", title: "Swimmer profile" },
+      instructor: { theme: "instructor-theme", title: "Instructor profile" },
+      review: { theme: "review-theme", title: "Review details" },
     };
     const mode = drawerModes[type] || drawerModes.review;
     lastDrawerTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -180,8 +180,8 @@
       appendReviewFields(fragment, [
         ["Instructor", item.instructor_name || item.instructor_id || "?"],
         ["Swimmer(s)", matchSwimmerNames(item)],
-        ["Class Type", item.type || "?"],
-        ["Match Type", item.match_type || "?"],
+        ["Class type", item.type || "?"],
+        ["Match type", item.match_type || "?"],
         ["Compatibility", item.assessed_count === 0 ? "Insufficient information" : formatPercent(item.compatibility_score)],
         ["Individual fit", item.review_label || "Check assessment"],
         ["Reason", item.reason || item.reason_summary || ""],
@@ -194,18 +194,18 @@
       const bestMatch = item.best_available_instructor_name
         ? `${item.best_available_instructor_name} (${formatPercent(item.best_available_score)})`
         : "";
-      fragment.append(createSectionTitle("Unassigned Swimmer"));
+      fragment.append(createSectionTitle("Unassigned swimmer"));
       appendReviewFields(fragment, [
         ["Swimmer", item.swimmer_name || item.swimmer_id || "?"],
         ["Age", formatAge(item.age)],
         ["Requires adapted teaching", item.has_special_needs == null ? "Unknown" : item.has_special_needs ? "Yes" : "No"],
         ["Reason", item.reason || ""],
-        ["Best Legal Match", bestMatch],
-        ["Auto-Assign Threshold", formatPercent(item.min_auto_assign_score)],
+        ["Best eligible match", bestMatch],
+        ["Automatic assignment threshold", formatPercent(item.min_auto_assign_score)],
       ]);
     }
 
-    fragment.append(createSectionTitle("Review Flags"));
+    fragment.append(createSectionTitle("Review flags"));
     if (flags.length === 0) {
       fragment.append(createDiv("drawer-error", "No review flags for this row."));
       return fragment;
@@ -219,7 +219,6 @@
       card.append(header);
       if (flag.description) card.append(createDiv("flag-card-description", flag.description));
       if (flag.review_action_label) card.append(createDiv("flag-card-action", `Action: ${flag.review_action_label}`));
-      if (flag.code) card.append(createDiv("flag-card-code", flag.code));
       fragment.append(card);
     });
     return fragment;
@@ -260,24 +259,23 @@
         return badge;
       }
       badge.className = "profile-cert " + (value ? "yes" : "no");
-      badge.textContent = (value ? "\u2705" : "\u274C") + " " + label;
+      badge.textContent = label + ": " + (value ? "Yes" : "No");
       return badge;
     }
     const certs = createDiv();
     certs.append(cert("Adapted", profile.can_teach_adapted));
     certs.append(cert("Adults", profile.can_teach_adults));
     certs.append(cert("Babies", profile.can_teach_babies));
-    certs.append(cert("NL", profile.can_teach_NL));
     const fragment = document.createDocumentFragment();
     fragment.append(createProfileField("Name", profile.name));
-    fragment.append(createProfileField("Team Captain", profile.is_team_captain ? "Yes" : "No"));
-    fragment.append(createSectionTitle("Colors"));
-    fragment.append(createProfileField("Primary", profile.primary_color_name || "Color " + profile.primary_color_id));
-    fragment.append(createProfileField("Secondary", profile.secondary_color_name || "Color " + profile.secondary_color_id));
+    fragment.append(createProfileField("Team captain", profile.is_team_captain ? "Yes" : "No"));
+    fragment.append(createSectionTitle("Colours"));
+    fragment.append(createProfileField("Primary", profile.primary_color_name || "Colour " + profile.primary_color_id));
+    fragment.append(createProfileField("Secondary", profile.secondary_color_name || "Colour " + profile.secondary_color_id));
     fragment.append(createSectionTitle("Styles"));
     fragment.append(createProfileField("Primary", profile.primary_style_name || "Style " + profile.primary_style_id));
     fragment.append(createProfileField("Secondary", profile.secondary_style_name || "Style " + profile.secondary_style_id));
-    fragment.append(createSectionTitle("Certifications"));
+    fragment.append(createSectionTitle("Can teach"));
     fragment.append(certs);
     return fragment;
   }

@@ -118,8 +118,6 @@ body { line-height: 1.6; }
 .stat-label {
   display: block;
   font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: #94a3b8;
   margin-top: 0.25rem;
 }
@@ -144,8 +142,6 @@ body { line-height: 1.6; }
 .card h3 {
   margin-bottom: 1rem;
   font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: #94a3b8;
 }
 
@@ -170,9 +166,7 @@ table {
 
 th {
   background: #334155;
-  text-transform: uppercase;
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
+  font-size: 0.8rem;
   padding: 0.75rem 1rem;
   text-align: left;
   color: #94a3b8;
@@ -247,7 +241,7 @@ tbody tr.clickable-row:hover {
 }
 
 .badge-compatibility {
-  background: #a855f7;
+  background: #0d9488;
   color: #fff;
 }
 
@@ -533,14 +527,11 @@ tbody tr.clickable-row:hover {
   margin-top: 1rem;
   padding: 0.75rem 1rem;
   background: #1e293b;
-  border-left: 3px solid #3b82f6;
-  border-radius: 0 6px 6px 0;
+  border-radius: 8px;
 }
 
 .detail-explanation h4 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.8rem;
   color: #94a3b8;
   margin-bottom: 0.35rem;
 }
@@ -558,9 +549,7 @@ tbody tr.clickable-row:hover {
 }
 
 .detail-flags h4 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.8rem;
   color: #94a3b8;
   margin-bottom: 0.5rem;
 }
@@ -572,21 +561,8 @@ tbody tr.clickable-row:hover {
 
 .detail-flag-card {
   background: #1e293b;
-  border-left: 3px solid #475569;
   border-radius: 8px;
   padding: 0.85rem 1rem;
-}
-
-.detail-flag-card.flag-urgent {
-  border-left-color: #ef4444;
-}
-
-.detail-flag-card.flag-review {
-  border-left-color: #f59e0b;
-}
-
-.detail-flag-card.flag-info {
-  border-left-color: #3b82f6;
 }
 
 .detail-flag-header {
@@ -602,30 +578,26 @@ tbody tr.clickable-row:hover {
   font-weight: 700;
 }
 
+.detail-flag-severity,
+.type-badge,
+.match-type-badge {
+  text-transform: capitalize;
+}
+
 .detail-flag-severity {
   color: #cbd5e1;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.8rem;
 }
 
 .detail-flag-description,
-.detail-flag-action,
-.detail-flag-code {
+.detail-flag-action {
   font-size: 0.85rem;
   color: #cbd5e1;
 }
 
 .detail-flag-action {
   margin-top: 0.35rem;
-  color: #93c5fd;
-}
-
-.detail-flag-code {
-  margin-top: 0.35rem;
-  color: #94a3b8;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
+  color: var(--x-text);
 }
 
 /* === Collapsible Sections (Layers 2-3) === */
@@ -774,8 +746,6 @@ tbody tr.clickable-row:hover {
   border-radius: 12px;
   font-size: 0.8rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 .q-low  { background: #ef4444; color: #fff; }
 .q-med  { background: #f59e0b; color: #1a1a2e; }
@@ -825,8 +795,6 @@ tbody tr.clickable-row:hover {
   font-weight: 600;
   color: #60a5fa;
   margin: 16px 0 8px 0;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 .audit-section-title:first-child { margin-top: 0; }
 
@@ -844,9 +812,7 @@ tbody tr.clickable-row:hover {
 .audit-table th {
   background: #16213e;
   font-weight: 600;
-  text-transform: uppercase;
-  font-size: 0.75rem;
-  letter-spacing: 0.5px;
+  font-size: 0.8rem;
 }
 .audit-table td:first-child {
   text-align: left;
@@ -978,7 +944,7 @@ tbody tr.clickable-row:hover {
   border-bottom: 1px solid transparent; transition: border-color .15s;
 }
 .pref-card-header.open { border-bottom-color: #2d2d4e; }
-.pref-card-title { font-size: 0.72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+.pref-card-title { font-size: 0.8rem; font-weight: 700; color: #64748b; }
 .pref-toggle { font-size: 0.68rem; color: #64748b; transition: transform .2s; }
 .pref-toggle.open { transform: rotate(180deg); }
 .pref-card-body { display: none; padding: 12px; gap: 12px; flex-wrap: wrap; }
@@ -989,7 +955,7 @@ tbody tr.clickable-row:hover {
 }
 .swimmer-pref-name { font-size: 0.75rem; font-weight: 700; color: #e2e8f0; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
 .pref-table { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
-.pref-table th { color: #64748b; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 3px 5px; text-align: left; border-bottom: 1px solid #2d2d4e; }
+.pref-table th { color: #64748b; font-weight: 700; padding: 3px 5px; text-align: left; border-bottom: 1px solid #2d2d4e; }
 .pref-table td { padding: 3px 5px; color: #e2e8f0; border-bottom: 1px solid rgba(255,255,255,.04); }
 .pref-table tr:last-child td { border-bottom: none; }
 .pref-table .pt-rank { text-align: center; width: 22px; color: #64748b; font-size: .65rem; font-weight: 600; }
@@ -999,19 +965,14 @@ tbody tr.clickable-row:hover {
 .pref-pair-note { flex: 1 1 100%; font-size: 0.7rem; color: #64748b; text-align: center; padding: 6px 4px 0; border-top: 1px solid #2d2d4e; line-height: 1.4; }
 
 /* ── Legend collapsible cards ── */
-.legend-card { border-radius: 10px; overflow: hidden; flex-shrink: 0; margin-bottom: 4px; }
-.legend-card.lc-blue   { border: 1px solid rgba(59,130,246,.3);  background: rgba(59,130,246,.04); }
-.legend-card.lc-purple { border: 1px solid rgba(168,85,247,.3); background: rgba(168,85,247,.04); }
+.legend-card { border: 1px solid var(--x-border); border-radius: 10px; overflow: hidden; flex-shrink: 0; margin-bottom: 4px; }
 .legend-card-header {
   display: flex; align-items: center; justify-content: space-between;
   padding: 9px 14px; cursor: pointer; user-select: none;
   border-bottom: 1px solid transparent; transition: border-color .15s;
 }
-.legend-card.lc-blue   .legend-card-header.open { border-bottom-color: rgba(59,130,246,.3); }
-.legend-card.lc-purple .legend-card-header.open { border-bottom-color: rgba(168,85,247,.3); }
-.legend-card-title { font-size: 0.72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.legend-card.lc-blue   .legend-card-title { color: #93c5fd; }
-.legend-card.lc-purple .legend-card-title { color: #c4b5fd; }
+.legend-card-header.open { border-bottom-color: var(--x-border); }
+.legend-card-title { font-size: 0.8rem; font-weight: 700; }
 .legend-card-toggle { font-size: 0.68rem; color: #64748b; transition: transform .2s; }
 .legend-card-toggle.open { transform: rotate(180deg); }
 .legend-card-body { display: none; padding: 10px 14px 12px; font-size: 0.78rem; color: #94a3b8; line-height: 1.5; }

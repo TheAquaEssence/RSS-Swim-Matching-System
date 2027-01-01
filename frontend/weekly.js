@@ -34,7 +34,7 @@
     fields.availability.closest(".card").querySelector("details").hidden = shared;
     const saved = !shared && fields.profileSource.value === "saved";
     byId("poolLabel").textContent = fields.profileSource.value === "saved"
-      ? "Instructor pool CSV (instructor_id)" : "Instructor pool with profiles CSV";
+      ? "Available instructors (staff.csv)" : "Available instructors with profiles (CSV)";
     byId("weekProfiles").hidden = saved;
     fields.profiles.disabled = saved;
     fields.profiles.required = !saved;
@@ -438,7 +438,7 @@
       check.checked = settings.selected;
       check.onchange = () => { settings.selected = check.checked; invalidate(); };
       const label = node("label", "Slot " + (index + 1) + " · " + slot.weekday + " " + slot.start + "–" +
-        slot.end + " · " + slot.term + " · " + slot.date + " through " + slot.through + " · " + slot.bookings + " bookings");
+        slot.end + " · " + slot.term + " · " + slot.date + " to " + slot.through + " · " + slot.bookings + (slot.bookings === 1 ? " booking" : " bookings"));
       label.prepend(check);
       card.append(label);
       card.append(...source);
@@ -521,22 +521,16 @@
       row.dataset.key = key;
       const active = report.active === index;
       const status = active ? "Matching" : { ready: "Ready", review: "Needs review", complete: "Complete", unprocessed: "Unprocessed", blocked: "Blocked", unsupported: "Unsupported" }[slot.status];
-      const when = report.shared ? (index+1) + " · " + slot.weekday + " " + slot.start + " · " + slot.term : dayLabel(slot.date) + " · " + slot.start;
-      const cell = node("td", slot.results ? slot.review_state : status);
-      if (slot.results && report.phase === "finished") {
-        const inspect = node("button", "Review bookings");
-        inspect.className = "button button-secondary";
-        inspect.onclick = () => window.BookingReview.focus(index);
-        cell.append(inspect);
-      }
+      const when = report.shared ? slot.weekday + " " + slot.start + ", " + slot.term : dayLabel(slot.date) + " · " + slot.start;
+      const cell = document.createElement("td");
+      cell.append(node("strong", slot.results ? slot.review_state : status));
       cell.className = active ? "working" : slot.status;
       const stats = slot.score_summary;
       if (slot.stale) cell.append(node("p", "Regenerate before relying on assignments or compatibility."));
       if (!slot.stale && slot.exported && stats?.assessed_swimmers != null) {
         const score = stats.average_compatibility == null
-          ? "Insufficient information" : stats.average_compatibility.toFixed(1) + "% compatibility";
-        cell.append(node("p", stats.assigned_swimmers + " assigned · " + stats.assessed_swimmers + " of " +
-          stats.assigned_swimmers + " assessed · " + score + " · " + stats.usable_instructors + " usable instructors"));
+          ? "Not enough information to score fit." : stats.average_compatibility.toFixed(1) + "% average fit.";
+        cell.append(node("p", stats.assigned_swimmers + (stats.assigned_swimmers === 1 ? " swimmer" : " swimmers") + " assigned. " + score));
         if (stats.shortage) cell.append(node("p", stats.shortage.message + " Selected " +
           stats.shortage.selected.join(", ") + ". Open " + stats.shortage.open.join(", ") + "."));
         for (const reason of slot.decisions || []) cell.append(node("p", reason));
@@ -545,6 +539,13 @@
         const details = document.createElement("details");
         details.append(node("summary", "Details"), ...slot.messages.map(message => node("p", message)));
         cell.append(details);
+      }
+      if (slot.results && report.phase === "finished") {
+        const inspect = node("button", "Review bookings");
+        inspect.type = "button";
+        inspect.className = "button button-secondary";
+        inspect.onclick = () => window.BookingReview.focus(index);
+        cell.append(inspect);
       }
       const download = document.createElement("td");
       if (report.shared && !["running", "stopping"].includes(report.phase)) {
@@ -596,12 +597,12 @@
     review.hidden = false;
     if (fresh) {
       filter.value = "all";
-      byId("poolList").textContent = report.shared ? "Instructor pool (" + report.pool.length + ") · " + report.pool.join(", ") : "";
-      byId("weekTitle").textContent = report.shared ? "Detected slots" : "Week of " + dayLabel(monday) + ", " + monday.slice(0, 4);
+      byId("poolList").textContent = report.shared ? "Available instructors (" + report.pool.length + "): " + report.pool.map(id => report.staff?.[id] || id).join(", ") : "";
+      byId("weekTitle").textContent = report.shared ? "Slots in this export" : "Week of " + dayLabel(monday) + ", " + monday.slice(0, 4);
       byId("weekOptions").textContent = [
         report.choice === "keep" ? "Keep assignments" : "Reassign instructors",
-        report.saved ? "Saved profiles" : "Profile CSV", { database: "Saved history", csv: "History CSV", none: "No history · continuity unavailable" }[report.history_source],
-      ].join(" · ");
+        report.saved ? "Saved profiles" : "Profile CSV", { database: "Saved history", csv: "History CSV", none: "No history" }[report.history_source],
+      ].join(", ");
       const notes = byId("weekWarnings");
       const summary = (report.import_summary || []).map(item => item.count + " " + item.text);
       notes.hidden = !warnings.length && !summary.length;
@@ -615,19 +616,20 @@
     const covered = slots.filter(slot => !["blocked", "unsupported", "unprocessed"].includes(slot.status)).length;
     const options = byId("weekOptions");
     if (fresh) options.dataset.source = options.textContent;
-    options.textContent = options.dataset.source + " · " + covered + " slots";
+    options.textContent = options.dataset.source + (covered ? ", " + covered + (covered === 1 ? " slot" : " slots") : "");
     const total = key => slots.reduce((sum, slot) => sum + (slot[key] || 0), 0);
     const ready = slots.filter(slot => slot.status === "ready").length;
     const flagged = slots.filter(slot => ["review", "unsupported", "blocked"].includes(slot.status)).length;
-    const stats = [[slots.length, "Slots"], [total("bookings"), "Bookings"], [total("enrolled"), "Swimmer visits"],
-      [total("assigned_groups"), "Assigned groups"], [flagged, "Need review"]];
+    const stats = [[slots.length, "Slots"], [total("bookings"), "Bookings"], [total("enrolled"), "Swimmers"],
+      ...(slots.some(slot => slot.exported) ? [[total("assigned_groups"), "Bookings assigned"]] : []), [flagged, "Need review"]];
     if (report.shared) {
       for (const status of ["blocked", "unsupported", "unprocessed"]) {
         stats.push([slots.filter(slot => slot.status === status).length, status[0].toUpperCase() + status.slice(1)]);
       }
       stats.push([total("held"), "Held bookings"], [total("shortage"), "Staffing shortage"], [total("other_unassigned"), "Other unassigned"]);
     }
-    byId("weekStats").replaceChildren(...stats.map(([count, label]) => {
+    const always = ["Slots", "Bookings", "Swimmers", "Bookings assigned"];
+    byId("weekStats").replaceChildren(...stats.filter(([count, label]) => count || always.includes(label)).map(([count, label]) => {
       const box = node("div", label);
       box.prepend(node("strong", count));
       return box;

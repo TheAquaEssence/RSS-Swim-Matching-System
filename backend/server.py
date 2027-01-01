@@ -141,7 +141,8 @@ def make_default_settings() -> dict:
     defaults = dict(DEFAULT_FILE_PATHS)
     return {
         "default_files": dict(defaults),
-        "last_selected_files": dict(defaults),
+        # Demo files ship with the app, but nobody's first run starts with them selected.
+        "last_selected_files": {key: "" if key in RUN_SOURCES else value for key, value in defaults.items()},
         "use_db_instructors": False,
         "deselected_session_ids": [],
     }
@@ -216,9 +217,6 @@ def load_settings(settings_path: Path | None = None) -> dict:
     settings = make_default_settings()
     try:
         parsed = _storage(settings_path).read_settings_payload()
-        # Only a fresh installation starts with preselected demo files.
-        for key in RUN_SOURCES:
-            settings["last_selected_files"][key] = ""
         for k in KNOWN_KEYS:
             if k in (parsed.get("default_files") or {}):
                 settings["default_files"][k] = _migrate_bundled_default_path(

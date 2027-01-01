@@ -452,10 +452,10 @@ async function runRendererSmoke({ executablePath, userDataPath, artifactsPath })
 
     await page.locator("#hostStatusText").waitFor({ state: "visible" });
     await page.waitForFunction(
-      () => document.getElementById("hostStatusText")?.textContent?.includes("online"),
+      () => document.getElementById("hostStatusText")?.textContent === "Ready",
     );
     report.themes.matching = await page.locator("html").getAttribute("data-theme") || "dark";
-    record("packaged renderer reached Host: online");
+    record("packaged renderer reached Ready");
 
     await installPickerResponses(electronApplication, inputs);
     const cancelledPicker = await page.evaluate(() => window.AquaDesktop.dialogs.openInputFile("classes"));

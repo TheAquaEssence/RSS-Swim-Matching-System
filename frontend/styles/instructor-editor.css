@@ -73,10 +73,8 @@ html[data-theme="light"] .instructor-editor-table th {
   align-items: center;
   padding: 2px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
   white-space: nowrap;
 }
 

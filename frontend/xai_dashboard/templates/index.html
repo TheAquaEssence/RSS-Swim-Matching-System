@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Explainability — Aqua Essence</title>
   <link rel="stylesheet" href="/vendor/fonts/fonts.css">
-  <link rel="stylesheet" href="/xai/static/dashboard.css?v=20260422a">
-  <link rel="stylesheet" href="/xai/static/ux-refresh.css?v=20261217">
-  <link rel="stylesheet" href="/styles/workspace.css?v=20260812a">
-  <link rel="stylesheet" href="/xai/static/review-workspace.css?v=20261217">
+  <link rel="stylesheet" href="/xai/static/dashboard.css?v=20261231">
+  <link rel="stylesheet" href="/xai/static/ux-refresh.css?v=20261231">
+  <link rel="stylesheet" href="/styles/workspace.css?v=20261231">
+  <link rel="stylesheet" href="/xai/static/review-workspace.css?v=20261231">
   <script src="/xai/static/vendor/chartjs/chart.umd.min.js"></script>
 </head>
 <body>
@@ -36,7 +36,7 @@
         </a>
         <a class="product-nav-link" id="weeklyNavLink" href="/#weeklyView">
           <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/></svg>
-          <span>Weekly matching</span>
+          <span>Slot matching</span>
         </a>
         <a class="product-nav-link" href="/#results-section">
           <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>
@@ -64,14 +64,12 @@
       <div class="xai-header-shell">
         <header class="top-bar">
           <div class="workspace-context">
-            <span class="workspace-eyebrow">Decision review</span>
             <strong>Explainability</strong>
           </div>
           <div class="header-actions">
             <button id="xai-theme-toggle" class="btn btn-outline theme-control" type="button">Light mode</button>
             <button id="btn-reload" class="btn btn-outline" type="button">
-              <span aria-hidden="true">↻</span>
-              Refresh data
+              Refresh
             </button>
           </div>
         </header>
@@ -92,7 +90,6 @@
           <section id="view-overview" role="tabpanel" aria-labelledby="overviewTab">
             <div class="xai-page-heading">
               <div>
-                <span class="section-kicker">Latest matching run</span>
                 <h1>Review matching decisions</h1>
                 <p>Start with decisions that need attention, then inspect the evidence behind any assignment.</p>
               </div>
@@ -105,22 +102,18 @@
               <div class="stat-card">
                 <span class="stat-label">Assigned swimmers</span>
                 <span class="stat-value" id="stat-assigned">—</span>
-                <span class="stat-support">Placed in a class</span>
               </div>
               <div class="stat-card">
-                <span class="stat-label">Needs placement</span>
+                <span class="stat-label">Unassigned swimmers</span>
                 <span class="stat-value" id="stat-unassigned">—</span>
-                <span class="stat-support">Unassigned swimmers</span>
               </div>
               <div class="stat-card">
-                <span class="stat-label">Assessed / assigned</span>
+                <span class="stat-label">Swimmers assessed</span>
                 <span class="stat-value" id="stat-confidence">—</span>
-                <span class="stat-support">Across all assignments</span>
               </div>
               <div class="stat-card">
                 <span class="stat-label">Classes used</span>
                 <span class="stat-value" id="stat-classes">—</span>
-                <span class="stat-support">In the latest run</span>
               </div>
             </div>
 
@@ -128,7 +121,6 @@
               <section class="card review-queue-card" aria-labelledby="review-queue-title">
                 <div class="card-heading-row">
                   <div>
-                    <span class="section-kicker">Review queue</span>
                     <h2 id="review-queue-title">Decisions needing attention <span class="badge" id="flagged-count">0</span></h2>
                     <p>Open a decision to see its flags, score breakdown, and alternative instructors.</p>
                   </div>
@@ -149,7 +141,6 @@
                 <section class="card insight-card" aria-labelledby="breakdown-chart-title">
                   <div class="chart-header">
                     <div>
-                      <span class="section-kicker">Composition</span>
                       <h2 id="breakdown-chart-title">Assignment mix</h2>
                     </div>
                     <label class="chart-dimension-field">
@@ -171,7 +162,6 @@
           <section id="view-explorer" class="hidden" role="tabpanel" aria-labelledby="explorerTab">
             <div class="xai-page-heading explorer-heading">
               <div>
-                <span class="section-kicker">Decision explorer</span>
                 <h1>All matching decisions</h1>
                 <p>Select a decision to inspect its rationale, score components and instructor eligibility.</p>
               </div>
@@ -235,7 +225,6 @@
         <aside id="detail-panel" inert class="detail-panel hidden" role="dialog" aria-modal="true" aria-labelledby="detail-panel-title">
           <div class="panel-header">
             <div>
-              <span class="section-kicker">Decision evidence</span>
               <h2 id="detail-panel-title">Assignment detail</h2>
             </div>
             <button id="btn-close-panel" class="btn-close" type="button" aria-label="Close match detail">&times;</button>
@@ -314,6 +303,6 @@
   </div>
 
   <script src="/shared/ui_utils.js"></script>
-  <script src="/xai/static/dashboard.js?v=20261217"></script>
+  <script src="/xai/static/dashboard.js?v=20261231"></script>
 </body>
 </html>

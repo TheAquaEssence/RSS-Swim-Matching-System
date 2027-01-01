@@ -100,7 +100,7 @@
     const swimmerType = rankingsEditorState.swimmer_types.find((entry) => entry.id === activeId) ?? rankingsEditorState.swimmer_types[0];
     if (!swimmerType || !picker || !list) return;
 
-    const kindTitle = rankingsEditorState.kind === "color" ? "Color" : "Style";
+    const kindTitle = rankingsEditorState.kind === "color" ? "Colour" : "Style";
     if (title) title.textContent = `Edit ${kindTitle} Rankings`;
     if (subtitle) subtitle.textContent = `Reorder ${rankingsEditorState.item_plural} for each swimmer type and save to the selected files.`;
     if (fileMeta) {
@@ -466,7 +466,7 @@
 
   function getReferenceEditorFieldLabel(fieldName) {
     const labels = {
-      color_name: "Color name",
+      color_name: "Colour name",
       traits: "Traits",
       style_code: "Style code",
       style_name: "Style name",
@@ -479,7 +479,7 @@
 
   function getReferenceEditorFieldPlaceholder(fieldName) {
     const placeholders = {
-      color_name: "Color name e.g Blue",
+      color_name: "Colour name, such as Blue",
       traits: "Traits e.g Knowledgeable, Experienced",
       style_code: "Style code e.g DIA",
       style_name: "Style name e.g Do-It-Alls",
@@ -563,7 +563,7 @@
 
     const canRetire = ["personality_colors", "instructor_styles"].includes(referenceEditorState.purpose);
     const titleMap = {
-      personality_colors: "Edit Personality Colors",
+      personality_colors: "Edit personality colours",
       instructor_styles: "Edit Instructor Styles",
       swimmer_types: "Edit Swimmer Types",
     };

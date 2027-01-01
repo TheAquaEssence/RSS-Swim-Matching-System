@@ -102,7 +102,7 @@ async function main() {
     await slots.nth(1).locator("input").uncheck();
     await page.click("#previewChoices");
     await page.check("#confirmPool");
-    assert.match(await page.innerText("#weekOptions"), /Saved history .*2 slots/);
+    assert.match(await page.innerText("#weekOptions"), /Saved history, 2 slots/);
     // The same backend just ran the dated pilot and enforces a five-second generation limit.
     await page.waitForTimeout(5100);
     assert.match(await page.innerText("#poolText"), /listed instructor.*2 selected/);
@@ -131,6 +131,7 @@ async function main() {
     await confirm("Apply changes");
     const editor = review.locator("article details").first();
     await editor.locator("summary").click();
+    await editor.getByLabel("Correction field").selectOption("age");
     await editor.locator("input").fill("5");
     await editor.locator("select").last().selectOption("all");
     await action("Preview correction");

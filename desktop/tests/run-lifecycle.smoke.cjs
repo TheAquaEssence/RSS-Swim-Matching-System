@@ -125,6 +125,8 @@ async function checkLifecycle(browser, theme) {
     await expectStatus(page, 'unconfirmed', 'Matching result could not be confirmed.');
     assert.match(await page.locator('#output').innerText(), /worker may still be running/);
 
+    // The backend enforces a five-second generation limit.
+    await page.waitForTimeout(5100);
     await generate.click();
     await cancel.click();
     await expectStep(page, 'cancelled', 'sources');
@@ -153,7 +155,9 @@ async function checkRecoveredArtifacts(browser) {
     await expectStep(page, 'recovered', 'review');
     await page.locator('#dataSettingsNavLink').click();
     await page.locator('#historyBrowseButton').waitFor();
-    await page.locator('#historyClearButton').click();
+    // A one-run history CSV is released after matching, so the button can already be hidden.
+    const clearHistory = page.locator('#historyClearButton');
+    if (await clearHistory.isVisible()) await clearHistory.click();
     await page.waitForFunction(() => document.getElementById('historyFileMeta').textContent === 'No file selected');
     // Reviewed jobs use the review reports. Original worker downloads would be stale.
     for (const id of ['reopenPdfButton', 'downloadFilledClassesButton']) {

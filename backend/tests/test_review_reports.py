@@ -66,6 +66,7 @@ def reopen(client, tmp_path, report, kind="assignment", **params):
     reader = csv.DictReader(io.StringIO(csv_file.text))
     records = list(reader)
     assert ("1 booking" if len(records) == 1 else f"{len(records)} bookings") in text
+    assert ".0 " not in text.replace("· ID", "") and "(anonymous)" not in pdf.text
     for banned in (
         "RestrictedCanary",
         "medical",

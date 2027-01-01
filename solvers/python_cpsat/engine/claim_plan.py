@@ -94,13 +94,13 @@ def draw_order(tied, terms):
 
 
 def record_shortage(plan, term, order, selected):
-    basis = (f"Registration term {term} and stable booking IDs" if term else
-             "Missing or conflicting registration term. A reproducible draw using stable booking IDs")
+    basis = (f"A repeatable draw using registration term {term} and booking IDs" if term else
+             "The registration term is missing or conflicting, so a repeatable draw using booking IDs")
     tied = set(order)
     plan.shortage = dict(term=term or None, affected=order, selected=sorted(tied & selected),
                          open=sorted(tied - selected),
-                         message=f"Insufficient capacity. {basis} determined the provisional selection "
-                                 "among equal-priority bookings. Review alternatives.")
+                         message="Not enough eligible instructors for every booking. "
+                                 f"{basis} chose between bookings of equal priority. Review alternatives.")
 
 
 def record_displaced(plan, chosen, before, covered):

@@ -2,8 +2,8 @@
   "name": "aqua-essence-desktop",
   "version": "0.2.0",
   "private": true,
-  "description": "Electron desktop host for Aqua Essence",
-  "author": "The Aqua Essence contributors",
+  "description": "Aqua Essence swim matching",
+  "author": "TheAquaEssence",
   "main": "main.cjs",
   "scripts": {
     "postinstall": "install-electron",
@@ -22,6 +22,7 @@
   "build": {
     "appId": "org.aquaessence.desktop",
     "productName": "Aqua Essence",
+    "copyright": "Copyright (c) 2026 TheAquaEssence",
     "asar": true,
     "directories": {
       "output": "../.dist/electron"

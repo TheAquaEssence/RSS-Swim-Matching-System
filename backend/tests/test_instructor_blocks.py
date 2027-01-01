@@ -197,7 +197,7 @@ def test_notes_are_shown_but_change_nothing_and_are_never_stored(client, tmp_pat
         return slot["results"], client.get(f"/api/weekly/{current['id']}/notes")
 
     plain, empty = run(roster([1]))
-    assert empty.json() == {"available": True, "notes": {}}
+    assert empty.json() == {"available": True, "notes": {}, "names": {A: "Ada, Jr. Example"}}
     noted, shown = run(with_note(roster([1])))
     assert noted == plain
     assert shown.json()["notes"] == {A: {"text": NOTE}} and shown.headers["cache-control"] == "no-store"
@@ -228,5 +228,6 @@ def test_single_run_notes_reach_its_review_and_no_file(tmp_path, monkeypatch):
     opened = api.post("/api/weekly/from-run/" + job).json()
     shown = api.get(f"/api/weekly/{opened['id']}/notes").json()
     assert shown["available"] and shown["notes"][sid] == {"text": NOTE}
+    assert shown["names"][sid] and shown["notes"].keys() <= shown["names"].keys()
     assert all(note == {"text": "", "unread": True} for other, note in shown["notes"].items() if other != sid)
     assert not [p for p in tmp_path.rglob("*") if p.is_file() and b"SyntheticNoteMarker" in p.read_bytes()]

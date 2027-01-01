@@ -87,8 +87,8 @@ def test_legend_cards_at_bottom():
     """How-scores-work and normalisation legend cards are generated."""
     source = DASHBOARD_JS.read_text(encoding="utf-8")
     assert "legend-card" in source
-    assert "How Scores Work" in source
-    assert "How the Score is Normalised" in source
+    assert "How scores work" in source
+    assert "How scores are scaled from 0 to 100" in source
 
 def test_no_best_badge_in_normalised_row():
     """No literal 'Best' text badge on normalised score cells — just highlight class."""
