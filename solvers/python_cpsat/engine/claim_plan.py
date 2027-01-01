@@ -21,17 +21,49 @@ class ContinuityPlan:
     reasons: dict = field(default_factory=dict)
     shortage: dict = field(default_factory=dict)
     displaced: dict = field(default_factory=dict)
+    # Past instructors who are not protected, compared only at full coverage.
+    backups: dict = field(default_factory=dict)
+    backup_members: dict = field(default_factory=dict)
+    backup_units: dict = field(default_factory=dict)
+    # One entry per open booking that a protected instructor could teach.
+    swaps: dict = field(default_factory=dict)
 
     def flag(self, sid, code):
         codes = self.flags.setdefault(sid, [])
         if code not in codes:
             codes.append(code)
 
+    def only_familiar(self, edge):
+        """A claim or a counted backup already has a higher priority."""
+        return edge in self.familiar and edge not in self.ranks and edge not in self.backups
+
+    def add_backups(self, cid, options):
+        """Rank one booking's backups from ``(iid, sid, unit, lessons, last)`` rows.
+
+        The strongest member speaks for a pair. Equal counts prefer the more recent.
+        """
+        best = {}
+        for iid, sid, unit, lessons, last in options:
+            self.backup_members.setdefault((cid, iid), []).append(sid)
+            best[iid] = max(best.get(iid, (0, "", "")), (lessons, last, unit))
+        for iid, (lessons, last, unit) in best.items():
+            newer = {other[1] for other in best.values() if other[0] == lessons and other[1] > last}
+            self.backups[cid, iid] = lessons, cid in self.private, -len(newer)
+            self.backup_units[cid, iid] = unit
+
+
+def best_count(counts):
+    """Return the most reliable unit of one relationship and its lessons."""
+    return next((unit, counts[unit]) for unit in ("actual", "reported", "scheduled", "estimated") if unit in counts)
+
 
 def rank_component(plan, component):
     ids = [sid for edge in component for sid in plan.members[edge]]
     measure = next((unit for unit in ("actual", "scheduled", "reported")
                     if all(unit in plan.counts[sid] for sid in ids)), None)
+    # A confirmed count stands in for an estimate, so the two can be compared.
+    if not measure and any("estimated" in plan.counts[sid] for sid in ids):
+        measure = "estimated"
     if not measure:
         for sid in ids:
             plan.flag(sid, "insufficient_teaching_history")
@@ -40,51 +72,18 @@ def rank_component(plan, component):
             plan.measures.pop(edge, None)
         return
     for edge in component:
-        strength = max(plan.counts[sid][measure] for sid in plan.members[edge])
+        strength = max(plan.counts[sid].get(measure) or best_count(plan.counts[sid])[1] for sid in plan.members[edge])
         plan.ranks[edge] = strength, edge[0] in plan.private
         plan.measures[edge] = measure
     plan.components.append(component)
 
 
-def claim_tiers(plan, edges):
+def claim_tiers(ranks):
     """Group claims of equal rank, strongest first."""
     tiers = defaultdict(list)
-    for edge in sorted(edges):
-        tiers[plan.ranks[edge]].append(edge)
+    for edge in sorted(ranks):
+        tiers[ranks[edge]].append(edge)
     return [tiers[rank] for rank in sorted(tiers, reverse=True)]
-
-
-def conflicting_groups(groups, feasible, core_of=set):
-    """Connect overlapping conflicts before discarding any incomparable claims.
-
-    ``feasible`` tests whether groups can coexist. ``core_of`` may narrow a set
-    that was just found infeasible.
-    """
-    pending = [frozenset(groups)]
-    visited = set()
-    conflicts = []
-    while pending:
-        candidates = pending.pop()
-        if candidates in visited or any(candidates <= group for group in conflicts):
-            continue
-        visited.add(candidates)
-        if feasible(candidates):
-            continue
-        core = set(core_of(candidates))
-        # A sufficient set may include unrelated claims. Remove those first.
-        for i in sorted(core):
-            if len(core) > 1 and not feasible(core - {i}):
-                core.remove(i)
-        if not core:
-            raise RuntimeError("Could not identify competing continuity claims")
-        # Any other minimal conflict must omit at least one member of this one.
-        pending.extend(candidates - {i} for i in sorted(core))
-        for prior in conflicts.copy():
-            if not prior.isdisjoint(core):
-                conflicts.remove(prior)
-                core.update(prior)
-        conflicts.append(core)
-    return conflicts
 
 
 def draw_order(tied, terms):
@@ -104,19 +103,26 @@ def record_shortage(plan, term, order, selected):
                                  "among equal-priority bookings. Review alternatives.")
 
 
-def record_displaced(plan, chosen, possible):
-    """Explain lost claims. ``possible`` tests an edge at maximum coverage alone."""
+def record_displaced(plan, chosen, before, covered):
+    """Explain lost claims.
+
+    A protected claim only ever loses to another protected claim. ``before`` and
+    ``covered`` test one backup with those claims fixed, without and with full coverage.
+    """
     for edge in sorted(plan.ranks.keys() - chosen):
-        # A lost edge is coverage-critical only if forcing it is infeasible
-        # before any continuity or score objectives have been fixed.
-        outcome = possible(edge)
-        if outcome is None:
-            code = "continuity_displaced"
-        elif outcome:
-            code = "continuity_capacity_conflict"
-            plan.disputed.update(plan.members[edge])
-        else:
-            code = "continuity_displaced_for_coverage"
         for sid in plan.members[edge]:
-            plan.flag(sid, code)
-            plan.displaced[sid] = dict(instructor_id=edge[1], reason=code)
+            plan.disputed.add(sid)
+            plan.flag(sid, "continuity_capacity_conflict")
+            plan.displaced[sid] = dict(instructor_id=edge[1], reason="continuity_capacity_conflict")
+    assigned = dict(chosen)
+    strongest = {}
+    for edge in sorted(plan.backups, key=lambda e: (plan.backups[e], e)):
+        strongest[edge[0]] = edge
+    for cid, edge in sorted(strongest.items()):
+        taken = cid, assigned.get(cid)
+        if taken in plan.ranks or plan.backups.get(taken) == plan.backups[edge]:
+            continue
+        if before(edge) and covered(edge) is False:
+            for sid in plan.backup_members[edge]:
+                plan.flag(sid, "continuity_displaced_for_coverage")
+                plan.displaced.setdefault(sid, dict(instructor_id=edge[1], reason="continuity_displaced_for_coverage"))

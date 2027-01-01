@@ -33,7 +33,7 @@ from core.reference_values import is_retired
 from core.flags import FLAG_CODES, expand_flag_codes, get_highest_severity, get_primary_review_action
 from core.swimmer_types import coerce_swimmer_type_id, is_non_response_swimmer_type
 
-from backend import assessment_store
+from backend import assessment_store, block_store
 from backend.request_validation import InvalidRequest, NonBlank, Purpose, RecordId, read_body
 from backend.xai_router import create_xai_router
 from backend.csv_import import (
@@ -625,6 +625,7 @@ def create_generation_service(services: ApplicationServices | None = None) -> Ge
             db_history_snapshot=services.repository.history_snapshot,
             db_generation_read=services.repository.generation_read,
             saved_assessments=assessment_store.active,
+            saved_blocks=block_store.active,
             set_last_job_dir=lambda path: setattr(services.state, "last_job_dir", path),
         )
     )
@@ -1150,6 +1151,7 @@ def _include_dependency_routers(application: FastAPI, services: ApplicationServi
                 import_instructors=import_instructors,
                 repository=services.repository,
                 operator_name=_operator_name,
+                keep_notes=lambda notes: setattr(state, "request_notes", notes),
             )
         )
     )

@@ -128,6 +128,12 @@ def evidence(services):
     return {sid: facts.get("counts") for sid, facts in details.items()}
 
 
+def backups(services):
+    """The same for past instructors who are not protected, by swimmer and instructor."""
+    details = json.loads((Path(services.state.last_job_dir) / "history_evidence.json").read_text())
+    return {sid: {iid: past["counts"] for iid, past in facts.get("backups", {}).items()} for sid, facts in details.items()}
+
+
 def test_single_run_defaults_to_saved_history_and_releases_the_csv(tmp_path, monkeypatch):
     services, api, _ = ready_run(tmp_path, monkeypatch)
     assert not services.state.settings["last_selected_files"]["historical_pairings"]
@@ -146,7 +152,7 @@ def test_single_run_defaults_to_saved_history_and_releases_the_csv(tmp_path, mon
     before = db.load_historical_pairings_csv()
     done = run()
     # The CSV covers one partner only. Saved history must not fill in the other.
-    assert done["history"]["source"] == "csv" and evidence(services) == {"00101": {"reported": 9}}
+    assert done["history"]["source"] == "csv" and backups(services) == {"00101": {"00302": {"reported": 9}}}
     assert db.load_historical_pairings_csv() == before and override.exists()
     restarted = json.loads(services.paths.settings_path.read_text())["last_selected_files"]
     assert not restarted["historical_pairings"]
@@ -172,7 +178,7 @@ def test_single_run_review_corrects_and_excludes_without_saving(tmp_path, monkey
     assert [(r["swimmer_id"], r["action"]) for r in listed["rows"] if r["session"] == "Winter"] == [
         ("00101", ""), ("00102", "exclude")]
     result = api.post("/api/generate", json=dict(assignment_choice="reassign", history_source="database", history_edits=edits))
-    assert result.status_code == 200 and evidence(services) == {"00101": {"reported": 3}}
+    assert result.status_code == 200 and backups(services) == {"00101": {"00302": {"reported": 3}}}
     folder = Path(services.state.last_job_dir) / "inputs"
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["history"]["edits"][0]["swimmer_id"] == "00102"

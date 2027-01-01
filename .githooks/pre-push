@@ -1,0 +1,3 @@
+#!/bin/sh
+# The commit checks again, then the public commit history check.
+exec "$(dirname "$0")/pre-commit" push

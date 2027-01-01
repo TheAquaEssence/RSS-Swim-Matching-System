@@ -24,7 +24,7 @@ Aqua Essence owns bundle validation, CSV conversion, source selection, and
 database import. The exporter owns browser permissions, Jackrabbit page
 extraction, buffering, and bundle generation.
 
-The development reader accepts format versions 1, 2 and 3 from stable
+The development reader accepts format versions 1 to 4 from stable
 Jackrabbit Exporter releases `>=1.1.0,<2.0.0`. This compatibility window
 starts with the existing exporter and excludes the next major release.
 Use three decimal components without leading zeros or prerelease suffixes.
@@ -36,7 +36,7 @@ The only supported bundle handoff is
 with:
 
 - `format`: `aqua-essence-jackrabbit-export`
-- `format_version`: `1`, `2` or `3`
+- `format_version`: `1`, `2`, `3` or `4`
 - `exporter`: `{"name": "Jackrabbit Exporter", "version": "1.1.0"}`
 - `exported_at`: a timezone-aware ISO-8601 timestamp
 - a `files` object containing the CSV payloads below
@@ -48,8 +48,9 @@ both repositories:
 - `jackrabbit_classes.csv`
 - `jackrabbit_staff.csv`
 - `jackrabbit_pairings.csv`
+- `jackrabbit_past_classes.csv` (version 4 only)
 
-The `files` object must contain exactly those four names. Students and classes
+The `files` object must contain exactly the names of its version. Students and classes
 must contain data rows. Staff and pairings may be header-only; class
 `instructor_id` values supplement missing staff identities without inventing
 status, position, qualifications, or matcher-owned profile attributes. The
@@ -70,6 +71,31 @@ Each status applies to its own field and student.
 
 Contradictory text and status reject the bundle before any source changes.
 Version 1 still treats an empty Special Needs field as unknown.
+
+### Version 4 past classes
+
+Version 4 is version 2 plus `jackrabbit_past_classes.csv`. It has no evidence.
+Its student header ends with `Disabilities Capture Status`, using the version 2
+statuses. `captured` means the field has text, which is never exported. Adapted
+teaching is not required only when both Special Needs and Disabilities are `blank`.
+
+```text
+swimmer_id,capture_status,class_id,class_name,session,instructor_ids,instructor_status,enroll_date,drop_date,drop_reason,class_start_date,class_end_date,days,class_time
+```
+
+There is one row per past enrollment, with dates as Jackrabbit shows them. A
+`blank` row means the swimmer has no past classes. A `failed` row means the list
+could not be read. A swimmer with no row was not captured. The import warns about
+the last two, because they must not be treated as new swimmers.
+
+`instructor_ids` holds staff IDs separated by spaces, and is filled only when
+`instructor_status` is `captured`. Contradictory rows, unknown swimmers and
+non-numeric IDs reject the bundle before any source changes.
+
+The import saves the file as `past_classes.csv` beside its converted inputs and
+reports counts. Each run on that roster turns it into
+[estimated teaching history](teaching-history.md#estimates-from-past-classes).
+It never enters SQLite.
 
 ### Version 3 evidence and standalone CSVs
 
@@ -112,7 +138,9 @@ evidence snapshot. Other valid bookings can proceed.
 
 Only listed size 1 or 2 reaches the matching input. Unknown size triggers
 review and carries no private preference. Retry missing purchased size in
-the exporter where possible. A class-name ratio supplies no purchase evidence.
+the exporter where possible. When the class list shows no size, the exporter
+reads the ratio in the class name. By owner decision, 1:1 there means private
+and 2:1 means semi-private.
 The snapshot retains any supplied legacy skills, independent support statuses,
 age precision and the supplied reference date. Export time cannot supply
 an age reference date. Only two verified support blanks clear the requirement.

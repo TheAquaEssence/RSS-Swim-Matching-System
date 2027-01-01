@@ -84,6 +84,12 @@ Version 10 adds `count_origin`, `verified_by` and `verified_at` to each pairing.
 They separate counts staff verified from counts read from a file. Existing rows
 keep their values and have no recorded origin.
 
+## Instructor blocks
+
+Version 11 adds `instructor_blocks`. Each row is one Student ID, one Staff ID and
+the date staff blocked the match. It stores no reason or note. The table starts
+empty, and removing a block deletes its row.
+
 ## Upgrade and failure behavior
 
 The desktop host should treat database initialization failure as a startup

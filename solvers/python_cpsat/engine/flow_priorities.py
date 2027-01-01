@@ -13,7 +13,7 @@ from time import monotonic
 import numpy as np
 
 from .claim_plan import (
-    claim_tiers, conflicting_groups, draw_order, rank_component, record_displaced, record_shortage,
+    claim_tiers, draw_order, record_displaced, record_shortage,
 )
 from .config import CPSAT
 from .slot_flow import FlowSolver, Slot, value
@@ -43,13 +43,17 @@ class FlowPriorities:
 
     def solve(self, terms, kept):
         slot = Slot.of(self._weights(dict.fromkeys(self.scores, 1)).astype(bool))
-        covered = self._best(slot, self._weights({e: self.sizes[e[0]] for e in self.scores}))
-        self._compare_indirect_claims(covered)
-        slot = self._best_claims(covered, self.plan.ranks)
+        # Protected instructors come before coverage. Backups come after it.
+        protected = self._best_claims(slot, self.plan.ranks)
+        covered = self._best(protected, self._weights({e: self.sizes[e[0]] for e in self.scores}))
+        slot = self._best_claims(covered, self.plan.backups)
         slot = self._select_bookings(slot, terms)
         chosen = self._optimize_quality(slot, kept)
-        record_displaced(self.plan, chosen, lambda edge: self._feasible(
-            covered.force(self.row[edge[0]], self.column[edge[1]])))
+
+        def possible(target):
+            return lambda edge: self._feasible(target.force(self.row[edge[0]], self.column[edge[1]]))
+
+        record_displaced(self.plan, chosen, possible(protected), possible(covered))
         return chosen
 
     def _weights(self, values):
@@ -73,41 +77,11 @@ class FlowPriorities:
     def _assignment(self, match):
         return {cid: self.staff[i] for cid, i in zip(self.bookings, match) if i >= 0}
 
-    def _best_claims(self, slot, edges):
+    def _best_claims(self, slot, ranks):
         # Settle each optimal histogram bin before comparing the next weaker rank.
-        for tier in claim_tiers(self.plan, edges):
+        for tier in claim_tiers(ranks):
             slot = self._best(slot, self._weights(dict.fromkeys(tier, 1)))
         return slot
-
-    def _compare_indirect_claims(self, covered):
-        """At fixed coverage, test whether each group's best claims can coexist.
-
-        Only groups in conflict need a common lesson measure. Each group's best
-        outcomes describe a face of the same flow, so their intersection is a
-        flow as well.
-        """
-        plan = self.plan
-        goals = {}
-        while len(set(plan.measures.values())) > 1:
-            groups = dict(enumerate(sorted(plan.components, key=min)))
-            for component in groups.values():
-                key = frozenset(component)
-                if key not in goals:
-                    goals[key] = self._best_claims(covered, component)
-
-            def feasible(indices):
-                slot = covered
-                for i in indices:
-                    slot = slot.intersect(goals[frozenset(groups[i])])
-                return self._feasible(slot)
-
-            conflicts = conflicting_groups(groups, feasible)
-            if not conflicts:
-                return
-            for conflict in conflicts:
-                merged = set().union(*(groups[i] for i in conflict))
-                plan.components = [g for g in plan.components if g.isdisjoint(merged)]
-                rank_component(plan, merged)
 
     def _select_bookings(self, slot, terms):
         """Settle which bookings are staffed. Return a slot requiring exactly those."""
@@ -177,7 +151,7 @@ class FlowPriorities:
         eligible = {}
         current = self._assignment(balanced)
         for cid in sorted({e[0] for e in active
-                           if e in plan.familiar and e not in plan.ranks and scores[e][1]}):
+                           if plan.only_familiar(e) and scores[e][1]}):
             totals, possible = flow.forced(slot, total, balanced, self.row[cid])
             within = {self.staff[i] for i in np.flatnonzero(possible & (totals >= bound))}
             # Only measured scores can support a compatibility gap.
@@ -202,7 +176,7 @@ class FlowPriorities:
 def solve_flow_priorities(scores, sizes, plan, terms, kept, seconds):
     """Return the chosen (booking, instructor) edges and record the reasons."""
     if not scores:
-        record_displaced(plan, set(), lambda edge: False)
+        record_displaced(plan, set(), lambda edge: False, lambda edge: False)
         return set()
     engine = FlowPriorities(scores, sizes, plan, seconds)
     chosen = engine.solve(terms, kept)

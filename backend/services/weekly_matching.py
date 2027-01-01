@@ -6,6 +6,7 @@ import json
 import shutil
 from copy import deepcopy
 
+from backend import block_store
 from backend.services.assessments import apply_saved
 from backend.services.booking_review import build_bookings, draft_state
 from backend.csv_import import SWIMMERS_INTERNAL_HEADERS, import_students
@@ -19,7 +20,7 @@ from backend.weekly_pilot import availability, csv_text, weekly_slots
 
 
 def prepare_week(bundle_path, availability_path, profiles_path, monday, root, history_path=None,
-                 adjustments=None, summary=None, assessments=None):
+                 adjustments=None, summary=None, assessments=None, blocks=None):
     with bundle_path.open("rb") as source:
         bundle = parse_jackrabbit_bundle(source.read(MAX_BUNDLE_BYTES + 1))
     warnings = list(bundle.warnings)
@@ -38,6 +39,7 @@ def prepare_week(bundle_path, availability_path, profiles_path, monday, root, hi
     warnings.extend(apply_saved(students, assessments or {}))
     (root / "students.csv").write_text(
         csv_text(students, SWIMMERS_INTERNAL_HEADERS), encoding="utf-8", newline="")
+    block_store.apply_saved(students, blocks or {})
     if history_path:
         read_history(history_path)
         shutil.copyfile(history_path, root / "history.csv")
@@ -110,7 +112,7 @@ def _stage_slot(slot, root, profiles, students, index=None):
             raise ValueError("No eligible staff records.")
         for name, text in {
             "classes": roster.classes_csv,
-            "swimmers": csv_text(selected, SWIMMERS_INTERNAL_HEADERS),
+            "swimmers": csv_text(selected, [*SWIMMERS_INTERNAL_HEADERS, block_store.FIELD]),
             "instructors": csv_text(staff, staff[0].keys()),
         }.items():
             (folder / f"{name}.csv").write_text(text, encoding="utf-8", newline="")

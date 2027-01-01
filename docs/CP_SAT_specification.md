@@ -25,22 +25,23 @@ compatibility floor applies to new matches. The default floor is zero.
 
 ## Objective
 
-Maximize the assigned swimmer count, counting a fixed pair twice. Fix that
-optimum. For each claim strength and confirmed private tie-break, in descending
-order, maximize the number of selected booking-instructor edges of that rank.
+Start with protected instructors. For each claim strength and confirmed private
+tie-break, in descending order, maximize the number of selected booking-instructor edges of that rank.
 Fix each optimum before considering the next rank. This compares the sorted
 lists lexicographically, including when one is a prefix of the other. Even
 two weaker claims cannot displace a stronger one. Keep the longest current
 individual relationship on each edge.
 
-When claim groups use different measures, test whether their best outcomes
-can coexist at maximum coverage. For example, a third booking may need one
-of two regular instructors. Identify the conflicting groups, compare their
-claims on a shared measure and repeat. If no common measure exists, flag
-those relationships for review and omit their continuity priority. Independent
-groups retain their own measures.
+Claims sharing a booking or instructor need a common measure. If none exists,
+flag those relationships for review and omit their priority. Other claims
+cannot conflict before coverage, so each group keeps its own measure.
 
-With coverage and claim ranks fixed, probe for bookings whose inclusion
+Next maximize the assigned swimmer count, counting a fixed pair twice, and fix
+that optimum. Then compare backups the same way, by each instructor's best known
+total of regular-term lessons, the private tie-break and, within one booking,
+the more recent instructor.
+
+With coverage and all ranks fixed, probe for bookings whose inclusion
 can still change. Among those bookings, prefer inclusion in ascending
 SHA-256 order of the UTF-8 registration term, a zero byte and the string
 class ID. The slot importer supplies the class Session field. This never
@@ -64,15 +65,21 @@ no assessments, skip score comparisons.
 3. For each booking with former familiarity, find its best feasible
    booking score under those same constraints. Maximize the number of
    familiar bookings within 500 hundredths of their respective best.
-   Missing scores have no numerical preference. A verified continuity
-   edge already has its own higher priority.
+   Missing scores have no numerical preference. Protected and backup
+   edges already have their own higher priority.
 4. Retain the greatest weighted total among residual ties. Canonical input
    ordering and single-worker search make the remaining choice reproducible
    with the pinned solver. Record changed choices and alternatives.
 
-A timeout without proof of a required optimum fails the solve. For a lost
-claim, test the forced edge against the maximum coverage model before
+A timeout without proof of a required optimum fails the solve. A lost
+protected claim always lost to another one. For a lost backup, test the forced
+edge with the protected claims fixed, then again at full coverage, before
 attributing the loss to coverage.
+
+[`slot_swaps.py`](../solvers/python_cpsat/engine/slot_swaps.py) then looks at each
+open booking that a protected instructor could teach. One flow per instructor
+finds the fewest moves that cover it while everyone assigned stays assigned and
+every other protected instructor stays put. It never changes the result.
 
 ## Minimum-cost flow
 
@@ -86,8 +93,7 @@ the priority order.
 | Priority | How flow enforces it |
 | --- | --- |
 | Eligibility and Keep | Ineligible arcs never exist. Kept bookings and instructors are removed first. |
-| Coverage, then each claim rank | One flow per rank. Its node prices identify every assignment with the same optimum, and later stages can use only those. |
-| Claims in unlike units | Intersect the best assignments of each group and test whether a flow remains. |
+| Each protected rank, coverage, then each backup rank | One flow per step. Its node prices identify every assignment with the same optimum, and later stages can use only those. |
 | Shortage draw | Residual paths find bookings that can still vary. Flows then follow the draw order. |
 | Maximum average | One flow over weighted score hundredths. |
 | Two-point limit and weakest score | Search the score floors. Each floor removes weaker arcs and one flow gives the best remaining total. |
@@ -185,6 +191,31 @@ maximum and final averages, minimum individual score and decision reasons.
 Use the same references, term, history, pool and solver version. Row order
 and removal of an assessment must leave equally entitled shortage selections
 unchanged. Instructor choices may change with assessment data.
+
+### Replaying past slots
+
+[replay_slots](../data_generation/replay_slots.py) matches the slots in a
+format version 4 export again and compares each booking with the staff choice.
+
+```powershell
+python -m data_generation.replay_slots --bundle "$private/export.json" `
+  --profiles "$private/instructors.csv" --output "$private/replay-01"
+```
+
+The output folder must be new and outside the repository. `comparison.csv`
+holds one row per booking with both instructors, their history and one reason.
+`problems.txt` lists any result that breaks a matching rule. The terminal
+shows counts only. Exit status 1 means a broken rule or an unexplained
+difference.
+
+Before matching, the replay removes every staff assignment and every past
+class that began on or after the swimmer's booking. A class still running
+then ends the day before. It cannot restore everything known at the time:
+
+- The pool is the staff who taught the slot's supported bookings. Jackrabbit
+  does not show who else was free.
+- Qualifications, teaching profiles and swimmer details are today's.
+- Saved assessments and blocks are not used. Notes are only marked as present.
 
 ### Comparing with independent assignments
 

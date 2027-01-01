@@ -26,7 +26,7 @@ from solvers.python_cpsat.engine import flow_priorities, slot_quality  # noqa: E
 
 OPTIMIZERS = ("cp_sat", "flow")
 # Everything the priority order determines. These must always agree.
-DECISIONS = ("staffed", "claims", "ranks", "measures", "incomparable", "shortage", "quality", "familiar")
+DECISIONS = ("staffed", "claims", "backups_kept", "ranks", "backups", "measures", "incomparable", "shortage", "quality", "familiar")
 # These follow from the chosen instructors, so ties may change them.
 DETAILS = ("flags", "displaced", "original_minimum", "reasons")
 
@@ -48,7 +48,9 @@ def _describe(matches, plan, familiar):
         assignment=sorted(edges),
         staffed=sorted(matches),
         claims=sorted((plan.ranks[e] for e in edges if e in plan.ranks), reverse=True),
+        backups_kept=sorted((plan.backups[e] for e in edges if e in plan.backups), reverse=True),
         ranks=sorted(plan.ranks.items()),
+        backups=sorted(plan.backups.items()),
         measures=sorted(plan.measures.items()),
         incomparable=sorted(s for s, codes in plan.flags.items() if "insufficient_teaching_history" in codes),
         shortage=plan.shortage,

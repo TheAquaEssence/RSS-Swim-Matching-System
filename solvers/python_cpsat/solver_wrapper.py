@@ -218,7 +218,9 @@ def main(argv=None):
             from solvers.python_cpsat.engine.booking_scores import (
                 average_confidence, individual_scores, member_review, review_label, score_members, score_summary,
             )
+            from solvers.python_cpsat.engine.claim_plan import best_count
             from solvers.python_cpsat.engine.partial_roster import prepare_partial_roster
+            from solvers.python_cpsat.engine.slot_swaps import swap_message
             partial = prepare_partial_roster(
                 classes_path, swimmers_path, instructors_path, historical_path, job_dir,
                 reference_paths=(Path(source_dir) / "personality_colors.csv", Path(source_dir) / "instructor_styles.csv"),
@@ -239,6 +241,20 @@ def main(argv=None):
 
             evidence_path = Path(job_dir) / "history_evidence.json"
             evidence = json.loads(evidence_path.read_text(encoding="utf-8")) if evidence_path.exists() else {}
+
+            def history_facts(ids, assigned=None):
+                """The protected relationship of each swimmer, or else the backup in use or with the most lessons."""
+                facts = {}
+                for sid in ids:
+                    info = evidence.get(sid, {})
+                    backups = info.get("backups", {})
+                    if info.get("counts"):
+                        facts[sid] = {key: info[key] for key in ("instructor_id", "counts", "familiar") if key in info}
+                    elif backups:
+                        iid = assigned if assigned in backups else max(
+                            sorted(backups), key=lambda i: (best_count(backups[i]["counts"])[1], backups[i]["last"]))
+                        facts[sid] = dict(instructor_id=iid, counts=backups[iid]["counts"], backup=True)
+                return facts
 
             # Build scorer
             scorer = CompatibilityScorer(loader.color_rankings, loader.style_rankings)
@@ -383,11 +399,13 @@ def main(argv=None):
                             scorer=scorer, loader=loader, config=config,
                         ),
                     }
-                    diagnostic["history_facts"] = {sid: evidence[sid] for sid in ids
-                                                   if evidence.get(sid, {}).get("counts")}
+                    diagnostic["history_facts"] = history_facts(ids)
                     diagnostic["continuity"] = {
                         sid: plan.displaced[sid] for sid in ids if sid in plan.displaced
                     }
+                    if cls.class_id in plan.swaps:
+                        diagnostic["swap"] = plan.swaps[cls.class_id]
+                        diagnostic["reason"] += " " + swap_message(diagnostic["swap"])
                     if cls.class_id in plan.shortage.get("open", ()):
                         diagnostic["shortage"] = plan.shortage
                         diagnostic["reason"] += " " + plan.shortage["message"]
@@ -582,13 +600,12 @@ def main(argv=None):
                     ] for member in members if member.swimmer_id in evidence
                 }
                 if use_fixed_class_rosters:
-                    entry["history_facts"] = {s.swimmer_id: evidence[s.swimmer_id] for s in members
-                                              if evidence.get(s.swimmer_id, {}).get("counts")}
+                    entry["history_facts"] = history_facts([s.swimmer_id for s in members], m["instructor_id"])
                     displaced = {s.swimmer_id: plan.displaced[s.swimmer_id] for s in members
                                  if s.swimmer_id in plan.displaced}
                     if displaced:
                         entry["displaced_continuity"] = displaced
-                    for key in ("decision_reasons", "shortage", "history_measure", "num_sessions", "returning_swimmers",
+                    for key in ("decision_reasons", "shortage", "history_measure", "num_sessions", "backup", "returning_swimmers",
                                 "swimmer_1_score", "swimmer_2_score", "traits_missing"):
                         if key in m:
                             entry[key] = m[key]

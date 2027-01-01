@@ -292,6 +292,8 @@ class WhatIfEngine:
             swimmer.get(key) is None for key in ("swimmer_type_id",)
         ):
             blocked.append('missing swimmer information')
+        if str(instructor.get("instructor_id")) in (swimmer.get("blocked_instructors") or ()):
+            blocked.append('blocked by staff')
         age = swimmer.get("age")
         if not isinstance(age, (int, float)) or not math.isfinite(age):
             age = None

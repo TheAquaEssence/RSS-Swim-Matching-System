@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, NotRequired, TypedDict
 
+from backend import block_store
 from backend.history_reduction import history_csv, history_records
 from backend.services.assignment_choice import keep_validator
 from backend.services.booking_review import outstanding, reconcile, retain_draw
@@ -45,7 +46,7 @@ class Action(TypedDict):
     issue: NotRequired[str]
     swimmer: NotRequired[str]
     field: NotRequired[
-        Literal["age", "swimmer_type_id", "has_special_needs", "dob", "history"]
+        Literal["age", "swimmer_type_id", "has_special_needs", "dob", "history", "blocked_instructors"]
     ]
     value: NotRequired[str]
     missing: NotRequired[bool]
@@ -279,7 +280,9 @@ def correct(root, settings, slot, ids, body, preview):
         )
     else:
         old = student[field]
-    missing = not old or (field == "swimmer_type_id" and old == NON_RESPONSE_SWIMMER_TYPE_ID)
+    if field == block_store.FIELD:
+        value = " ".join(block_store.read(value))
+    missing = not old or field == block_store.FIELD or (field == "swimmer_type_id" and old == NON_RESPONSE_SWIMMER_TYPE_ID)
     change = dict(
         slot=slot["index"],
         booking=ids[0],
@@ -295,6 +298,10 @@ def correct(root, settings, slot, ids, body, preview):
     slot.setdefault("corrections", {}).setdefault(sid, {})[field] = value
     if field == "history":
         history_for(root, slot)
+    if field == block_store.FIELD:
+        slot["blocks"] = {**slot.get("blocks", {}), sid: value.split()}
+        if not value:
+            del slot["blocks"][sid]
     if "results" in slot:
         slot["changes"].append(change)
         slot.update(stale=True, review_state="Draft · Outdated")
@@ -340,6 +347,16 @@ def propose(current, body, deps):
         scope = {
             str(i): list(slot.get("results", slot["membership"])) for i, slot in current["undo"][-1].items()
         }
+    if action == "correct" and body.get("field") == block_store.FIELD:
+        # A block holds for the swimmer, so it reaches every booking in this import.
+        sid = body.get("swimmer")
+        chosen, pool = body.get("value", "").split(), set(report["pool"])
+        if unknown := [iid for iid in chosen if iid not in pool and all(
+                iid not in slot.get("blocks", {}).get(sid, ()) for slot in report["slots"])]:
+            raise ValueError(f"Choose an instructor in this pool. Not found: {', '.join(unknown)}.")
+        scope = {str(i): [cid] for i, slot in enumerate(report["slots"])
+                 for cid, ids in slot.get("membership", {}).items() if sid in ids}
+        body = {**body, "missing": False}
     if not scope or scope.keys() - {str(i) for i in range(len(report["slots"]))}:
         raise ValueError("Choose current bookings.")
     if action == "manual" and sum(map(len, scope.values())) != 1:
@@ -438,7 +455,24 @@ def propose(current, body, deps):
         updates[index] = slot
         preview["eligible"] += len(affected)
         preview["slots"].append(dict(index=index, affected=affected, proposed=slot, alternative=alternative))
+    block_changes(report["slots"], updates)
     return preview, updates, files
+
+
+def block_changes(slots, updates):
+    """Return the new complete list for each swimmer whose blocks this change alters."""
+    changes = {}
+    for index, slot in updates.items():
+        before, after = slots[index].get("blocks", {}), slot.get("blocks", {})
+        changes.update({sid: after.get(sid, []) for sid in before.keys() | after.keys()
+                        if before.get(sid) != after.get(sid)})
+    for index, slot in enumerate(slots):
+        slot = updates.get(index, slot)
+        booked = {sid for ids in slot.get("membership", {}).values() for sid in ids}
+        if not slot.get("finalized") and any(
+                slot.get("blocks", {}).get(sid, []) != ids for sid, ids in changes.items() if sid in booked):
+            raise ValueError("This would keep the block in some slots only. Change the swimmer's blocks instead.")
+    return changes
 
 
 def confirm(current, pending, deps):
@@ -458,6 +492,8 @@ def confirm(current, pending, deps):
             slot["export_version"] = secrets.token_hex(16)
             (slot_folder(root, slot) / (slot["export_version"] + ".csv")).write_bytes(files[index])
         report["slots"][index] = slot
+    blocks = block_changes(current["report"]["slots"], updates)
+    saved = {sid: ids for sid, ids in block_store.active().items() if sid in blocks}
     undo = list(current.get("undo", []))
     if preview["action"] == "undo":
         undo.pop()
@@ -466,5 +502,10 @@ def confirm(current, pending, deps):
     else:
         undo.append(previous)
     report.update(version=secrets.token_hex(16), can_undo=bool(undo))
-    checkpoint(current, report)
+    block_store.replace(blocks)
+    try:
+        checkpoint(current, report)
+    except OSError:
+        block_store.replace({sid: saved.get(sid, []) for sid in blocks})
+        raise
     current.update(report=report, undo=undo)

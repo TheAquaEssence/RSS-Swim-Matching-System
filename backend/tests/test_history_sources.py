@@ -18,6 +18,12 @@ HEADER = "swimmer_id,instructor_id,session,num_sessions\n"
 PAIRS = HEADER + "00101,00302,Fall,7\n00102,00302,Fall,3\n"
 
 
+def backups(job):
+    """Reported lessons with each past instructor who is not protected, by swimmer."""
+    details = json.loads((job / "history_evidence.json").read_text())
+    return {sid: {iid: past["counts"]["reported"] for iid, past in facts["backups"].items()} for sid, facts in details.items()}
+
+
 def store(client, text=PAIRS):
     return client.post(
         "/api/history/import", files={"file": ("history.csv", text, "text/csv")}
@@ -91,15 +97,19 @@ def test_run_history_modes_and_recovery(tmp_path, monkeypatch):
         assert manifest["history"]["session_ids"] == (
             ids if source == "database" else []
         )
-        return (job / "historical_pairings_current.csv").read_text(), result.json()
+        # Counts without dates protect nobody, so every past instructor is a backup.
+        assert (job / "historical_pairings_current.csv").read_text() == HEADER
+        return backups(job), result.json()
+
+    used = {"00101": {"00302": 7}, "00102": {"00302": 3}}
 
     text, result = generate("csv", [999])
-    assert text == PAIRS and result["matches"][0]["match_type"] == "continuity"
+    assert text == used and result["matches"][0]["match_type"] == "continuity"
     # A missing prior selection would fail generation if it were read again.
     path.unlink()
     text, result = generate("database", [selected])
-    assert text == PAIRS and result["matches"][0]["match_type"] == "continuity"
-    assert generate("database", [])[0] == HEADER
+    assert text == used and result["matches"][0]["match_type"] == "continuity"
+    assert generate("database", [])[0] == {}
     # A readable old CSV must not leak into a no-history run either.
     path.write_text(PAIRS)
     with monkeypatch.context() as patch:
@@ -107,7 +117,7 @@ def test_run_history_modes_and_recovery(tmp_path, monkeypatch):
         load_csv = Mock(wraps=services.repository.load_historical_pairings_csv)
         patch.setattr(services.repository, "history_snapshot", snapshot)
         patch.setattr(services.repository, "load_historical_pairings_csv", load_csv)
-        assert generate("none", [selected])[0] == HEADER
+        assert generate("none", [selected])[0] == {}
         snapshot.assert_not_called()
         load_csv.assert_not_called()
     assert (
@@ -133,8 +143,10 @@ def test_generation_filters_history_to_booked_swimmers_and_available_instructors
     services, client, _ = ready_run(tmp_path, monkeypatch)
     history = tmp_path / "history.csv"
     history.write_text(
-        (PAIRS if with_current_relationships else HEADER + "00101,00999,Past,2\n")
-        + "101,00302,Past,2\n00999,00302,Past,2\n00888,00999,Past,2\n",
+        HEADER.strip() + ",history_version,evidence,slot_start,role\n" + "".join(
+            f"{sid},{iid},Fall,,1,actual,2026-06-29T09:00,regular\n" for sid, iid in [
+                *([("00101", "00302"), ("00102", "00302")] if with_current_relationships else [("00101", "00999")]),
+                ("101", "00302"), ("00999", "00302"), ("00888", "00999")]),
         encoding="utf-8",
     )
     services.state.settings["last_selected_files"]["historical_pairings"] = str(history)
@@ -142,7 +154,8 @@ def test_generation_filters_history_to_booked_swimmers_and_available_instructors
     result = client.post("/api/generate", json={"assignment_choice": "reassign", "history_source": "csv"})
     assert result.status_code == 200, result.text
     eligible_history = Path(services.state.last_job_dir) / "history_eligible.csv"
-    assert eligible_history.read_text(encoding="utf-8") == (PAIRS if with_current_relationships else HEADER)
+    assert eligible_history.read_text(encoding="utf-8") == HEADER + (
+        "00101,00302,Fall,1\n00102,00302,Fall,1\n" if with_current_relationships else "")
     match, = result.json()["matches"]
     assert match["match_type"] == ("continuity" if with_current_relationships else "compatibility")
 
@@ -284,7 +297,7 @@ def test_session_order_survives_review_and_recovery(tmp_path, monkeypatch):
     assert result.status_code == 200, result.text
     assert result.json()["history"]["session_ids"] == ids
     job = Path(services.state.last_job_dir)
-    assert "00101,00302,Fall,9" in (job / "historical_pairings_current.csv").read_text()
+    assert backups(job)["00101"] == {"00302": 9}
     assert services.paths.settings_path.read_bytes() == settings
 
     def reopen():
@@ -367,7 +380,8 @@ def test_unordered_history_across_sources_retains_alternatives(tmp_path, monkeyp
             history_source=source, selected_session_ids=ids, assignment_choice="reassign"))
         assert response.status_code == 200, response.text
         match, = response.json()["matches"]
-        assert match["match_type"] == "compatibility"
+        # Nobody is protected. The past instructor with the most lessons is the backup.
+        assert (match["match_type"], match["instructor_id"]) == ("continuity", "00302")
         assert "ambiguous_teaching_history" in match["flag_codes"]
         assert match["familiar_instructors"]["00101"] == ["00301", "00302"]
 

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import db, server
-from backend.history_reduction import history_records, reduce_database_history
+from backend.history_reduction import UNDATED, history_records, reduce_database_history
 from backend.jackrabbit_bundle import PAIRINGS_FILE
 from backend.tests.roster_support import _csv_text, _post_bundle, _test_services, make_bundle, pair_files, ready_run
 from backend.tests.test_booking_scope import client, edit  # noqa: F401
@@ -68,10 +68,12 @@ def test_links_never_change_what_confirmed_records_establish(confirmed):
 
 def test_expected_outcomes_behind_the_invariant():
     assert reduce(*LINKS, reported("00302", "Fall", 4))[1:] == (
-        {"familiar": ["00302"], "instructor_id": "00302", "counts": {"reported": 4}}, "")
+        {"familiar": ["00302"], "backups": {"00302": {"counts": {"reported": 4}, "last": ""}}}, UNDATED)
+    assert reduce(*LINKS, lesson("00302", 7))[1:] == (
+        {"familiar": ["00302"], "instructor_id": "00302", "counts": {"actual": 1}}, "")
     assert reduce(*LINKS, reported("00302", "Fall", 20), reported("00301", "Old", 4))[2].startswith("Ambiguous")
-    assert reduce(*LINKS, reported("00302", "Fall", 4), lesson("00302", 7, term="Winter"))[2].startswith("Insufficient")
-    assert reduce(*LINKS, reported("00302", "Fall", 4), f"{A},00302,Old,,1,unsupported,,,\n")[2].startswith("Insufficient")
+    assert reduce(*LINKS, reported("00302", "Fall", 4), lesson("00302", 7, term="Winter"))[2] == UNDATED
+    assert reduce(*LINKS, reported("00302", "Fall", 4), f"{A},00302,Old,,1,unsupported,,,\n")[2] == UNDATED
 
 
 @pytest.mark.parametrize("rows, flag", [
@@ -86,7 +88,7 @@ def test_links_alone_earn_nothing_and_stay_flagged(rows, flag):
 
 
 def test_one_swimmers_lessons_do_not_settle_another_swimmers_links():
-    rows = EVENTS + reported("00302", "Fall", 4) + link("00301", "Old").replace(A, "01001000")
+    rows = EVENTS + lesson("00302", 7) + link("00301", "Old").replace(A, "01001000")
     _, reviews = reduce_database_history(rows)
     assert list(reviews) == ["01001000"]
 
@@ -111,7 +113,8 @@ def test_saved_csv_and_optional_save_keep_priority_and_links(tmp_path, monkeypat
     services.state.settings["last_selected_files"]["historical_pairings"] = str(path)
     match, details = run("csv")
     assert (match["match_type"], str(match["instructor_id"])) == ("continuity", "00302")
-    assert details["counts"] == {"reported": 4} and details["familiar"] == ["00302"]
+    counted = {"00302": {"counts": {"reported": 4}, "last": ""}}
+    assert details["backups"] == counted and details["familiar"] == ["00302"]
     assert db.load_historical_pairings_csv() == before
     # The next run returns to saved history until staff save the file separately.
     assert run("database")[0]["match_type"] != "continuity"
@@ -121,7 +124,7 @@ def test_saved_csv_and_optional_save_keep_priority_and_links(tmp_path, monkeypat
     assert api.post("/api/history/import", files=upload).json()["ok"]
     match, details = run("database")
     assert (match["match_type"], str(match["instructor_id"])) == ("continuity", "00302")
-    assert details["counts"] == {"reported": 4}
+    assert details["backups"] == counted
     listed = api.post("/api/history/relationships", json=dict(history_source="database")).json()["rows"]
     states = {(r["instructor_id"], r["session"]): (r["state"], r["evidence"]) for r in listed if r["swimmer_id"] == "00101"}
     assert states["00301", "Old"] == ("link", "archive link only")

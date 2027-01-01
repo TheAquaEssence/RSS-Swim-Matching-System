@@ -224,7 +224,7 @@ CLASSES_INTERNAL_HEADERS = [
 
 
 def import_classes(
-    partner_csv_text: str, *, verified_sizes: bool = False, review_programs: bool = False,
+    partner_csv_text: str, *, review_programs: bool = False,
     held: dict[str, str] | None = None,
 ) -> tuple[str, list[str]]:
     """
@@ -342,9 +342,9 @@ def import_classes(
                 "cat_2":           "",
                 "start_date":      _parse_partner_date(row.get("Start Date", "")),
                 "end_date":        _parse_partner_date(row.get("End Date", "")),
-                # An older export can derive Size from the class name. Leave its type open.
+                # The exporter reads Size from the class list, or from the ratio in the class name.
                 "booking_type":    {"1": "private", "2": "semi-private"}.get(
-                    row.get("Size", "").strip(), "unknown") if verified_sizes else "",
+                    row.get("Size", "").strip(), "unknown"),
             }
             if assignment_key in seen_assignments:
                 if converted != seen_assignments[assignment_key]:
@@ -458,7 +458,9 @@ def import_students(
         support_evidence = ""
         if verified_capture_statuses:
             special, disabilities = (support or {}).get(
-                swimmer_id, (row["Special Needs Capture Status"], "not_captured")
+                swimmer_id, (row["Special Needs Capture Status"],
+                             # Only format version 4 has this column.
+                             row.get("Disabilities Capture Status") or "not_captured")
             )
             support_evidence = f"special_needs:{special},disabilities:{disabilities}"
             if "captured" in (special, disabilities):

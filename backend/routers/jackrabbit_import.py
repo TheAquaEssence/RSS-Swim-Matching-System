@@ -13,7 +13,9 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from backend.history_reduction import link_problems, numbered_rows
+from backend import request_notes
+from backend.history_reduction import history_csv, link_problems, numbered_rows
+from backend.past_classes import SAVED_NAME, merge_past_classes
 from backend.jackrabbit_roster import build_fixed_roster
 from backend.jackrabbit_staging import new_import_directory
 
@@ -22,6 +24,7 @@ from backend.jackrabbit_bundle import (
     EXPECTED_BUNDLE_FILENAME,
     MAX_BUNDLE_BYTES,
     PAIRINGS_FILE,
+    PAST_CLASSES_FILE,
     STAFF_FILE,
     STUDENTS_FILE,
     parse_jackrabbit_bundle,
@@ -119,6 +122,7 @@ class JackrabbitImportDependencies:
     import_instructors: Callable[..., tuple[str, list[str]]]
     repository: Any
     operator_name: Callable[[Any], str | None]
+    keep_notes: Callable[[dict], None] = lambda notes: None
 
 
 def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRouter:
@@ -190,6 +194,12 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
             classes_path.write_text(classes_csv, encoding="utf-8", newline="")
             swimmers_path.write_text(swimmers_csv, encoding="utf-8", newline="")
             instructors_path.write_text(instructors_csv, encoding="utf-8", newline="")
+            past_notes: list[str] = []
+            if bundle.past_classes is not None:
+                # Each run on this roster reads it as estimated history. It never enters SQLite.
+                past_notes = merge_past_classes(history_csv([]), bundle.files[PAST_CLASSES_FILE])[1]
+                (import_dir / SAVED_NAME).write_text(
+                    bundle.files[PAST_CLASSES_FILE], encoding="utf-8", newline="")
 
             retired = deps.retired_traits()
             with deps.settings_lock:
@@ -218,9 +228,11 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                     ]
                 staged = None
                 settings.update(candidate)
+            deps.keep_notes(request_notes.read(bundle))
 
             warnings = (
                 list(bundle.warnings)
+                + past_notes
                 + class_warnings
                 + roster.warnings
                 + swimmer_warnings
@@ -244,6 +256,7 @@ def create_jackrabbit_import_router(deps: JackrabbitImportDependencies) -> APIRo
                     "retry_summary": stage.summary if stage else None,
                     "exporter_version": bundle.exporter_version,
                     "row_counts": bundle.row_counts,
+                    "past_classes": bundle.past_classes,
                     "roster_counts": roster.counts,
                     "instructors_added": instructor_result.get("created", 0),
                     "existing_instructors_preserved": preview.get("unchanged", 0)

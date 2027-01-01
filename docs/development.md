@@ -21,6 +21,7 @@ python -c "import sys; print(sys.executable)"
 python -m pip install -r requirements-dev.txt
 python -m pytest --version
 python -m ruff --version
+git config core.hooksPath .githooks
 npm --prefix desktop ci
 git status --porcelain
 ```
@@ -68,6 +69,7 @@ means `python path/to/file.py` instead of `python -m`.
 | `python -m data_generation.acceptance_fixtures` | Synthetic acceptance inputs | **Fails** |
 | `python -m data_generation.reconcile_fixed_roster INPUTS JOB` | Check a job against its inputs | **Fails** |
 | `python -m data_generation.generate_sized --num-instructors N --output DIR` | Size-controlled dataset | **Fails** |
+| `python -m data_generation.replay_slots --bundle FILE --profiles FILE --output DIR` | [Match past slots again](CP_SAT_specification.md#replaying-past-slots) and compare with staff | **Fails** |
 | `python -m data_generation.run_all` | Legacy synthetic pipeline into `data/generated/` | Works |
 | `python -m data_generation.generate_demo_matching` | Rewrite the [demo fixtures](../examples/demo/README.md) | Works |
 | `python -m data_generation.generate_demo_source` | Rewrite the demo database inputs | Works |

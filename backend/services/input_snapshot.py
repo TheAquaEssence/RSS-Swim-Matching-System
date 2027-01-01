@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from backend.history_reduction import history_csv
+from backend.past_classes import SAVED_NAME, merge_past_classes
 from backend.services.run_history import apply_edits
 from backend.services.source_readiness import (
     read_source_text,
@@ -90,6 +91,8 @@ def freeze_inputs(
     for key in REFERENCE_KEYS:
         if value := selected_path(settings, key):
             sources[key] = resolve(value)
+    if mode != "none" and "classes" in paths and (past := paths["classes"].with_name(SAVED_NAME)).is_file():
+        sources["past_classes"] = past
     before = {}
     for key, path in sources.items():
         if not path.is_file():
@@ -119,6 +122,19 @@ def freeze_inputs(
         destination.write_text(text, encoding="utf-8", newline="")
         selected["historical_pairings"] = str(destination)
         manifest["files"]["historical_pairings"] = _record(job, destination, "database")
+    if past := selected.pop("past_classes", None):
+        original = selected.get("historical_pairings")
+        text = read_source_text(Path(original), "historical pairings") if original else history_csv([])
+        try:
+            text, history["notes"] = merge_past_classes(text, Path(past).read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise InputValidationError(str(exc)) from exc
+        destination = folder / "estimated_history.csv"
+        destination.write_text(text, encoding="utf-8", newline="")
+        if original:
+            manifest["files"]["supplied_history"] = manifest["files"]["historical_pairings"]
+        selected["historical_pairings"] = str(destination)
+        manifest["files"]["historical_pairings"] = _record(job, destination, "past classes")
     if edits := settings.get("history_edits"):
         original = selected.get("historical_pairings")
         text = read_source_text(Path(original), "historical pairings") if original else history_csv([])

@@ -18,16 +18,22 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
     gaps = set()
     qualified = []
     unverified = []
+    blocked = []
     for instructor in instructors:
         missing = [
             (str(swimmer.swimmer_id), qualification)
             for swimmer in members
             for qualification in instructor_qualification_gaps(swimmer, instructor)
         ]
+        refused = any(gap == "blocked" for _, gap in missing)
+        missing = [item for item in missing if item[1] != "blocked"]
+        if refused and not missing:
+            blocked.append(str(instructor.instructor_id))
+            continue
         gaps.update(missing)
         if not missing:
             qualified.append(instructor)
-        elif all(getattr(instructor, PERMISSIONS[gap]) is None for _, gap in missing):
+        elif not refused and all(getattr(instructor, PERMISSIONS[gap]) is None for _, gap in missing):
             # Confirming these unknown permissions could staff the booking.
             unverified.append({"instructor_id": str(instructor.instructor_id),
                                "qualifications": sorted({gap for _, gap in missing})})
@@ -44,13 +50,17 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
             if (str(s.swimmer_id), qualification) in gaps
         ]
 
+    if blocked:
+        details["blocked_instructors"] = sorted(blocked)
+    refusal = f" Staff blocked instructor {', '.join(sorted(blocked))} for this booking." if blocked else ""
+
     diagnostic = {"reason_details": details, "flag_codes": []}
     if not instructors:
         return {**diagnostic, "reason_code": "capacity_shortage",
                 "reason": "No usable instructors are available for this slot."}
     if not qualified:
         missing_labels = ", ".join(
-            f"{item['qualification']} (swimmer {item['swimmer_id']})" for item in details["requirements"]
+            f"{item['qualification']} (swimmer {item['swimmer_id']})" for item in details.get("requirements", ())
         )
         unknown = ""
         if unverified:
@@ -61,8 +71,9 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         return {
             **diagnostic,
             "reason_code": "qualification_failure",
-            "reason": "No usable instructor meets all teaching qualifications for this booking. "
-                      f"Requirements: {missing_labels}.{unknown}",
+            "reason": ("No usable instructor meets all teaching qualifications for this booking. "
+                       f"Requirements: {missing_labels}.{unknown}{refusal}" if gaps else
+                       "Every qualified instructor is blocked for this booking." + refusal),
         }
     competing = [
         {"class_id": str(assignments[i.instructor_id]["class_id"]),
@@ -76,7 +87,7 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
             return {
                 **diagnostic,
                 "reason_code": "capacity_shortage",
-                "reason": "All usable instructors are assigned to other bookings.",
+                "reason": "All usable instructors are assigned to other bookings." + refusal,
             }
         classes = ", ".join(
             f"{match['class_id']} ({_MATCH_LABELS[match['match_type']]})"
@@ -85,7 +96,7 @@ def diagnose_fixed_booking(booking, members, instructors, assignments, *, scorer
         return {
             **diagnostic,
             "reason_code": "competing_assignment",
-            "reason": f"All eligible instructors are assigned elsewhere. Competing classes: {classes}.",
+            "reason": f"All eligible instructors are assigned elsewhere. Competing classes: {classes}.{refusal}",
         }
 
     threshold = _resolve_min_auto_assign_score(config)

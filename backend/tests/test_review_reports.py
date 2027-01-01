@@ -7,7 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import server
+from backend import db, server
 from backend.jackrabbit_bundle import CLASSES_FILE, PAIRINGS_FILE, STUDENTS_FILE
 from backend.tests.roster_support import _csv_text, _test_services
 from backend.tests.test_review_actions import apply, propose
@@ -210,6 +210,18 @@ def test_pending_blocked_failed_and_unsupported(client, tmp_path, monkeypatch):
             assert all(r["next_step"] and not r["eligible"] for r in records)
 
 
+def test_a_lost_protected_instructor_is_reported_as_a_dispute(client, tmp_path):
+    db.import_history_csv("swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role,class_id\n"
+                          "01000000,00302,Spring,,1,actual,2026-06-29T16:00,regular,\n")
+    base, slots = preview(client, roster([1]))
+    generate(client, base, selection(slots, [0]))
+    _, text = reopen(client, tmp_path, client.get("/api/weekly").json(), "analysis")
+    assert "Preserved" in text and "Backup" not in text
+    apply(client, base, propose(client, base, "manual", {"0": ["000000"]}, instructor="00301"))
+    (changed,), text = reopen(client, tmp_path, client.get("/api/weekly").json(), "analysis")
+    assert "Displaced" in text and "Continuity dispute" in changed["warnings"]
+
+
 def test_confirmed_corrections_and_continuity(client, tmp_path):
     base, slots = preview(client, roster([1]))
     generate(client, base, selection(slots, [0]))
@@ -240,13 +252,13 @@ def test_confirmed_corrections_and_continuity(client, tmp_path):
     )
     apply(client, base, propose(client, base, "regenerate", scope))
     original, text = report()
-    assert "Preserved" in text and "6 reported lessons" in original["continuity"]
+    assert "Backup used" in text and "6 reported lessons" in original["continuity"]
     plan = propose(client, base, "manual", scope, instructor="00301")
     assert report()[0] == original
     apply(client, base, plan)
     changed, text = report()
     assert changed["instructor_id"] == "00301" and "Manual choice" in text
-    assert "Displaced" in text and "Continuity dispute" in changed["warnings"]
+    assert "Backup not used" in text and "Continuity dispute" not in changed["warnings"]
     apply(client, base, propose(client, base, "undo", {}))
     assert report()[0] == original
     apply(

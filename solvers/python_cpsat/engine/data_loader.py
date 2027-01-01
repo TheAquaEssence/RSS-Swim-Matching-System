@@ -239,6 +239,10 @@ def _optional_needs(row, row_number):
     return _coerce_bool(row['has_special_needs'], 'has_special_needs', row_number)
 
 
+def blocked_ids(row) -> tuple[str, ...]:
+    return tuple(_optional_text(row.get('blocked_instructors')).split())
+
+
 def _optional_permission(row, field, row_number):
     return _coerce_bool(row[field], field, row_number) if _has_value(row.get(field)) else None
 
@@ -294,6 +298,8 @@ class Swimmer:
     pair_id: Optional[int] = None
     # Baby and adult needs across every lesson. None uses the exact age above.
     age_needs: Optional[Tuple[bool, bool]] = None
+    # Staff blocks. They are mandatory, like a missing qualification.
+    blocked_instructors: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -622,6 +628,7 @@ class DataLoader:
                 pair_id=_optional_positive_int(
                     row.get('pair_id'), 'pair_id', row_number
                 ),
+                blocked_instructors=blocked_ids(row),
             )
             self.swimmers[swimmer.swimmer_id] = swimmer
         self._age_rows = {str(row['swimmer_id']).strip(): row for row in df.to_dict('records')}

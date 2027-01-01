@@ -90,7 +90,13 @@ def make_slot(kind, bookings, seed, *, staff=None):
                 case.evidence[sid] = {"instructor_id": iid,
                                       "counts": {unit: count + rng.randrange(3) for unit in known}}
             if kind != "no_history" and rng.random() < (0.9 if kind == "familiar" else 0.3):
-                case.evidence.setdefault(sid, {})["familiar"] = rng.sample(ids, min(len(ids), rng.randrange(1, 4)))
+                past = rng.sample(ids, min(len(ids), rng.randrange(1, 4)))
+                case.evidence.setdefault(sid, {})["familiar"] = past
+                # Some past instructors have counted lessons. The rest are only familiar.
+                backups = {iid: {"counts": {rng.choice(("reported", "estimated")): rng.randrange(1, 4 if kind == "tied" else 25)},
+                                 "last": rng.choice(("", "2026-03-30", "2026-06-29"))}
+                           for iid in past if rng.random() < 0.5 and iid != case.evidence[sid].get("instructor_id")}
+                case.evidence[sid]["backups"] = backups
         row = Class(f"{n + 1:04}", "Mon", "16:00", "16:30", None, *(s.swimmer_id for s in members),
                     booking_type=rng.choice(("private", "")) if len(members) == 1 else "", session=term)
         (case.singles if len(members) == 1 else case.pairs).append((row, *members))

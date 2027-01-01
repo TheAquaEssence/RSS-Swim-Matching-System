@@ -17,7 +17,7 @@ from .config import DATA_VALIDATION
 
 from .data_loader import (
     DataLoader, lesson_ages, _coerce_bool, _reject_duplicate_keys, _require_columns,
-    _required_float, _required_id,
+    _required_float, _required_id, blocked_ids,
 )
 
 
@@ -29,6 +29,7 @@ class ReviewSwimmer:
     skill_level: int | None = None
     has_special_needs: bool | None = None
     age_needs: tuple[bool, bool] | None = None
+    blocked_instructors: tuple[str, ...] = ()
 
 
 @dataclass
@@ -105,6 +106,7 @@ def _review_swimmer(sid, row, number, booking=None):
         None,
         _coerce_bool(needs, "has_special_needs", number) if needs else None,
         (facts.needs_baby, facts.needs_adult) if facts else None,
+        blocked_ids(row),
     )
 
 
@@ -194,7 +196,7 @@ def prepare_partial_roster(classes_path, swimmers_path, instructors_path, histor
             result.diagnostics[sid] = _missing_information(
                 "Missing information: registered class membership", {sid: ["registered_class"]},
             )
-    review_fields = ['swimmer_id', *swimmer_fields, 'swimmer_type_id', 'special_needs_details']
+    review_fields = ['swimmer_id', *swimmer_fields, 'swimmer_type_id', 'special_needs_details', 'blocked_instructors']
     for sid in sorted(blocked):
         result.swimmers.append(profiles.get(sid) or ReviewSwimmer(sid, sid))
         if sid in by_id:

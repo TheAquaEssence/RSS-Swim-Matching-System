@@ -14,6 +14,7 @@ window.BookingReview = (() => {
     all,
     page = 0,
     pending,
+    notes = null,
     busy = false;
   const perPage = 20;
   const el = (tag, text = "") => {
@@ -219,11 +220,11 @@ window.BookingReview = (() => {
             " · " +
             f.booking +
             " · " +
-            f.field +
+            (f.field === "blocked_instructors" ? "Blocked instructors, saved for later imports" : f.field) +
             " · " +
-            (f.before || "Missing") +
+            (f.before || (f.field === "blocked_instructors" ? "None" : "Missing")) +
             " → " +
-            (f.after || "Clear") +
+            (f.after || (f.field === "blocked_instructors" ? "None" : "Clear")) +
             (f.conflict ? " · Conflicting value" : ""),
         ),
       );
@@ -380,6 +381,58 @@ window.BookingReview = (() => {
     box.append(controls, help);
     return box;
   }
+  // Notes are only shown. Nothing here or on the server reads their meaning.
+  function requests(r, sid) {
+    const { slot, b } = r,
+      box = el("div");
+    const note = notes?.notes[sid];
+    if (note) {
+      const text = el("p", note.unread ? "Notes could not be read in Jackrabbit. Check them there." : note.text);
+      text.className = "review-note";
+      box.append(el("strong", "Jackrabbit notes · " + sid), text);
+    }
+    const name = (iid) => report.staff?.[iid] || iid;
+    const blocked = slot.blocks?.[sid] || [];
+    const editable = !slot.finalized && !report.readonly;
+    const save = (ids) => propose("correct", [r], { swimmer: sid, field: "blocked_instructors", value: ids.join(" ") });
+    for (const iid of blocked) {
+      const line = el("p", sid + " · Never matched with " + name(iid) + " ");
+      if (editable) line.append(button("Remove block", () => save(blocked.filter((id) => id !== iid))));
+      box.append(line);
+    }
+    const choices = report.pool.filter((iid) => !blocked.includes(iid));
+    if (editable && choices.length) {
+      const tools = el("div"),
+        select = el("select");
+      tools.className = "review-tools";
+      select.setAttribute("aria-label", "Instructor to block for swimmer " + sid);
+      for (const iid of choices) select.add(new Option(name(iid), iid));
+      if (choices.includes(b.instructor)) select.value = b.instructor;
+      tools.append(
+        el("span", "Swimmer " + sid),
+        select,
+        button("Don't match with this instructor", () => save([...blocked, select.value])),
+      );
+      box.append(tools);
+    }
+    return box;
+  }
+  async function loadNotes(id) {
+    notes = null;
+    let found = { available: false, notes: {} };
+    try {
+      const response = await fetch("/api/weekly/" + id + "/notes");
+      if (response.ok) found = await response.json();
+    } catch {
+      // The notice below tells staff that no notes are shown.
+    }
+    if (report.id !== id) return;
+    notes = found;
+    $("reviewNotes").textContent = notes.available
+      ? "Jackrabbit notes appear beside each swimmer. The app never acts on them."
+      : "Jackrabbit notes are not available for these results. Import the file again to read them here.";
+    list();
+  }
   function card(r) {
     const { slot, cid, b } = r,
       article = el("article");
@@ -420,13 +473,14 @@ window.BookingReview = (() => {
         }));
       }
     }
-    const measures = { actual: "lessons taught", scheduled: "scheduled slots", reported: "reported lessons" };
+    const measures = { actual: "lessons taught", scheduled: "scheduled slots", reported: "reported lessons",
+      estimated: "estimated lessons" };
     for (const [sid, fact] of Object.entries(b.history || {})) {
       article.append(
         el(
           "p",
           sid +
-            " · Previous instructor " +
+            (fact.backup ? " · Past instructor, backup " : " · Most recent instructor ") +
             fact.instructor_id +
             " · " +
             Object.entries(fact.counts)
@@ -453,6 +507,7 @@ window.BookingReview = (() => {
         line.append(button("Acknowledge", () => propose("acknowledge", [r], { issue: i.code })));
       article.append(line);
     }
+    article.append(...(slot.membership[cid] || []).map((id) => requests(r, id)));
     if (slot.finalized || report.readonly) return article;
     const tools = el("div");
     tools.className = "review-tools";
@@ -469,6 +524,24 @@ window.BookingReview = (() => {
           const label = (report.staff?.[iid] || iid) + (id ? " · Booking " + id : " · Free");
           select.add(new Option(label, iid));
         }
+        if (b.swap)
+          tools.append(
+            button("Preview swap", () => propose("manual", [r], { instructor: b.swap.instructor_id })),
+            el(
+              "p",
+              "Returning swimmer " +
+                b.swap.swimmers.join(", ") +
+                " in booking " +
+                b.swap.class_id +
+                " would change from " +
+                (report.staff?.[b.swap.instructor_id] || b.swap.instructor_id) +
+                " to " +
+                (report.staff?.[b.swap.replacement_id] || b.swap.replacement_id) +
+                ". Swimmers gained: " +
+                b.swap.gain +
+                ".",
+            ),
+          );
         if (select.length)
           tools.append(
             select,
@@ -510,7 +583,8 @@ window.BookingReview = (() => {
   function render(data, callback) {
     root.hidden = !data.shared || data.phase !== "finished" || !data.slots.some((s) => s.results);
     if (root.hidden) return;
-    if (report?.id !== data.id) {
+    const opened = report?.id !== data.id;
+    if (opened) {
       selected.clear();
       whole.clear();
       page = 0;
@@ -571,7 +645,7 @@ window.BookingReview = (() => {
           ),
         );
       for (const f of s.changes)
-        stats.append(el("p", f.booking + " · " + f.field + " · " + (f.before || "Missing") + " → " + f.after));
+        stats.append(el("p", f.booking + " · " + f.field.replaceAll("_", " ") + " · " + (f.before || "Missing") + " → " + (f.after || "Clear")));
     }
     const actions = $("reviewActions");
     actions.replaceChildren();
@@ -608,6 +682,7 @@ window.BookingReview = (() => {
       actions.append(link, el("span", "Management CSV · Includes IDs"));
     }
     list();
+    if (opened) loadNotes(report.id);
   }
   return { render, focus: (index) => show("all", index) };
 })();

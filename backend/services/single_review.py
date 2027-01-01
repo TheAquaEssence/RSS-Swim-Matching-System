@@ -5,6 +5,7 @@ import json
 import secrets
 import shutil
 
+from backend import block_store
 from backend.services.assignment_choice import link_instructors
 from backend.services.booking_review import build_bookings, draft_state, staff_names
 from backend.services.review_actions import fingerprint, personality_types
@@ -71,6 +72,7 @@ def from_job(job, root, settings):
         status="review" if payload["unassigned"] else "complete",
         review_state="Draft",
     )
+    slot["blocks"] = block_store.of_slot(rows(folder / "confirmed.csv"))
     slot["results"] = build_bookings(
         slot, payload, {r["class_id"]: "keep" for r in classes if r.get("instructor_id")}
     )

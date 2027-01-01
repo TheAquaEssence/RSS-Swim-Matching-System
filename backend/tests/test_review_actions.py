@@ -5,7 +5,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import server
+from backend import db, server
 from backend.jackrabbit_bundle import PAIRINGS_FILE
 from backend.services.booking_review import issues_for, reconcile
 from backend.tests.roster_support import _test_services
@@ -370,20 +370,32 @@ def test_release_preview_recovers_coverage_without_releasing_keep(client):
     assert apply(client, base, propose(client, base, "regenerate", scope))[0]["assigned_groups"] == 2
 
 
-def test_corrected_history_and_continuity_cannot_be_approved_by_lock(client):
+def test_a_lost_protected_instructor_cannot_be_approved_by_lock(client):
+    db.import_history_csv("swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role,class_id\n"
+                          "01000000,00302,Spring,,1,actual,2026-06-29T16:00,regular,\n")
     base, slots = preview(client, roster([1]))
     generate(client, base, selection(slots, [0]))
     scope = {"0": ["000000"]}
-    plan = propose(client, base, "correct", scope, swimmer="01000000", field="history", value="00302,Prior,6")
-    apply(client, base, plan)
-    refreshed = apply(client, base, propose(client, base, "regenerate", scope))
-    booking = refreshed[0]["results"]["000000"]
+    booking = client.get("/api/weekly").json()["slots"][0]["results"]["000000"]
     assert booking["origin"] == "continuity" and booking["instructor"] == "00302"
     changed = apply(client, base, propose(client, base, "manual", scope, instructor="00301"))
     assert changed[0]["results"]["000000"]["lock"]
     assert not propose(client, base, "finalize", scope)["eligible"]
     apply(client, base, propose(client, base, "acknowledge", scope, issue="continuity"))
     assert propose(client, base, "finalize", scope)["eligible"] == 1
+
+
+def test_typed_history_without_dates_is_a_backup_and_never_a_dispute(client):
+    base, slots = preview(client, roster([1]))
+    generate(client, base, selection(slots, [0]))
+    scope = {"0": ["000000"]}
+    plan = propose(client, base, "correct", scope, swimmer="01000000", field="history", value="00302,Prior,6")
+    apply(client, base, plan)
+    booking = apply(client, base, propose(client, base, "regenerate", scope))[0]["results"]["000000"]
+    assert (booking["origin"], booking["instructor"]) == ("continuity", "00302")
+    assert booking["history"]["01000000"]["backup"]
+    changed = apply(client, base, propose(client, base, "manual", scope, instructor="00301"))
+    assert "continuity" not in {issue["code"] for issue in changed[0]["results"]["000000"]["issues"]}
 
 
 def test_finalizing_one_slot_keeps_other_slot_undo_in_order(client):

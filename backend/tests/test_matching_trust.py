@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import server
-from backend.history_reduction import reduce_database_history
+from backend.history_reduction import AMBIGUOUS, UNDATED, reduce_database_history
 from backend.tests.roster_support import (
     _post_bundle, _test_services, complete_profile, make_bundle, mixed_files,
 )
@@ -18,21 +18,26 @@ from frontend.xai_dashboard.what_if import WhatIfEngine
 
 
 def test_history_conflicts_are_skipped_and_supplied_counts_preserved():
+    details = {}
     result, reviews = reduce_database_history(
         'swimmer_id,instructor_id,session,num_sessions\n'
-        '001,010,A,5\n001,011,B,1\n002,010,A,4\n002,010,B,3\n002,010,A,4\n003,011,A,6\n')
-    rows = list(csv.DictReader(io.StringIO(result)))
-    assert rows == [dict(swimmer_id='002', instructor_id='010', session='A', num_sessions='7'),
-                    dict(swimmer_id='003', instructor_id='011', session='A', num_sessions='6')]
-    assert set(reviews) == {'001'}
+        '001,010,A,5\n001,011,B,1\n002,010,A,4\n002,010,B,3\n002,010,A,4\n003,011,A,6\n', details=details)
+    # Counts without dates protect nobody. Each instructor stays a backup with the supplied count.
+    assert len(result.splitlines()) == 1
+    assert {sid: {iid: past['counts'] for iid, past in facts['backups'].items()} for sid, facts in details.items()} == {
+        '001': {'010': {'reported': 5}, '011': {'reported': 1}},
+        '002': {'010': {'reported': 7}}, '003': {'011': {'reported': 6}}}
+    assert reviews == {'001': AMBIGUOUS, '002': UNDATED, '003': UNDATED}
 
 
 def test_reduced_history_keeps_longer_relationship_first_in_continuity():
     from solvers.python_cpsat.engine.fixed_class_workflow import continuity_pass_fixed_rosters
 
     reduced, _ = reduce_database_history(
-        'swimmer_id,instructor_id,session,num_sessions\n'
-        '001,010,A,2\n002,010,A,4\n002,010,B,3\n')
+        'swimmer_id,instructor_id,session,num_sessions,history_version,evidence,slot_start,role\n'
+        '001,010,A,2,1,estimated,2026-06-01/2026-06-08,regular\n'
+        '002,010,A,4,1,estimated,2026-06-01/2026-06-22,regular\n'
+        '002,010,B,3,1,estimated,2026-04-06/2026-04-20,regular\n')
     history = [SimpleNamespace(**{**row, 'num_sessions': int(row['num_sessions'])})
                for row in csv.DictReader(io.StringIO(reduced))]
     groups = [(SimpleNamespace(class_id=sid, session="", swimmer_1_id=sid), SimpleNamespace(
@@ -162,9 +167,10 @@ def test_current_run_cover_and_confirmed_gaps():
     check("02", 1)
     add("02", "G", "missed")
     add("02", "H", "missed")
-    check(None)
-    add("02", "I")
+    # Missed lessons never end a relationship.
     check("02", 1)
+    add("02", "I")
+    check("02", 2)
 
 
 def test_unordered_familiar_alternatives_are_stable():
@@ -174,4 +180,5 @@ def test_unordered_familiar_alternatives_are_stable():
         text, reviews = reduce_database_history(
             "swimmer_id,instructor_id,session,num_sessions\n" + "\n".join(order), details=details)
         assert "01" in reviews and len(text.splitlines()) == 1
-        assert details == {"01": {"familiar": ["02", "03", "04"]}}
+        assert details == {"01": {"familiar": ["02", "03", "04"], "backups": {
+            iid: {"counts": {"reported": count}, "last": ""} for iid, count in (("02", 20), ("03", 10), ("04", 5))}}}

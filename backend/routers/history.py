@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
 from backend.history_reduction import HistoryConflict, excluded_rows, history_csv
+from backend.past_classes import SAVED_NAME, merge_past_classes
 from backend.request_validation import RecordId, read_body
 from backend.routers.sessions import read_decisions
 from backend.services.run_history import Edit, coverage, merge_edits, relationships
@@ -88,6 +89,9 @@ def create_history_router(services, resolve) -> APIRouter:
                 if classes and synthetic_source(classes):
                     return error("Use the matching demo CSV or no history for a demo roster.")
                 text, sessions = services.repository.history_snapshot(body.get("selected_session_ids"))
+            classes = selected("classes")
+            if source != "none" and classes and (past := classes.with_name(SAVED_NAME)).is_file():
+                text, _ = merge_past_classes(text, past.read_text(encoding="utf-8"))
             edits = merge_edits([], body.get("history_edits", []))
             listed = relationships(text, swimmers, edits)
         except HistoryConflict as exc:

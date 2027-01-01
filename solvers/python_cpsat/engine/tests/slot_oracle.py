@@ -6,7 +6,6 @@ production optimizer.
 """
 
 from hashlib import sha256
-from itertools import combinations
 
 
 def _points(value):
@@ -76,38 +75,25 @@ def _merge(groups):
     return merged
 
 
-def _claim_ranks(covered, claims, private):
+def _claim_ranks(claims, private):
     # Claims sharing a booking or instructor are compared directly.
     groups = _merge([{e} | {o for o in claims if o[0] == e[0] or o[1] == e[1]} for e in claims])
-    units = {}
-    ranked = {}
+    return {e: r for group in groups for e, r in (_ranked(group, claims, private) or {}).items()}
 
-    def rank(group):
-        ranks = _ranked(group, claims, private)
-        if ranks:
-            ranked[frozenset(group)] = ranks
-            units[frozenset(group)] = next(
-                u for u in ("actual", "scheduled", "reported")
-                if all(u in c for e in group for c in claims[e]))
 
-    for group in groups:
-        rank(group)
-    while len(set(units.values())) > 1:
-        best = {g: {id(o) for o in _best_histogram(covered, r)} for g, r in ranked.items()}
-        minimal = []
-        for size in range(2, len(best) + 1):
-            for chosen in combinations(sorted(best, key=sorted), size):
-                if any(m <= set(chosen) for m in minimal):
-                    continue
-                if not set.intersection(*(best[g] for g in chosen)):
-                    minimal.append(set(chosen))
-        if not minimal:
-            break
-        for conflict in _merge(minimal):
-            for g in conflict:
-                del ranked[g], units[g]
-            rank(set().union(*conflict))
-    return {e: r for ranks in ranked.values() for e, r in ranks.items()}
+def _backup_ranks(case, options, private, claims):
+    ranks = {}
+    for cid, members in case.groups.items():
+        best = {}
+        for s in members:
+            for iid, past in case.evidence.get(s.swimmer_id, {}).get("backups", {}).items():
+                if iid in options[cid] and (cid, iid) not in claims:
+                    lessons, = past["counts"].values()
+                    best[iid] = max(best.get(iid, (0, "")), (lessons, past["last"]))
+        for iid, (lessons, last) in best.items():
+            newer = {d for n, d in best.values() if n == lessons and d > last}
+            ranks[cid, iid] = lessons, cid in private, -len(newer)
+    return ranks
 
 
 def optimal_assignments(case):
@@ -120,13 +106,14 @@ def optimal_assignments(case):
     def coverage(o):
         return sum(len(groups[cid]) for cid in o)
 
-    most = max(map(coverage, outcomes))
-    covered = outcomes = [o for o in outcomes if coverage(o) == most]
-
     private = {row.class_id for row, *_ in case.singles if row.booking_type == "private"}
-    ranks = _claim_ranks(covered, _claims(case, options), private)
-    if ranks:
-        outcomes = _best_histogram(outcomes, ranks)
+    claims = _claims(case, options)
+    ranks = _claim_ranks(claims, private)
+    backups = _backup_ranks(case, options, private, claims)
+    outcomes = _best_histogram(outcomes, ranks)
+    most = max(map(coverage, outcomes))
+    outcomes = [o for o in outcomes if coverage(o) == most]
+    outcomes = _best_histogram(outcomes, backups)
 
     tied = {cid for cid in groups if len({cid in o for o in outcomes}) == 2}
     terms = {row.session for row, *_ in [*case.singles, *case.pairs]}
@@ -169,7 +156,7 @@ def optimal_assignments(case):
     def weakest(o):
         return min(kept + [compared(lowest, c, i) for c, i in o.items() if known[c]])
 
-    measures = dict(coverage=most, tied=tied, ranks=ranks)
+    measures = dict(coverage=most, tied=tied, ranks=ranks, backups=backups)
     if any(known[cid] for cid in outcomes[0]):
         assessed = len(kept) + sum(len(known[cid]) for cid in outcomes[0])
         maximum = max(map(total, outcomes))
@@ -186,7 +173,7 @@ def optimal_assignments(case):
             top = max(measured)
             for s in members:
                 for iid in case.evidence.get(s.swimmer_id, {}).get("familiar", ()):
-                    if ((cid, iid) not in ranks and iid in options[cid] and traits[iid]
+                    if ((cid, iid) not in ranks and (cid, iid) not in backups and iid in options[cid] and traits[iid]
                             and 0 <= top - booking(cid, iid) <= 500):
                         preferred.add((cid, iid))
         most = max(len(preferred & o.items()) for o in outcomes)

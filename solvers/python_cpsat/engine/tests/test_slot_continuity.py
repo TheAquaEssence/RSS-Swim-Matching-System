@@ -2,11 +2,13 @@
 
 import pytest
 
+from data_generation.slot_cases import make_slot, solve as solve_case
 from solvers.python_cpsat.engine.config import CPSAT
 from solvers.python_cpsat.engine.data_loader import Class, HistoricalPairing
 from solvers.python_cpsat.engine.fixed_class_workflow import (
     compatibility_pass_fixed_rosters, continuity_pass_fixed_rosters,
 )
+from solvers.python_cpsat.engine.tests.slot_oracle import _enumerate, _legal
 from solvers.python_cpsat.engine.tests.test_explainability import (
     MockDataLoader, _make_instructor, _make_swimmer,
 )
@@ -132,68 +134,120 @@ def test_partial_claim_never_bypasses_other_partner_or_lock(reverse, reason):
     assert expected[reason] in plan.flags["02" if reason == "qualification" else "01"]
 
 
+def slot(needs, history=(), evidence=None, *, reverse=False, adapted="A", pool="AB", scores=None):
+    """Private bookings named by swimmer. Those in ``needs`` require an ``adapted`` instructor."""
+    singles = [(Class(s, "Mon", "16:00", "16:30", None, s, session="Fall"), _make_swimmer(s)) for s in needs]
+    for _, swimmer in singles:
+        swimmer.has_special_needs = needs[swimmer.swimmer_id]
+    staff = list(map(_make_instructor, pool))
+    for instructor in staff:
+        instructor.can_teach_adapted = instructor.instructor_id in adapted
+    if reverse:
+        singles.reverse()
+        staff.reverse()
+    pairings = [HistoricalPairing(s, i, "Term", n) for s, i, n in history]
+    plan = continuity_pass_fixed_rosters(singles, [], staff, pairings, evidence=evidence)
+    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores(scores or {}), MockDataLoader(), plan=plan)
+    return {m["class_id"]: m["instructor_id"] for m in result}, plan, {m["class_id"]: m for m in result}
+
+
+def backups(**counts):
+    return {"backups": {iid: {"counts": {"estimated": n}, "last": last} for iid, (n, last) in counts.items()}}
+
+
 @pytest.mark.parametrize("reverse", [False, True])
-def test_adapted_booking_connects_two_otherwise_separate_claims(reverse):
-    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "123"]
-    singles[2][1].has_special_needs = True
-    staff = list(map(_make_instructor, "ABC"))
-    staff[2].can_teach_adapted = False
-    history = [HistoricalPairing("1", "A", "Term", 2), HistoricalPairing("2", "B", "Term", 9)]
-    evidence = {"1": {"counts": {"actual": 2, "scheduled": 12}}, "2": {"counts": {"scheduled": 9}}}
-    if reverse:
-        singles.reverse()
-        staff.reverse()
-    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
-    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
-    assert {m["class_id"]: m["instructor_id"] for m in result} == {"1": "A", "2": "C", "3": "B"}
-    assert set(plan.measures.values()) == {"scheduled"}
+def test_a_protected_instructor_is_not_moved_to_cover_another_booking(reverse):
+    # Emily can swim with either instructor. James needs Alice.
+    chosen, plan, _ = slot({"emily": False, "james": True}, [("emily", "A", 1)], reverse=reverse)
+    assert chosen == {"emily": "A"} and not plan.flags
+    assert plan.swaps == {"james": dict(instructor_id="A", class_id="emily", swimmers=["emily"],
+                                        replacement_id="B", moves={"emily": "B"}, gain=1)}
 
 
-def test_incompatible_competing_claims_leave_independent_history_intact():
-    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "1234"]
-    singles[2][1].has_special_needs = True
-    staff = list(map(_make_instructor, "ABCD"))
-    for instructor in staff[2:]:
-        instructor.can_teach_adapted = False
-    history = [HistoricalPairing(s, i, "Term", n) for s, i, n in [("1", "A", 2), ("2", "B", 9), ("4", "D", 1)]]
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_backup_gives_way_to_coverage(reverse):
+    evidence = {"emily": backups(A=(20, "2025-06-01"))}
+    chosen, plan, _ = slot({"emily": False, "james": True}, evidence=evidence, reverse=reverse)
+    assert chosen == {"emily": "B", "james": "A"} and not plan.swaps
+    assert plan.flags == {"emily": ["continuity_displaced_for_coverage"]}
+    # With enough staff the backup beats any compatibility score.
+    chosen, plan, matches = slot({"emily": False}, evidence=evidence, scores={("emily", "A"): 5, ("emily", "B"): 99})
+    assert chosen == {"emily": "A"} and not plan.flags
+    assert (matches["emily"]["match_type"], matches["emily"]["backup"], matches["emily"]["num_sessions"]) == (
+        "continuity", True, 20)
+
+
+def test_the_backup_with_most_lessons_steps_in_and_recency_settles_a_tie():
+    past = backups(B=(8, "2024-06-01"), C=(20, "2023-06-01"), D=(20, "2025-06-01"))
+    scores = {("1", "C"): 95, ("1", "D"): 10}
+    # The protected instructor is not in this pool.
+    chosen, plan, _ = slot({"1": False}, [("1", "A", 3)], {"1": past}, pool="BCD", scores=scores)
+    assert chosen == {"1": "D"} and plan.flags == {"1": ["continuity_unavailable"]}
+    assert slot({"1": False}, [("1", "A", 3)], {"1": past}, pool="BC", scores=scores)[0] == {"1": "C"}
+    # A short protected relationship still beats a long backup.
+    assert slot({"1": False}, [("1", "A", 3)], {"1": past}, pool="ABCD", scores=scores)[0] == {"1": "A"}
+
+
+def test_the_loser_of_a_protected_contest_tries_its_backups():
+    chosen, plan, _ = slot({"1": False, "2": False}, [("1", "A", 9), ("2", "A", 4)],
+                           {"2": backups(C=(2, ""))}, pool="ABC", scores={("2", "B"): 99, ("2", "C"): 1})
+    assert chosen == {"1": "A", "2": "C"} and plan.disputed == {"2"}
+
+
+def test_a_protected_claim_beats_another_swimmers_stronger_backup():
+    chosen, plan, _ = slot({"1": False, "2": False}, [("1", "A", 1)], {"2": backups(A=(50, "2026-01-01"))})
+    assert chosen == {"1": "A", "2": "B"}
+    # The loss is not blamed on coverage.
+    assert not plan.flags
+
+
+def test_unlike_claims_only_need_a_shared_measure_when_they_compete():
     evidence = {"1": {"counts": {"actual": 2}}, "2": {"counts": {"scheduled": 9}}}
-    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
-    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
-    assert len(result) == 4
-    assert plan.measures == {("4", "D"): "reported"}
-    assert plan.flags == {sid: ["insufficient_teaching_history"] for sid in "12"}
-
-
-def test_coverage_forced_loss_does_not_change_an_independent_measure():
-    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "123"]
-    singles[2][1].has_special_needs = True
-    staff = list(map(_make_instructor, "ABC"))
-    for instructor in staff[1:]:
-        instructor.can_teach_adapted = False
-    history = [HistoricalPairing("1", "A", "Term", 2), HistoricalPairing("2", "B", "Term", 9)]
-    evidence = {"1": {"counts": {"actual": 2}}, "2": {"counts": {"scheduled": 9}}}
-    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
-    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
-    assert len(result) == 3
+    chosen, plan, _ = slot({"1": False, "2": False, "3": True}, [("1", "A", 2), ("2", "B", 9)], evidence,
+                           adapted="AB", pool="ABC")
+    assert chosen == {"1": "A", "2": "B"}
     assert plan.measures == {("1", "A"): "actual", ("2", "B"): "scheduled"}
-    assert plan.flags == {"1": ["continuity_displaced_for_coverage"]}
+    # Moving the shorter relationship is offered first.
+    assert plan.swaps["3"]["class_id"] == "1"
 
 
-@pytest.mark.parametrize("reverse", [True, False])
-def test_overlapping_conflicts_compare_all_three_claims_before_dropping_any(reverse):
-    singles = [(Class(s, "Mon", "16:00", "16:30", None, s), _make_swimmer(s)) for s in "12345"]
-    for _, swimmer in singles[3:]:
-        swimmer.has_special_needs = True
-    staff = list(map(_make_instructor, "ABCDE"))
-    for instructor in staff[3:]:
-        instructor.can_teach_adapted = False
-    history = [HistoricalPairing(s, i, "Term", 2) for s, i in zip("123", "ABC")]
-    evidence = {"1": {"counts": {"actual": 2}}, "2": {"counts": {"scheduled": 2}}}
-    if reverse:
-        singles.reverse()
-        staff.reverse()
-    plan = continuity_pass_fixed_rosters(singles, [], staff, history, evidence=evidence)
-    result = compatibility_pass_fixed_rosters(singles, [], staff, Scores({}), MockDataLoader(), plan=plan)
-    assert len(result) == 5
-    assert not plan.ranks
-    assert plan.flags == {sid: ["insufficient_teaching_history"] for sid in "123"}
+def test_a_swap_may_need_a_chain_or_may_not_exist():
+    # Only C can take over from A, and C's booking can move on to D.
+    needs = {"1": True, "2": False, "3": True}
+    scores = {("2", "C"): 99}
+    chosen, plan, _ = slot(needs, [("1", "A", 5)], adapted="AC", pool="ACD", scores=scores)
+    assert set(chosen) == {"1", "2", "3"}  # Coverage already moves unprotected bookings.
+    chosen, plan, _ = slot(needs, [("1", "A", 5), ("2", "C", 5)], adapted="AC", pool="ACD")
+    assert chosen == {"1": "A", "2": "C"}
+    assert plan.swaps["3"]["instructor_id"] == "C" and plan.swaps["3"]["moves"] == {"2": "D"}
+    # B is idle but cannot teach either adapted booking.
+    chosen, plan, _ = slot({"1": True, "3": True}, [("1", "A", 5)])
+    assert chosen == {"1": "A"} and plan.swaps == {"3": None}
+    # Nobody is left to take over.
+    assert slot({"1": False, "3": True}, [("1", "A", 5)], pool="A")[1].swaps == {"3": None}
+
+
+@pytest.mark.parametrize("kind", ["ordinary", "full", "unlike_history"])
+def test_every_offered_swap_is_real_and_none_is_missed(kind):
+    offered = missing = 0
+    for seed in range(60):
+        case = make_slot(kind, 3 + seed % 3, seed)
+        matches, plan = solve_case(case, CPSAT["fixed_optimizer"])
+        chosen = {cid: m["instructor_id"] for cid, m in matches.items()}
+        legal = {cid: [c.instructor_id for c in case.staff if _legal(members, c)]
+                 for cid, members in case.groups.items()}
+        held = {cid: iid for cid, iid in chosen.items() if (cid, iid) in plan.ranks}
+        for cid, swap in plan.swaps.items():
+            full = [o for o in _enumerate({c: legal[c] for c in [*chosen, cid]}) if len(o) == len(chosen) + 1]
+            real = [sum(o[c] != chosen[c] for c in chosen) for o in full
+                    if any(o[cid] == iid and all(o[c] == i for c, i in held.items() if c != own)
+                           for own, iid in held.items())]
+            if swap is None:
+                missing += 1
+                assert not real, (kind, seed)
+                continue
+            offered += 1
+            applied = {**chosen, **swap["moves"], cid: swap["instructor_id"]}
+            assert applied in full and len(swap["moves"]) == min(real), (kind, seed)
+            assert chosen[swap["class_id"]] == swap["instructor_id"] and applied[swap["class_id"]] == swap["replacement_id"]
+    assert offered and (missing or kind != "unlike_history")

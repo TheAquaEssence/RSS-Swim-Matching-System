@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 BUNDLE_FORMAT = "aqua-essence-jackrabbit-export"
-SUPPORTED_FORMAT_VERSIONS = (1, 2, 3)
+SUPPORTED_FORMAT_VERSIONS = (1, 2, 3, 4)
 EXPORTER_NAME = "Jackrabbit Exporter"
 SIDECAR_FORMAT = "aqua-essence-jackrabbit-evidence"
 EXPECTED_BUNDLE_FILENAME = "aqua_essence_jackrabbit_export.json"
@@ -44,6 +44,14 @@ FILE_HEADERS: dict[str, tuple[str, ...]] = {
         "status",
     ),
 }
+# Version 4 is version 2 plus this file and a Disabilities status. It carries no evidence.
+DISABILITIES_STATUS = "Disabilities Capture Status"
+PAST_CLASSES_FILE = "jackrabbit_past_classes.csv"
+PAST_CLASS_HEADERS = (
+    "swimmer_id", "capture_status", "class_id", "class_name", "session",
+    "instructor_ids", "instructor_status", "enroll_date", "drop_date",
+    "drop_reason", "class_start_date", "class_end_date", "days", "class_time",
+)
 CAPTURE_FIELDS = ("Notes", "Special Needs")
 CAPTURE_STATUSES = frozenset({"captured", "blank", "failed", "not_captured"})
 KNOWN_FILES = frozenset(FILE_HEADERS)
@@ -62,6 +70,7 @@ class JackrabbitBundle:
     row_counts: dict[str, int]
     warnings: tuple[str, ...]
     staging: Staging | None = None
+    past_classes: dict[str, int] | None = None
 
 
 def _validate_exported_at(value: object) -> str:
@@ -92,6 +101,8 @@ def _validate_csv(filename: str, csv_text: str, *, version: int, require_rows: b
         check_capture = filename == STUDENTS_FILE and version >= 2
         if check_capture:
             expected_header.extend(f"{field} Capture Status" for field in CAPTURE_FIELDS)
+            if version == 4:
+                expected_header.append(DISABILITIES_STATUS)
         if header != expected_header:
             raise ValueError(
                 f"{filename} header does not match format version {version}; "
@@ -114,6 +125,8 @@ def _validate_csv(filename: str, csv_text: str, *, version: int, require_rows: b
                             f"{filename} row {row_number}: invalid or inconsistent {field} capture status. "
                             "Recapture student details and export again."
                         )
+                if version == 4 and student[DISABILITIES_STATUS] not in CAPTURE_STATUSES:
+                    raise ValueError(f"{filename} row {row_number}: invalid Disabilities capture status")
             if any(value.strip() for value in row):
                 row_count += 1
     except csv.Error as exc:
@@ -122,6 +135,78 @@ def _validate_csv(filename: str, csv_text: str, *, version: int, require_rows: b
     if require_rows and row_count == 0:
         raise ValueError(f"{filename} has no data rows; students and classes are required")
     return row_count
+
+
+def _is_id(value: str) -> bool:
+    return value.isascii() and value.isdigit()
+
+
+def _validate_past_classes(csv_text: str, students_csv: str) -> tuple[dict[str, int], list[str]]:
+    """Check every row, so an unread swimmer can never pass as a new one."""
+    name = PAST_CLASSES_FILE
+    if "\x00" in csv_text:
+        raise ValueError(f"{name} contains invalid null bytes")
+    students = {row["Student ID"] for row in csv.DictReader(io.StringIO(students_csv, newline=""))}
+    statuses: dict[str, str] = {}
+    classes = unlinked = undated = 0
+    try:
+        rows = csv.reader(io.StringIO(csv_text, newline=""), strict=True)
+        if next(rows, None) != list(PAST_CLASS_HEADERS):
+            raise ValueError(f"{name} header does not match format version 4")
+        for number, values in enumerate(rows, start=2):
+            if len(values) != len(PAST_CLASS_HEADERS):
+                raise ValueError(f"{name} row {number} has {len(values)} fields; expected {len(PAST_CLASS_HEADERS)}")
+            row = dict(zip(PAST_CLASS_HEADERS, values, strict=True))
+            swimmer, status = row["swimmer_id"], row["capture_status"]
+            if swimmer not in students or not _is_id(swimmer):
+                raise ValueError(f"{name} row {number}: the swimmer is not in this export")
+            if status not in {"captured", "blank", "failed"} or (
+                swimmer in statuses and (status != "captured" or statuses[swimmer] != "captured")
+            ):
+                raise ValueError(f"{name} row {number}: invalid or conflicting capture status")
+            statuses[swimmer] = status
+            if status != "captured":
+                if any(values[2:]):
+                    raise ValueError(f"{name} row {number}: a {status} row cannot describe a class")
+                continue
+            ids = row["instructor_ids"].split()
+            if (
+                not _is_id(row["class_id"])
+                or row["instructor_status"] not in {"captured", "blank", "failed"}
+                or bool(ids) != (row["instructor_status"] == "captured")
+                or not all(map(_is_id, ids))
+                or len(set(ids)) != len(ids)
+            ):
+                raise ValueError(f"{name} row {number}: invalid class or instructor IDs")
+            classes += 1
+            unlinked += row["instructor_status"] == "failed"
+            undated += not all(_is_date(row[key]) for key in ("enroll_date", "drop_date", "class_start_date", "class_end_date"))
+    except csv.Error as exc:
+        raise ValueError(f"{name} is not valid CSV: {exc}") from exc
+
+    found = list(statuses.values())
+    summary = {
+        "classes": classes,
+        "swimmers_with_past_classes": found.count("captured"),
+        "swimmers_without_past_classes": found.count("blank"),
+        "swimmers_unread": found.count("failed"),
+        "swimmers_not_captured": len(students - set(statuses)),
+        "classes_without_instructor_ids": unlinked,
+        "classes_without_dates": undated,
+    }
+    # Turning the classes into history reports what else it had to leave out.
+    missing = summary["swimmers_not_captured"]
+    warnings = [f"Swimmers with no past classes captured. Do not treat them as new: {missing}."] if missing else []
+    return summary, warnings
+
+
+def _is_date(value: str) -> bool:
+    """Jackrabbit displays past-class dates as month/day/year."""
+    try:
+        datetime.strptime(value, "%m/%d/%Y")
+    except ValueError:
+        return False
+    return True
 
 
 def _unique_object(pairs):
@@ -192,8 +277,9 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
     if not isinstance(files, dict):
         raise ValueError("The Jackrabbit export is missing its files object")
     supplied_files = set(files)
-    missing_files = sorted(KNOWN_FILES - supplied_files)
-    unknown_files = sorted(supplied_files - KNOWN_FILES)
+    expected_files = KNOWN_FILES | {PAST_CLASSES_FILE} if version == 4 else KNOWN_FILES
+    missing_files = sorted(expected_files - supplied_files)
+    unknown_files = sorted(supplied_files - expected_files)
     if missing_files or unknown_files:
         details = []
         if missing_files:
@@ -201,8 +287,8 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
         if unknown_files:
             details.append("unsupported filenames")
         raise ValueError(
-            "The Jackrabbit export files object must contain exactly the four "
-            f"format-version-1 filenames ({'; '.join(details)})"
+            f"The Jackrabbit export files object must contain exactly the {len(expected_files)} "
+            f"filenames of format version {version} ({'; '.join(details)})"
         )
 
     normalized_files: dict[str, str] = {}
@@ -229,6 +315,16 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
                 "The historical pairings payload is header-only; no history was imported."
             )
 
+    past_classes = None
+    if version == 4:
+        text = files[PAST_CLASSES_FILE]
+        if not isinstance(text, str):
+            raise ValueError(f"{PAST_CLASSES_FILE} must contain CSV text")
+        past_classes, past_warnings = _validate_past_classes(text, normalized_files[STUDENTS_FILE])
+        normalized_files[PAST_CLASSES_FILE] = text
+        row_counts[PAST_CLASSES_FILE] = past_classes["classes"]
+        warnings.extend(past_warnings)
+
     stage = stage_evidence(payload["evidence"], normalized_files) if version == 3 else None
     if stage:
         warnings.extend(stage.warnings)
@@ -241,4 +337,5 @@ def parse_jackrabbit_bundle(raw: bytes) -> JackrabbitBundle:
         row_counts=row_counts,
         warnings=tuple(warnings),
         staging=stage,
+        past_classes=past_classes,
     )

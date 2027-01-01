@@ -107,7 +107,7 @@ def optimize_quality(slot, solver, solve, selected, plan, kept):
     # example or allowing a preference on one booking to shift another's limit.
     eligible = {}
     for cid in sorted(
-        {e[0] for e in active if e in plan.familiar and e not in plan.ranks and scores[e][1]}
+        {e[0] for e in active if plan.only_familiar(e) and scores[e][1]}
     ):
         # Only measured scores can support a compatibility gap.
         choices = [e for e in active if e[0] == cid and scores[e][1]]
@@ -136,8 +136,7 @@ def familiar_options(choices, scores, plan, top, alternative):
     for e in choices:
         gap = top - scores[e][0]
         if (
-            e in plan.familiar
-            and e not in plan.ranks
+            plan.only_familiar(e)
             and 0 <= gap <= FAMILIAR_LIMIT * SCALE
         ):
             eligible[e] = dict(

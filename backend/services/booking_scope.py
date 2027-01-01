@@ -284,12 +284,12 @@ def scope_bookings(bundle, adjustments=None):
                  placed, counts, program_issues=issues)
 
 
-def converted_rows(scope, fields, verified_sizes):
+def converted_rows(scope, fields):
     """Reuse the normal class conversion, one class at a time, for complete times only."""
     text = io.StringIO(newline="")
     writer = csv.DictWriter(text, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
     for row in scope.rows:
         writer.writerow({**row, "Start Time": row["Start Time"] or "?", "End Time": row["End Time"] or "?"})
-    converted, warnings = import_classes(text.getvalue(), verified_sizes=verified_sizes, review_programs=True)
+    converted, warnings = import_classes(text.getvalue(), review_programs=True)
     return list(csv.DictReader(io.StringIO(converted, newline=""))), warnings

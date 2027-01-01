@@ -1,0 +1,2 @@
+# Git for Windows cannot run a hook with CRLF line endings.
+.githooks/* text eol=lf

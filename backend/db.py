@@ -322,6 +322,18 @@ def _migration_10_history_origins(con: sqlite3.Connection) -> None:
         _add_column_if_missing(con, "pairings", column, "TEXT")
 
 
+def _migration_11_instructor_blocks(con: sqlite3.Connection) -> None:
+    """Store instructors that staff blocked for a swimmer, by ID only."""
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS instructor_blocks (
+            swimmer_id TEXT NOT NULL,
+            instructor_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (swimmer_id, instructor_id)
+        )
+    """)
+
+
 # Position in this tuple is the schema version. Never reorder or rewrite a
 # released migration; append a new callable and increment the version instead.
 _MIGRATIONS = (
@@ -335,6 +347,7 @@ _MIGRATIONS = (
     _migration_8_history_evidence,
     _migration_9_swimmer_assessments,
     _migration_10_history_origins,
+    _migration_11_instructor_blocks,
 )
 CURRENT_SCHEMA_VERSION = len(_MIGRATIONS)
 

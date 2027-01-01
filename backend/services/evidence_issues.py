@@ -33,12 +33,9 @@ def evidence_issues(slot, cid):
         if not entry["problem"] and (entry["reason"] or len(entry["applied"]["days"]) > 1):
             issues.append(schedule_issue(entry))
     if slot.get("types", {}).get(cid) == "unknown":
-        listed = slot.get("listed_sizes")
         issues.append(issue(
             "booking_type_unknown",
-            "Purchased booking type unknown. No private priority applies."
-            if listed else "This export format cannot verify the purchased booking type. No private priority applies.",
-            "suggested" if listed else "info", "unknown",
+            "Purchased booking type unknown. No private priority applies.", "suggested", "unknown",
         ))
     if cid in slot.get("placed", []):
         issues.append(issue("placement_confirmed", "Staff confirmed this placement from Current Classes.", "info",
